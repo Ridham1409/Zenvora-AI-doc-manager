@@ -113,6 +113,18 @@ sealed class Screen(
         title = "Unlock Zenvora"
     )
 
+    data object EnterMobileNumber : Screen(
+        route = "enter_mobile_number",
+        title = "Mobile Number"
+    )
+
+    data object OtpVerification : Screen(
+        route = "otp_verification/{phoneNumber}",
+        title = "OTP Verification"
+    ) {
+        fun createRoute(phoneNumber: String) = "otp_verification/${android.net.Uri.encode(phoneNumber)}"
+    }
+
     companion object {
         val bottomNavItems = listOf(Home, Documents, Tools, Settings)
     }

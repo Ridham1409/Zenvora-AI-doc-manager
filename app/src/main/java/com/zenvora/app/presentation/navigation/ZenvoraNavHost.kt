@@ -9,9 +9,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.zenvora.app.core.config.AppConfig
 import com.zenvora.app.core.util.AuthPreferenceManager
 import com.zenvora.app.presentation.auth.onboarding.OnboardingScreen
 import com.zenvora.app.presentation.auth.password.SetPasswordScreen
+import com.zenvora.app.presentation.auth.phone.EnterMobileNumberScreen
+import com.zenvora.app.presentation.auth.phone.OtpVerificationScreen
 import com.zenvora.app.presentation.auth.signin.SignInScreen
 import com.zenvora.app.presentation.auth.signin.SignInSuccessScreen
 import com.zenvora.app.presentation.auth.unlock.UnlockScreen
@@ -207,6 +210,40 @@ fun ZenvoraNavHost(
         composable(Screen.SignIn.route) {
             SignInScreen(
                 onSignInSuccess = {
+                    authManager.setSignedIn(true)
+                    navController.navigate(Screen.SignInSuccess.route) {
+                        popUpTo(Screen.SignIn.route) { inclusive = true }
+                    }
+                },
+                enablePhoneAuth = AppConfig.ENABLE_PHONE_AUTH,
+                onNavigateToPhoneAuth = {
+                    navController.navigate(Screen.EnterMobileNumber.route)
+                }
+            )
+        }
+
+        composable(Screen.EnterMobileNumber.route) {
+            EnterMobileNumberScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onSendOtp = { phoneNumber ->
+                    navController.navigate(Screen.OtpVerification.createRoute(phoneNumber))
+                }
+            )
+        }
+
+        composable(
+            route = Screen.OtpVerification.route,
+            arguments = listOf(
+                navArgument("phoneNumber") {
+                    type = NavType.StringType
+                }
+            )
+        ) { backStackEntry ->
+            val phoneNumber = backStackEntry.arguments?.getString("phoneNumber") ?: ""
+            OtpVerificationScreen(
+                phoneNumber = phoneNumber,
+                onNavigateBack = { navController.popBackStack() },
+                onVerifySuccess = {
                     authManager.setSignedIn(true)
                     navController.navigate(Screen.SignInSuccess.route) {
                         popUpTo(Screen.SignIn.route) { inclusive = true }
