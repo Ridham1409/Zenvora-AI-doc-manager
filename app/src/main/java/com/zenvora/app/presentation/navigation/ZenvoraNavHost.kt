@@ -84,6 +84,31 @@ fun ZenvoraNavHost(
                 },
                 onNavigateToImageToPdf = {
                     navController.navigate(Screen.ImageToPdf.route)
+                },
+                onNavigateToGovtUpload = {
+                    navController.navigate(Screen.GovernmentUpload.route)
+                },
+                onNavigateToCropResize = {
+                    navController.navigate(Screen.CropResize.route)
+                }
+            )
+        }
+
+        composable(Screen.GovernmentUpload.route) {
+            CompressorScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToDetail = { docId ->
+                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                }
+            )
+        }
+
+        composable(Screen.CropResize.route) {
+            com.zenvora.app.presentation.tools.CropResizeScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }

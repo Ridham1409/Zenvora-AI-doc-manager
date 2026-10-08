@@ -78,7 +78,43 @@ sealed class Screen(
         title = "Splash"
     )
 
+    data object GovernmentUpload : Screen(
+        route = "tools/govt_upload",
+        title = "Government Upload"
+    )
+
+    data object CropResize : Screen(
+        route = "tools/crop_resize",
+        title = "Crop & Resize"
+    )
+
+    data object Onboarding : Screen(
+        route = "onboarding",
+        title = "Welcome"
+    )
+
+    data object SignIn : Screen(
+        route = "sign_in",
+        title = "Sign In"
+    )
+
+    data object SignInSuccess : Screen(
+        route = "sign_in_success",
+        title = "All Set"
+    )
+
+    data object SetPassword : Screen(
+        route = "set_password",
+        title = "App Password"
+    )
+
+    data object Unlock : Screen(
+        route = "unlock",
+        title = "Unlock Zenvora"
+    )
+
     companion object {
         val bottomNavItems = listOf(Home, Documents, Tools, Settings)
     }
 }
+
