@@ -205,3 +205,41 @@ fun getCategoryAccentColor(categoryId: String?): Color {
         else -> CategoryAccentOther
     }
 }
+
+object ZenvoraColors {
+    val Primary = PrimaryAccent
+    val Secondary = SecondaryAccent
+    val RoyalBlue = com.zenvora.app.core.designsystem.theme.RoyalBlue
+    val SkyCyan = com.zenvora.app.core.designsystem.theme.SkyCyan
+    val SignatureGradient = BrandSignatureGradient
+
+    // Surfaces
+    val CanvasLight = LightCanvas
+    val CanvasDark = DarkCanvas
+    val CardLight = LightSurfaceCard
+    val CardDark = DarkSurfaceCard
+    val ElevatedLight = LightSurfaceElevated
+    val ElevatedDark = DarkSurfaceElevated
+
+    // Text
+    val TextPrimaryLight = LightTextPrimary
+    val TextSecondaryLight = LightTextSecondary
+    val TextTertiaryLight = LightTextTertiary
+    val TextPrimaryDark = DarkTextPrimary
+    val TextSecondaryDark = DarkTextSecondary
+    val TextTertiaryDark = DarkTextTertiary
+
+    // Semantic
+    val Success = SemanticSuccess
+    val Warning = SemanticWarning
+    val Error = SemanticError
+
+    // Categories
+    val Identity = CategoryIdentity
+    val Finance = CategoryFinance
+    val Education = CategoryEducation
+    val Business = CategoryBusiness
+    val Certificates = CategoryCertificates
+    val Unsorted = CategoryUnsorted
+}
+
