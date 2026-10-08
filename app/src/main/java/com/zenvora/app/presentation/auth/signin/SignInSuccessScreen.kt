@@ -86,7 +86,7 @@ fun SignInSuccessScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                            painter = painterResource(id = R.drawable.zenvora_symbol),
                             contentDescription = "Zenvora",
                             modifier = Modifier.size(56.dp)
                         )
