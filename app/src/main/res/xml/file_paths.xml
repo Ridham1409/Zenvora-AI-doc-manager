@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Internal cache directory (thumbnails, temporary previews) -->
+    <cache-path name="cache" path="." />
+    <!-- Internal files directory -->
+    <files-path name="files" path="." />
+    <!-- External root storage (Documents/Zenvora) -->
+    <external-path name="external" path="." />
+    <!-- External app-specific files directory -->
+    <external-files-path name="external_files" path="." />
+</paths>
