@@ -39,6 +39,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var documentImporter: DocumentImporter
 
+    @Inject
+    lateinit var authPreferenceManager: com.zenvora.app.core.util.AuthPreferenceManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -68,6 +71,7 @@ class MainActivity : ComponentActivity() {
                 ) { innerPadding ->
                     ZenvoraNavHost(
                         navController = navController,
+                        authPreferenceManager = authPreferenceManager,
                         modifier = Modifier.padding(innerPadding)
                     )
 

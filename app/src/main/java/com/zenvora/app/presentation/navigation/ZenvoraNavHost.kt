@@ -7,6 +7,14 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.zenvora.app.core.util.AuthPreferenceManager
+import com.zenvora.app.presentation.auth.onboarding.OnboardingScreen
+import com.zenvora.app.presentation.auth.password.SetPasswordScreen
+import com.zenvora.app.presentation.auth.signin.SignInScreen
+import com.zenvora.app.presentation.auth.signin.SignInSuccessScreen
+import com.zenvora.app.presentation.auth.unlock.UnlockScreen
 import com.zenvora.app.presentation.detail.DocumentDetailScreen
 import com.zenvora.app.presentation.documents.DocumentsScreen
 import com.zenvora.app.presentation.home.HomeScreen
@@ -20,8 +28,12 @@ import com.zenvora.app.presentation.tools.imagetopdf.ImageToPdfScreen
 @Composable
 fun ZenvoraNavHost(
     navController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    authPreferenceManager: AuthPreferenceManager? = null
 ) {
+    val context = LocalContext.current
+    val authManager = authPreferenceManager ?: remember { AuthPreferenceManager(context) }
+
     NavHost(
         navController = navController,
         startDestination = Screen.Splash.route,
@@ -30,7 +42,13 @@ fun ZenvoraNavHost(
         composable(Screen.Splash.route) {
             SplashScreen(
                 onSplashFinished = {
-                    navController.navigate(Screen.Home.route) {
+                    val destination = when {
+                        !authManager.isOnboardingDone.value -> Screen.Onboarding.route
+                        !authManager.isSignedIn.value -> Screen.SignIn.route
+                        authManager.isPinSet.value -> Screen.Unlock.route
+                        else -> Screen.Home.route
+                    }
+                    navController.navigate(destination) {
                         popUpTo(Screen.Splash.route) { inclusive = true }
                     }
                 }
@@ -172,6 +190,67 @@ fun ZenvoraNavHost(
                 onOpenPdfViewer = { docId ->
                     navController.navigate(Screen.PdfViewer.createRoute(docId))
                 }
+            )
+        }
+
+        composable(Screen.Onboarding.route) {
+            OnboardingScreen(
+                onFinishOnboarding = {
+                    authManager.setOnboardingDone(true)
+                    navController.navigate(Screen.SignIn.route) {
+                        popUpTo(Screen.Onboarding.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.SignIn.route) {
+            SignInScreen(
+                onSignInSuccess = {
+                    authManager.setSignedIn(true)
+                    navController.navigate(Screen.SignInSuccess.route) {
+                        popUpTo(Screen.SignIn.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.SignInSuccess.route) {
+            SignInSuccessScreen(
+                onContinueToSetPassword = {
+                    navController.navigate(Screen.SetPassword.route) {
+                        popUpTo(Screen.SignInSuccess.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.SetPassword.route) {
+            SetPasswordScreen(
+                onPasswordSet = { pin, biometric ->
+                    authManager.savePin(pin)
+                    authManager.setBiometricEnabled(biometric)
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.SetPassword.route) { inclusive = true }
+                    }
+                },
+                onSkip = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.SetPassword.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.Unlock.route) {
+            UnlockScreen(
+                onUnlockSuccess = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.Unlock.route) { inclusive = true }
+                    }
+                },
+                onVerifyPin = { authManager.verifyPin(it) },
+                isBiometricEnabled = authManager.isBiometricEnabled.value
             )
         }
     }
