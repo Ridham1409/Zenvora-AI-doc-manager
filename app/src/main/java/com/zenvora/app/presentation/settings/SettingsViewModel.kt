@@ -20,7 +20,15 @@ data class SettingsUiState(
     val derivedSizeBytes: Long = 0L,
     val appVersion: String = "1.0.0",
     val buildNumber: String = "2026.10",
-    val isCacheCleared: Boolean = false
+    val isCacheCleared: Boolean = false,
+    val userName: String = "Ridham Shah",
+    val userEmail: String = "ridham.shah@example.com",
+    val appLockEnabled: Boolean = true,
+    val biometricEnabled: Boolean = true,
+    val autoLockTimer: String = "Instantly",
+    val hideInAppSwitcher: Boolean = true,
+    val autoCategorize: Boolean = true,
+    val autoRename: Boolean = true
 )
 
 @HiltViewModel
@@ -68,6 +76,30 @@ class SettingsViewModel @Inject constructor(
                 isCacheCleared = true
             )
         }
+    }
+
+    fun toggleAppLock() {
+        _uiState.value = _uiState.value.copy(appLockEnabled = !_uiState.value.appLockEnabled)
+    }
+
+    fun toggleBiometric() {
+        _uiState.value = _uiState.value.copy(biometricEnabled = !_uiState.value.biometricEnabled)
+    }
+
+    fun setAutoLockTimer(timer: String) {
+        _uiState.value = _uiState.value.copy(autoLockTimer = timer)
+    }
+
+    fun toggleHideInAppSwitcher() {
+        _uiState.value = _uiState.value.copy(hideInAppSwitcher = !_uiState.value.hideInAppSwitcher)
+    }
+
+    fun toggleAutoCategorize() {
+        _uiState.value = _uiState.value.copy(autoCategorize = !_uiState.value.autoCategorize)
+    }
+
+    fun toggleAutoRename() {
+        _uiState.value = _uiState.value.copy(autoRename = !_uiState.value.autoRename)
     }
 
     private fun getDirSize(dir: File): Long {
