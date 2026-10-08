@@ -26,6 +26,9 @@ object Formatters {
         return sdf.format(Date(epochMillis))
     }
 
+    fun formatEpochDate(epochMillis: Long): String = formatDate(epochMillis)
+
+
     fun formatFullDate(epochMillis: Long): String {
         if (epochMillis <= 0) return "Unknown date"
         val sdf = SimpleDateFormat("MMMM d, yyyy, h:mm a", Locale.getDefault())

@@ -20,10 +20,16 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class SortOption(val label: String) {
-    DATE_DESC("Newest first"),
+    DATE_DESC("Date Modified"),
     DATE_ASC("Oldest first"),
     NAME_ASC("Name (A-Z)"),
     SIZE_DESC("Size (Largest)")
+}
+
+enum class DocumentTab {
+    ALL,
+    FAVORITES,
+    RECENT
 }
 
 data class DocumentsUiState(
@@ -32,10 +38,14 @@ data class DocumentsUiState(
     val selectedCategoryId: String? = null,
     val searchQuery: String = "",
     val showOnlyFavorites: Boolean = false,
+    val selectedTab: DocumentTab = DocumentTab.ALL,
     val sortOption: SortOption = SortOption.DATE_DESC,
     val isGridView: Boolean = false,
     val isImporting: Boolean = false,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val showAiBanner: Boolean = true,
+    val totalCount: Int = 0,
+    val favoritesCount: Int = 0
 )
 
 @HiltViewModel
@@ -49,19 +59,22 @@ class DocumentsViewModel @Inject constructor(
     private val _searchQuery = MutableStateFlow("")
     private val _selectedCategoryId = MutableStateFlow<String?>(null)
     private val _showOnlyFavorites = MutableStateFlow(false)
+    private val _selectedTab = MutableStateFlow(DocumentTab.ALL)
     private val _sortOption = MutableStateFlow(SortOption.DATE_DESC)
     private val _isGridView = MutableStateFlow(false)
     private val _isImporting = MutableStateFlow(false)
+    private val _showAiBanner = MutableStateFlow(true)
 
     val uiState: StateFlow<DocumentsUiState> = combine(
         documentDao.getAllDocuments(),
         categoryDao.getAllCategories(),
         _searchQuery,
         _selectedCategoryId,
-        _showOnlyFavorites,
+        _selectedTab,
         _sortOption,
         _isGridView,
-        _isImporting
+        _isImporting,
+        _showAiBanner
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val allDocs = args[0] as List<DocumentEntity>
@@ -69,21 +82,30 @@ class DocumentsViewModel @Inject constructor(
         val categories = args[1] as List<CategoryEntity>
         val query = args[2] as String
         val categoryId = args[3] as String?
-        val onlyFavorites = args[4] as Boolean
+        val tab = args[4] as DocumentTab
         val sort = args[5] as SortOption
         val isGrid = args[6] as Boolean
         val isImporting = args[7] as Boolean
+        val showAiBanner = args[8] as Boolean
+
+        val totalCount = allDocs.size
+        val favCount = allDocs.count { it.isFavorite }
 
         var filtered = allDocs
+
+        // Tab filter
+        when (tab) {
+            DocumentTab.ALL -> { /* no filter */ }
+            DocumentTab.FAVORITES -> { filtered = filtered.filter { it.isFavorite } }
+            DocumentTab.RECENT -> {
+                // Last 7 days or top 10 most recent
+                filtered = filtered.sortedByDescending { it.createdAt }.take(10)
+            }
+        }
 
         // Category filter
         if (categoryId != null) {
             filtered = filtered.filter { it.categoryId.equals(categoryId, ignoreCase = true) }
-        }
-
-        // Favorites filter
-        if (onlyFavorites) {
-            filtered = filtered.filter { it.isFavorite }
         }
 
         // Search query filter
@@ -95,12 +117,14 @@ class DocumentsViewModel @Inject constructor(
             }
         }
 
-        // Sort
-        filtered = when (sort) {
-            SortOption.DATE_DESC -> filtered.sortedByDescending { it.createdAt }
-            SortOption.DATE_ASC -> filtered.sortedBy { it.createdAt }
-            SortOption.NAME_ASC -> filtered.sortedBy { it.displayName.lowercase() }
-            SortOption.SIZE_DESC -> filtered.sortedByDescending { it.sizeBytes }
+        // Sort (if not already strictly recent)
+        if (tab != DocumentTab.RECENT) {
+            filtered = when (sort) {
+                SortOption.DATE_DESC -> filtered.sortedByDescending { it.createdAt }
+                SortOption.DATE_ASC -> filtered.sortedBy { it.createdAt }
+                SortOption.NAME_ASC -> filtered.sortedBy { it.displayName.lowercase() }
+                SortOption.SIZE_DESC -> filtered.sortedByDescending { it.sizeBytes }
+            }
         }
 
         DocumentsUiState(
@@ -108,11 +132,15 @@ class DocumentsViewModel @Inject constructor(
             categories = categories,
             selectedCategoryId = categoryId,
             searchQuery = query,
-            showOnlyFavorites = onlyFavorites,
+            showOnlyFavorites = tab == DocumentTab.FAVORITES,
+            selectedTab = tab,
             sortOption = sort,
             isGridView = isGrid,
             isImporting = isImporting,
-            isLoading = false
+            isLoading = false,
+            showAiBanner = showAiBanner,
+            totalCount = totalCount,
+            favoritesCount = favCount
         )
     }.stateIn(
         scope = viewModelScope,
@@ -128,8 +156,16 @@ class DocumentsViewModel @Inject constructor(
         _selectedCategoryId.value = categoryId
     }
 
+    fun selectTab(tab: DocumentTab) {
+        _selectedTab.value = tab
+    }
+
     fun onToggleFavoritesOnly() {
-        _showOnlyFavorites.value = !_showOnlyFavorites.value
+        if (_selectedTab.value == DocumentTab.FAVORITES) {
+            _selectedTab.value = DocumentTab.ALL
+        } else {
+            _selectedTab.value = DocumentTab.FAVORITES
+        }
     }
 
     fun onSetSortOption(option: SortOption) {
@@ -140,9 +176,25 @@ class DocumentsViewModel @Inject constructor(
         _isGridView.value = !_isGridView.value
     }
 
+    fun dismissAiBanner() {
+        _showAiBanner.value = false
+    }
+
     fun toggleFavorite(documentId: String, currentFavorite: Boolean) {
         viewModelScope.launch(dispatchers.io) {
             documentDao.setFavorite(documentId, !currentFavorite)
+        }
+    }
+
+    fun deleteDocument(documentId: String) {
+        viewModelScope.launch(dispatchers.io) {
+            documentDao.deleteDocumentById(documentId)
+        }
+    }
+
+    fun renameDocument(documentId: String, newName: String) {
+        viewModelScope.launch(dispatchers.io) {
+            documentDao.updateTitle(documentId, newName, System.currentTimeMillis())
         }
     }
 
@@ -157,3 +209,4 @@ class DocumentsViewModel @Inject constructor(
         }
     }
 }
+

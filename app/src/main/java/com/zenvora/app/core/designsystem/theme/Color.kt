@@ -5,9 +5,10 @@ import androidx.compose.ui.graphics.Color
 
 // ==========================================
 // ZENVORA CORE BRAND & GRADIENTS (DESIGN.md)
-// ==========================================
 val PrimaryAccent = Color(0xFF2D5FD8)          // Royal Blue
 val SecondaryAccent = Color(0xFF4FC3F0)        // Sky Cyan
+val RoyalBlue = PrimaryAccent
+val SkyCyan = SecondaryAccent
 
 val BrandSignatureGradient = Brush.linearGradient(
     colors = listOf(PrimaryAccent, SecondaryAccent)

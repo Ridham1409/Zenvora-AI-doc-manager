@@ -42,6 +42,27 @@ import com.zenvora.app.core.designsystem.theme.TextSecondaryLight
  * Active: Tinted background (12% opacity), colored label, matching 1.5px border.
  */
 @Composable
+fun ZenvoraPillChip(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = PrimaryAccent,
+    icon: ImageVector? = null,
+    count: Int? = null
+) {
+    ZenvoraFilterChip(
+        label = label,
+        selected = isSelected,
+        onClick = onClick,
+        modifier = modifier,
+        activeColor = accentColor,
+        icon = icon,
+        count = count
+    )
+}
+
+@Composable
 fun ZenvoraFilterChip(
     label: String,
     selected: Boolean,

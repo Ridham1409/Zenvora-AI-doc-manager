@@ -190,7 +190,23 @@ fun DocumentDetailScreen(
                         ZenvoraGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp),
+                                .height(260.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable {
+                                    if (isPdf) {
+                                        onOpenPdfViewer(doc.id)
+                                    } else {
+                                        DocumentShareManager.openDocumentWithFallback(
+                                            context = context,
+                                            uriString = doc.uriString,
+                                            mimeType = doc.mimeType,
+                                            displayName = doc.displayName,
+                                            onInAppPreviewFallback = {
+                                                if (isPdf) onOpenPdfViewer(doc.id)
+                                            }
+                                        )
+                                    }
+                                },
                             shape = RoundedCornerShape(20.dp),
                             accentBorderColor = categoryColor
                         ) {
@@ -257,23 +273,20 @@ fun DocumentDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // Primary OPEN Button: Navigates to internal PdfViewerScreen for PDFs!
                             Button(
                                 onClick = {
                                     if (isPdf) {
                                         onOpenPdfViewer(doc.id)
                                     } else {
-                                        try {
-                                            val shareUri = DocumentShareManager.resolveShareableUri(context, doc.uriString)
-                                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(shareUri, doc.mimeType)
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        DocumentShareManager.openDocumentWithFallback(
+                                            context = context,
+                                            uriString = doc.uriString,
+                                            mimeType = doc.mimeType,
+                                            displayName = doc.displayName,
+                                            onInAppPreviewFallback = {
+                                                if (isPdf) onOpenPdfViewer(doc.id)
                                             }
-                                            context.startActivity(intent)
-                                        } catch (_: Exception) {
-                                            Toast.makeText(context, "Cannot open file format", Toast.LENGTH_SHORT).show()
-                                        }
+                                        )
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),

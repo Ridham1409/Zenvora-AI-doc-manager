@@ -69,8 +69,12 @@ fun ZenvoraNavHost(
                 onNavigateToDetail = { docId ->
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
                 },
+                onOpenPdfViewer = { docId ->
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                },
                 initialCategoryId = categoryId
             )
+
         }
 
         composable(Screen.Tools.route) {
