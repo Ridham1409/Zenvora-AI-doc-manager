@@ -79,6 +79,13 @@ sealed class Screen(
         fun createRoute(documentId: String) = "pdf_viewer/${java.net.URLEncoder.encode(documentId, "UTF-8")}"
     }
 
+    data object PdfPageGallery : Screen(
+        route = "pdf_page_gallery/{documentId}",
+        title = "Page Gallery"
+    ) {
+        fun createRoute(documentId: String) = "pdf_page_gallery/${java.net.URLEncoder.encode(documentId, "UTF-8")}"
+    }
+
     data object ReviewDocuments : Screen(
         route = "review_documents",
         title = "Review Documents"

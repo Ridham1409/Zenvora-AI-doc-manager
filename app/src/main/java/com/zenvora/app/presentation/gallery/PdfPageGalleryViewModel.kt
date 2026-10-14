@@ -1,0 +1,347 @@
+package com.zenvora.app.presentation.gallery
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.zenvora.app.core.util.DispatcherProvider
+import com.zenvora.app.core.util.DocumentShareManager
+import com.zenvora.app.data.local.db.dao.DocumentDao
+import com.zenvora.app.data.local.db.entity.DocumentEntity
+import com.zenvora.app.data.local.pdf.PdfPageEngine
+import com.zenvora.app.data.local.pdf.PdfPageInfo
+import com.zenvora.app.data.local.storage.DocumentFileResolution
+import com.zenvora.app.data.local.storage.DocumentStorageManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+
+data class PdfPageGalleryUiState(
+    val document: DocumentEntity? = null,
+    val pages: List<PdfPageInfo> = emptyList(),
+    val pageCount: Int = 0,
+    val isLoading: Boolean = true,
+    val isPasswordProtected: Boolean = false,
+    val errorMessage: String? = null,
+    val isSelectionMode: Boolean = false,
+    val selectedPageIndices: Set<Int> = emptySet(),
+    val previewPageIndex: Int? = null,
+    val isExporting: Boolean = false,
+    val exportProgress: String? = null,
+    val userFeedbackMessage: String? = null
+)
+
+@HiltViewModel
+class PdfPageGalleryViewModel @Inject constructor(
+    private val documentDao: DocumentDao,
+    private val storageManager: DocumentStorageManager,
+    private val pdfPageEngine: PdfPageEngine,
+    private val dispatchers: DispatcherProvider,
+    savedStateHandle: SavedStateHandle
+) : ViewModel() {
+
+    val documentId: String = Uri.decode(checkNotNull(savedStateHandle["documentId"]))
+
+    private val _uiState = MutableStateFlow(PdfPageGalleryUiState())
+    val uiState: StateFlow<PdfPageGalleryUiState> = _uiState.asStateFlow()
+
+    private var resolvedPdfFile: File? = null
+
+    init {
+        loadDocumentAndPages()
+    }
+
+    fun loadDocumentAndPages() {
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+
+            // 1. Resolve Document Entity
+            var doc = documentDao.getDocumentById(documentId)
+            if (doc == null) {
+                doc = documentDao.getDocumentByUri(documentId)
+            }
+            if (doc == null) {
+                val directFile = File(documentId)
+                if (directFile.exists()) {
+                    doc = DocumentEntity(
+                        id = documentId,
+                        uriString = documentId,
+                        displayName = directFile.name,
+                        originalName = directFile.name,
+                        mimeType = "application/pdf",
+                        sizeBytes = directFile.length(),
+                        categoryId = "other",
+                        createdAt = System.currentTimeMillis(),
+                        modifiedAt = System.currentTimeMillis()
+                    )
+                }
+            }
+
+            if (doc == null) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = "Document not found in library"
+                )
+                return@launch
+            }
+
+            _uiState.value = _uiState.value.copy(document = doc)
+
+            // 2. Resolve Physical File via DocumentStorageManager
+            val resolution = storageManager.resolveDocumentFile(doc)
+            val file = when (resolution) {
+                is DocumentFileResolution.Success -> resolution.file
+                is DocumentFileResolution.PermissionRevoked -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = resolution.message
+                    )
+                    return@launch
+                }
+                is DocumentFileResolution.FileNotFound -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = resolution.message
+                    )
+                    return@launch
+                }
+                is DocumentFileResolution.NeedsRelink -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = resolution.message
+                    )
+                    return@launch
+                }
+                is DocumentFileResolution.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = resolution.message
+                    )
+                    return@launch
+                }
+            }
+
+            resolvedPdfFile = file
+
+            // 3. Inspect PDF and extract page metadata
+            val overviewResult = pdfPageEngine.loadDocumentOverview(file)
+            if (overviewResult.isFailure) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = "Unable to read PDF: ${overviewResult.exceptionOrNull()?.localizedMessage ?: "File may be corrupted"}"
+                )
+                return@launch
+            }
+
+            val overview = overviewResult.getOrThrow()
+            if (overview.isEncrypted) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isPasswordProtected = true,
+                    pageCount = 0,
+                    pages = emptyList(),
+                    errorMessage = "This PDF is password protected. Open in reader to unlock."
+                )
+                return@launch
+            }
+
+            _uiState.value = _uiState.value.copy(
+                isLoading = false,
+                isPasswordProtected = false,
+                pageCount = overview.pageCount,
+                pages = overview.pages,
+                errorMessage = null
+            )
+        }
+    }
+
+    suspend fun getPageThumbnail(pageIndex: Int, targetWidth: Int = 480): Bitmap? {
+        val file = resolvedPdfFile ?: return null
+        return pdfPageEngine.renderPageBitmap(file, pageIndex, targetWidth)
+    }
+
+    suspend fun getFullPageBitmap(pageIndex: Int, targetWidth: Int = 1200): Bitmap? {
+        val file = resolvedPdfFile ?: return null
+        return pdfPageEngine.renderPageBitmap(file, pageIndex, targetWidth)
+    }
+
+    fun toggleSelectionMode() {
+        val current = _uiState.value.isSelectionMode
+        _uiState.value = _uiState.value.copy(
+            isSelectionMode = !current,
+            selectedPageIndices = if (!current) _uiState.value.selectedPageIndices else emptySet()
+        )
+    }
+
+    fun togglePageSelection(pageIndex: Int) {
+        val currentSelected = _uiState.value.selectedPageIndices.toMutableSet()
+        if (currentSelected.contains(pageIndex)) {
+            currentSelected.remove(pageIndex)
+        } else {
+            currentSelected.add(pageIndex)
+        }
+
+        _uiState.value = _uiState.value.copy(
+            isSelectionMode = true,
+            selectedPageIndices = currentSelected
+        )
+    }
+
+    fun selectAllPages() {
+        val allIndices = _uiState.value.pages.map { it.index }.toSet()
+        _uiState.value = _uiState.value.copy(
+            isSelectionMode = true,
+            selectedPageIndices = allIndices
+        )
+    }
+
+    fun clearSelection() {
+        _uiState.value = _uiState.value.copy(
+            selectedPageIndices = emptySet()
+        )
+    }
+
+    fun openPagePreview(pageIndex: Int) {
+        if (pageIndex in 0 until _uiState.value.pageCount) {
+            _uiState.value = _uiState.value.copy(previewPageIndex = pageIndex)
+        }
+    }
+
+    fun closePagePreview() {
+        _uiState.value = _uiState.value.copy(previewPageIndex = null)
+    }
+
+    fun nextPreviewPage() {
+        val current = _uiState.value.previewPageIndex ?: return
+        if (current + 1 < _uiState.value.pageCount) {
+            _uiState.value = _uiState.value.copy(previewPageIndex = current + 1)
+        }
+    }
+
+    fun previousPreviewPage() {
+        val current = _uiState.value.previewPageIndex ?: return
+        if (current - 1 >= 0) {
+            _uiState.value = _uiState.value.copy(previewPageIndex = current - 1)
+        }
+    }
+
+    fun exportAndSharePdf(context: Context) {
+        val file = resolvedPdfFile ?: return
+        val doc = _uiState.value.document ?: return
+        val selectedIndices = _uiState.value.selectedPageIndices.sorted()
+        if (selectedIndices.isEmpty()) {
+            _uiState.value = _uiState.value.copy(userFeedbackMessage = "Please select at least one page")
+            return
+        }
+
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(
+                isExporting = true,
+                exportProgress = "Generating PDF (${selectedIndices.size} pages)..."
+            )
+
+            val exportDir = File(context.cacheDir, "exported_pdfs").apply { mkdirs() }
+            val cleanName = doc.displayName.substringBeforeLast(".")
+                .replace(Regex("[/\\\\:*?\"<>|]"), "_")
+                .ifBlank { "Exported" }
+            val pagesSuffix = if (selectedIndices.size == 1) {
+                "page_${selectedIndices.first() + 1}"
+            } else {
+                "${selectedIndices.size}_pages"
+            }
+            val targetPdf = File(exportDir, "${cleanName}_${pagesSuffix}_${System.currentTimeMillis()}.pdf")
+
+            val result = pdfPageEngine.exportSelectedPagesToPdf(file, selectedIndices, targetPdf)
+            if (result.isSuccess) {
+                val exportedFile = result.getOrThrow()
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        userFeedbackMessage = "PDF generated successfully"
+                    )
+                    DocumentShareManager.shareDocument(
+                        context = context,
+                        uriString = exportedFile.absolutePath,
+                        mimeType = "application/pdf",
+                        displayName = targetPdf.name
+                    )
+                }
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isExporting = false,
+                    exportProgress = null,
+                    userFeedbackMessage = "Failed to export PDF: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
+                )
+            }
+        }
+    }
+
+    fun exportAndShareImages(context: Context) {
+        val file = resolvedPdfFile ?: return
+        val doc = _uiState.value.document ?: return
+        val selectedIndices = _uiState.value.selectedPageIndices.sorted()
+        if (selectedIndices.isEmpty()) {
+            _uiState.value = _uiState.value.copy(userFeedbackMessage = "Please select at least one page")
+            return
+        }
+
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(
+                isExporting = true,
+                exportProgress = "Rendering ${selectedIndices.size} page image(s)..."
+            )
+
+            val exportDir = File(context.cacheDir, "exported_images/${System.currentTimeMillis()}").apply { mkdirs() }
+            val result = pdfPageEngine.exportSelectedPagesToImages(
+                sourceFile = file,
+                selectedPageIndices = selectedIndices,
+                outputDir = exportDir,
+                baseName = doc.displayName
+            )
+
+            if (result.isSuccess) {
+                val images = result.getOrThrow()
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        userFeedbackMessage = "${images.size} image(s) prepared for sharing"
+                    )
+                    if (images.size == 1) {
+                        DocumentShareManager.shareDocument(
+                            context = context,
+                            uriString = images.first().absolutePath,
+                            mimeType = "image/jpeg",
+                            displayName = images.first().name
+                        )
+                    } else {
+                        DocumentShareManager.shareMultipleDocuments(
+                            context = context,
+                            uriStrings = images.map { it.absolutePath },
+                            mimeType = "image/jpeg",
+                            title = "Share ${images.size} Pages from ${doc.displayName}"
+                        )
+                    }
+                }
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isExporting = false,
+                    exportProgress = null,
+                    userFeedbackMessage = "Failed to export images: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
+                )
+            }
+        }
+    }
+
+    fun clearFeedback() {
+        _uiState.value = _uiState.value.copy(userFeedbackMessage = null)
+    }
+}

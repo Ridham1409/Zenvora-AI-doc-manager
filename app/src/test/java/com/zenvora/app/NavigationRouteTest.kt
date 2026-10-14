@@ -30,6 +30,13 @@ class NavigationRouteTest {
     }
 
     @Test
+    fun pdfPageGallery_createRoute_formatsCorrectly() {
+        val docId = "pdf-67890-uuid"
+        val expected = "pdf_page_gallery/pdf-67890-uuid"
+        assertEquals(expected, Screen.PdfPageGallery.createRoute(docId))
+    }
+
+    @Test
     fun documents_createRoute_withAndWithoutCategory() {
         assertEquals("documents?categoryId=finance", Screen.Documents.createRoute("finance"))
         assertEquals("documents?folderId=folder-123", Screen.Documents.createRoute(folderId = "folder-123"))

@@ -79,7 +79,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.ReviewDocuments.route)
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 }
             )
         }
@@ -90,7 +90,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 }
             )
         }
@@ -101,7 +101,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 }
             )
         }
@@ -128,7 +128,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 initialCategoryId = categoryId,
                 initialFolderId = folderId
@@ -162,6 +162,24 @@ fun ZenvoraNavHost(
                     navController.popBackStack()
                 },
                 onOpenPdfViewer = { docId ->
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                }
+            )
+        }
+
+        composable(
+            route = Screen.PdfPageGallery.route,
+            arguments = listOf(
+                navArgument("documentId") {
+                    type = NavType.StringType
+                }
+            )
+        ) {
+            com.zenvora.app.presentation.gallery.PdfPageGalleryScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onOpenFullViewer = { docId ->
                     navController.navigate(Screen.PdfViewer.createRoute(docId))
                 }
             )

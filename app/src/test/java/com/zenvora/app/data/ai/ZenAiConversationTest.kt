@@ -48,6 +48,9 @@ class ZenAiConversationTest {
         override suspend fun deleteDocument(document: DocumentEntity) {}
         override suspend fun deleteDocumentById(id: String) {}
         override suspend fun deleteDocumentsByIds(ids: List<String>) {}
+        override suspend fun updateStorageInfo(id: String, localCopyPath: String?, storageType: String, originalUriString: String?, uriString: String, timestamp: Long) {}
+        override suspend fun countDocumentsByOriginalUri(uriString: String): Int = 0
+        override suspend fun getDocumentsWithoutLocalCopy(): List<DocumentEntity> = emptyList()
     }
 
     private class FakeCatDao : CategoryDao {
