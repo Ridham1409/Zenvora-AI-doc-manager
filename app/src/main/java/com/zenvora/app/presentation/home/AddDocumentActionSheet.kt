@@ -1,11 +1,16 @@
 package com.zenvora.app.presentation.home
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -36,58 +40,136 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.component.ZenvoraElevationLevel
-import com.zenvora.app.core.designsystem.theme.DarkSurfaceElevated
-import com.zenvora.app.core.designsystem.theme.LightSurfaceCard
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
-import com.zenvora.app.core.designsystem.theme.TextPrimaryDark
-import com.zenvora.app.core.designsystem.theme.TextPrimaryLight
-import com.zenvora.app.core.designsystem.theme.TextSecondaryDark
-import com.zenvora.app.core.designsystem.theme.TextSecondaryLight
+import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
+import com.zenvora.app.presentation.scan.CompleteScannerSheet
+import java.io.File
+import java.io.FileOutputStream
 
 /**
- * Add Document Action Sheet directly mapped from "add_document_light_mode/code.html".
- * Features:
- * - 2-Column Hero Action Cards (Scan Document with gradient & Import Storage)
- * - Direct Utilities list (Gallery, Photo to Exact KB, Images to PDF)
- * - Offline Privacy badge pill
+ * Pure document acquisition action sheet.
+ * Exclusively imports and scans user documents without any PDF or image utility tools.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddDocumentActionSheet(
     onDismissRequest: () -> Unit,
     onImportUri: (Uri) -> Unit,
-    onNavigateToCompressor: () -> Unit,
-    onNavigateToImageToPdf: () -> Unit
+    onImportMultipleUris: (List<Uri>) -> Unit = { uris -> uris.forEach { onImportUri(it) } },
+    onImportFolder: ((Uri) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isDark = isSystemInDarkTheme()
+    val context = LocalContext.current
 
-    val docPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let {
-            onImportUri(it)
+    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var scanReviewUri by remember { mutableStateOf<Uri?>(null) }
+
+    val fullCameraLauncher = rememberLauncherForActivityResult(
+        contract = com.zenvora.app.core.util.CameraCaptureContract()
+    ) { success: Boolean ->
+        if (success && tempCameraUri != null) {
+            scanReviewUri = tempCameraUri
+        }
+    }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        if (treeUri != null) {
+            onImportFolder?.invoke(treeUri)
             onDismissRequest()
         }
     }
 
-    val galleryPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            onImportUri(it)
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            try {
+                val photoFile = File(context.cacheDir, "raw_scan_${System.currentTimeMillis()}.jpg")
+                photoFile.parentFile?.mkdirs()
+                if (!photoFile.exists()) { photoFile.createNewFile() }
+                val photoUri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    photoFile
+                )
+                tempCameraUri = photoUri
+                fullCameraLauncher.launch(photoUri)
+            } catch (e: Exception) {
+                Toast.makeText(context, "Cannot open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(
+                context,
+                "Camera permission is required to scan documents. Please allow camera access in Settings.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun launchCamera() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                val photoFile = File(context.cacheDir, "raw_scan_${System.currentTimeMillis()}.jpg")
+                photoFile.parentFile?.mkdirs()
+                if (!photoFile.exists()) { photoFile.createNewFile() }
+                val photoUri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    photoFile
+                )
+                tempCameraUri = photoUri
+                fullCameraLauncher.launch(photoUri)
+            } catch (e: Exception) {
+                Toast.makeText(context, "Cannot open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    val pdfPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri>? ->
+        if (!uris.isNullOrEmpty()) {
+            onImportMultipleUris(uris)
+            onDismissRequest()
+        }
+    }
+
+    val imagesPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris: List<Uri>? ->
+        if (!uris.isNullOrEmpty()) {
+            onImportMultipleUris(uris)
+            onDismissRequest()
+        }
+    }
+
+    val browseFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri>? ->
+        if (!uris.isNullOrEmpty()) {
+            onImportMultipleUris(uris)
             onDismissRequest()
         }
     }
@@ -95,7 +177,7 @@ fun AddDocumentActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = if (isDark) DarkSurfaceElevated else LightSurfaceCard,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
             Box(
@@ -122,17 +204,17 @@ fun AddDocumentActionSheet(
             ) {
                 Column {
                     Text(
-                        text = "Add document",
+                        text = "Add Documents",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp
                         ),
-                        color = if (isDark) TextPrimaryDark else TextPrimaryLight
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Scan a new document or import an existing one",
+                        text = "Scan or import files into your private library",
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                        color = if (isDark) TextSecondaryDark else TextSecondaryLight
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -146,7 +228,7 @@ fun AddDocumentActionSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close",
-                        tint = if (isDark) TextSecondaryDark else TextSecondaryLight,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -154,7 +236,7 @@ fun AddDocumentActionSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 2-Column Hero Actions (Matching HTML grid cols 2)
+            // 2-Column Hero Actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -171,7 +253,7 @@ fun AddDocumentActionSheet(
                             )
                         )
                         .clickable {
-                            docPickerLauncher.launch(arrayOf("*/*"))
+                            launchCamera()
                         }
                         .padding(16.dp)
                 ) {
@@ -203,9 +285,9 @@ fun AddDocumentActionSheet(
                                     .clip(RoundedCornerShape(50))
                                     .background(Color(0xFF83FFC6))
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
+                                ) {
                                 Text(
-                                    text = "Fast",
+                                    text = "Camera",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF005236)
@@ -221,7 +303,7 @@ fun AddDocumentActionSheet(
                                 color = Color.White
                             )
                             Text(
-                                text = "Use camera, auto-crop edges",
+                                text = "Take photo with camera",
                                 fontSize = 12.sp,
                                 color = Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.padding(top = 2.dp)
@@ -230,15 +312,16 @@ fun AddDocumentActionSheet(
                     }
                 }
 
-                // Hero 2: Import Storage
+                // Hero 2: Import PDF
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(164.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(if (isDark) Color(0xFF161D33) else Color.White)
+                        .background(ZenvoraTheme.colors.surface)
+                        .border(1.dp, ZenvoraTheme.colors.border, RoundedCornerShape(24.dp))
                         .clickable {
-                            docPickerLauncher.launch(arrayOf("*/*"))
+                            pdfPickerLauncher.launch(arrayOf("application/pdf"))
                         }
                         .padding(16.dp)
                 ) {
@@ -255,35 +338,42 @@ fun AddDocumentActionSheet(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(SecondaryAccent.copy(alpha = 0.2f)),
+                                    .background(Color(0xFFE11D48).copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.FolderOpen,
+                                    imageVector = Icons.Default.PictureAsPdf,
                                     contentDescription = null,
-                                    tint = PrimaryAccent,
+                                    tint = Color(0xFFE11D48),
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(PrimaryAccent.copy(alpha = 0.5f))
-                            )
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFFE11D48).copy(alpha = 0.12f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "PDF",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFE11D48)
+                                )
+                            }
                         }
 
                         Column {
                             Text(
-                                text = "Import Storage",
+                                text = "Import PDF",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDark) TextPrimaryDark else TextPrimaryLight
+                                color = ZenvoraTheme.colors.textPrimary
                             )
                             Text(
-                                text = "PDF or files from your phone",
+                                text = "Single or multiple PDFs",
                                 fontSize = 12.sp,
-                                color = if (isDark) TextSecondaryDark else TextSecondaryLight,
+                                color = ZenvoraTheme.colors.textSecondary,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
@@ -293,7 +383,7 @@ fun AddDocumentActionSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Direct Utilities Header
+            // Acquisition Sources Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -302,13 +392,13 @@ fun AddDocumentActionSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "DIRECT UTILITIES",
+                    text = "ACQUISITION SOURCES",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.outline
+                    color = ZenvoraTheme.colors.textMuted
                 )
                 Text(
-                    text = "Works offline for all tools",
+                    text = "Safe on-device import",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = PrimaryAccent
@@ -317,53 +407,50 @@ fun AddDocumentActionSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Direct Utilities List
+            // Acquisition Sources List
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 1. Import from Gallery
-                UtilityToolRow(
-                    title = "Import from Gallery",
-                    subtitle = "Pick high-res photos from gallery",
+                // 1. Import from Photos / Gallery
+                AcquisitionSourceRow(
+                    title = "Import Photos & Images",
+                    subtitle = "Import document photos from gallery",
                     icon = Icons.Default.PhotoLibrary,
                     iconTint = PrimaryAccent,
                     iconBg = PrimaryAccent.copy(alpha = 0.12f),
-                    onClick = { galleryPickerLauncher.launch("image/*") }
+                    onClick = { imagesPickerLauncher.launch("image/*") }
                 )
 
-                // 2. Photo to Exact KB
-                UtilityToolRow(
-                    title = "Photo to Exact KB",
-                    subtitle = "Resize photo for government portals",
-                    icon = Icons.Default.Compress,
+                // 2. Browse System Files
+                AcquisitionSourceRow(
+                    title = "Browse All Files",
+                    subtitle = "Select documents from device storage",
+                    icon = Icons.Default.FolderOpen,
                     iconTint = Color(0xFF006684),
                     iconBg = Color(0xFF006684).copy(alpha = 0.12f),
-                    onClick = {
-                        onDismissRequest()
-                        onNavigateToCompressor()
-                    }
+                    onClick = { browseFilesLauncher.launch(arrayOf("*/*")) }
                 )
 
-                // 3. Images to PDF
-                UtilityToolRow(
-                    title = "Images to PDF",
-                    subtitle = "Combine multiple photos into one PDF",
-                    icon = Icons.Default.PictureAsPdf,
-                    iconTint = PrimaryAccent,
-                    iconBg = PrimaryAccent.copy(alpha = 0.12f),
-                    onClick = {
-                        onDismissRequest()
-                        onNavigateToImageToPdf()
-                    }
+                // 3. Import Entire Folder
+                AcquisitionSourceRow(
+                    title = "Import Entire Folder",
+                    subtitle = "Recursively import all documents from directory",
+                    icon = Icons.Default.FolderOpen,
+                    iconTint = Color(0xFFF59E0B),
+                    iconBg = Color(0xFFF59E0B).copy(alpha = 0.12f),
+                    onClick = { folderPickerLauncher.launch(null) }
                 )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
 
             // Offline Trust Badge Pill
+            val isDark = ZenvoraTheme.colors.isDark
+            val badgeBg = if (isDark) Color(0xFF10B981).copy(alpha = 0.15f) else Color(0xFF6FFBBE).copy(alpha = 0.25f)
+            val badgeContentColor = if (isDark) Color(0xFF6EE7B7) else Color(0xFF005236)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF6FFBBE).copy(alpha = 0.2f))
+                    .background(badgeBg)
                     .padding(vertical = 10.dp, horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -374,23 +461,39 @@ fun AddDocumentActionSheet(
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
                         contentDescription = null,
-                        tint = Color(0xFF007751),
+                        tint = badgeContentColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Your files never leave your phone",
+                        text = "Your files never leave your phone · 100% Local",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF005236)
+                        color = badgeContentColor
                     )
                 }
             }
         }
     }
+
+    if (scanReviewUri != null) {
+        CompleteScannerSheet(
+            initialUris = listOf(scanReviewUri!!),
+            onDismissRequest = {
+                scanReviewUri = null
+                tempCameraUri = null
+            },
+            onDocumentSaved = { finalUri ->
+                scanReviewUri = null
+                tempCameraUri = null
+                onImportUri(finalUri)
+                onDismissRequest()
+            }
+        )
+    }
 }
 
 @Composable
-private fun UtilityToolRow(
+private fun AcquisitionSourceRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
@@ -398,8 +501,6 @@ private fun UtilityToolRow(
     iconBg: Color,
     onClick: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
-
     ZenvoraCard(
         modifier = Modifier.fillMaxWidth(),
         level = ZenvoraElevationLevel.LEVEL_1,
@@ -432,19 +533,19 @@ private fun UtilityToolRow(
                     text = title,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isDark) TextPrimaryDark else TextPrimaryLight
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
-                    color = if (isDark) TextSecondaryDark else TextSecondaryLight
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = if (isDark) TextSecondaryDark else TextSecondaryLight,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }

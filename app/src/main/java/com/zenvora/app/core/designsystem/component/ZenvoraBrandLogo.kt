@@ -1,7 +1,6 @@
 package com.zenvora.app.core.designsystem.component
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -18,8 +17,14 @@ enum class ZenvoraLogoVariant {
 fun ZenvoraBrandLogo(
     variant: ZenvoraLogoVariant = ZenvoraLogoVariant.HORIZONTAL,
     modifier: Modifier = Modifier,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
-    contentDescription: String = "Zenvora"
+    isDarkTheme: Boolean = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors.isDark,
+    contentDescription: String = "Zenvora",
+    alignment: androidx.compose.ui.Alignment = when (variant) {
+        ZenvoraLogoVariant.STACKED -> androidx.compose.ui.Alignment.Center
+        ZenvoraLogoVariant.SYMBOL -> androidx.compose.ui.Alignment.Center
+        ZenvoraLogoVariant.HORIZONTAL -> androidx.compose.ui.Alignment.CenterStart
+    },
+    contentScale: ContentScale = ContentScale.Fit
 ) {
     val drawableRes = when (variant) {
         ZenvoraLogoVariant.STACKED -> {
@@ -37,6 +42,8 @@ fun ZenvoraBrandLogo(
         painter = painterResource(id = drawableRes),
         contentDescription = contentDescription,
         modifier = modifier,
-        contentScale = ContentScale.Fit
+        alignment = alignment,
+        contentScale = contentScale
     )
 }
+

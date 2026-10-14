@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "199365697765",
+    "project_id": "zenvora-ai-document-manager",
+    "storage_bucket": "zenvora-ai-document-manager.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:199365697765:android:e0c1c7145f3c19d0ad340c",
+        "android_client_info": {
+          "package_name": "com.zenvora.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "199365697765-1g125lpi93qo2jbj06pddoskjv1oledh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.zenvora.app",
+            "certificate_hash": "f58fad5186aaf63370926d6f7a9d6ee81334993a"
+          }
+        },
+        {
+          "client_id": "199365697765-bj5dp6upmagspver2v801r46seuqrq5u.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDyfCYfWKAc5MFSBu6hDh1v2kZAwFv6F-s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "199365697765-bj5dp6upmagspver2v801r46seuqrq5u.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

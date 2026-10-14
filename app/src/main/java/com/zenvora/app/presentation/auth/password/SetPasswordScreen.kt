@@ -54,6 +54,12 @@ import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 @Composable
 fun SetPasswordScreen(
     onPasswordSet: (String, Boolean) -> Unit,
@@ -65,16 +71,21 @@ fun SetPasswordScreen(
     var confirmedPin by remember { mutableStateOf("") }
     var isConfirmStep by remember { mutableStateOf(false) }
     var enableBiometric by remember { mutableStateOf(true) }
+    val scrollState = rememberScrollState()
+
+    val biometricAuthManager = remember { com.zenvora.app.core.util.BiometricAuthManager(context) }
+    val isBiometricHardwareAvailable = remember { biometricAuthManager.isBiometricHardwareAvailable() }
+    val isBiometricEnrolled = remember { biometricAuthManager.isBiometricEnrolled() }
 
     val currentInput = if (isConfirmStep) confirmedPin else pin
 
     fun handleDigit(digit: String) {
-        if (currentInput.length < 4) {
+        if (currentInput.length < 6) {
             if (isConfirmStep) {
                 confirmedPin += digit
-                if (confirmedPin.length == 4) {
+                if (confirmedPin.length == 6) {
                     if (confirmedPin == pin) {
-                        onPasswordSet(pin, enableBiometric)
+                        onPasswordSet(pin, enableBiometric && isBiometricHardwareAvailable)
                     } else {
                         Toast.makeText(context, "PINs do not match. Try again.", Toast.LENGTH_SHORT).show()
                         confirmedPin = ""
@@ -84,7 +95,7 @@ fun SetPasswordScreen(
                 }
             } else {
                 pin += digit
-                if (pin.length == 4) {
+                if (pin.length == 6) {
                     isConfirmStep = true
                 }
             }
@@ -106,200 +117,200 @@ fun SetPasswordScreen(
     }
 
     ZenvoraBackground(modifier = modifier) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            // Header Section
+            val isSmallScreen = maxHeight < 680.dp
+            val scrollModifier = if (isSmallScreen) Modifier.verticalScroll(scrollState) else Modifier
+
             Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(scrollModifier)
+                    .padding(horizontal = 24.dp, vertical = if (isSmallScreen) 16.dp else 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 16.dp)
+                verticalArrangement = if (isSmallScreen) Arrangement.spacedBy(16.dp) else Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                        .background(PrimaryAccent.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
+                // Top Header Section: Emblem, Title, Subtitle, Step Badge, Dots
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.zenvora_symbol),
-                        contentDescription = "Zenvora Emblem",
-                        modifier = Modifier.size(54.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "Secure Your Documents",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Set a password. It will be asked every time you open Zenvora, so your files stay private.",
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Step Badge
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(PrimaryAccent.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.LockReset,
-                            contentDescription = null,
-                            tint = PrimaryAccent,
-                            modifier = Modifier.size(15.dp)
+                        Image(
+                            painter = painterResource(id = R.drawable.zenvora_symbol),
+                            contentDescription = "Zenvora Emblem",
+                            modifier = Modifier.size(38.dp)
                         )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = if (isConfirmStep) "Confirm Your PIN" else "Create a 6-Digit Master PIN",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = if (isConfirmStep)
+                            "Re-enter your PIN to verify"
+                        else
+                            "Keep your documents safe on this device",
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Step Indicator Pill
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                    ) {
                         Text(
-                            text = if (isConfirmStep) "Step 2: Confirm 4-digit PIN" else "Step 1: Create 4-digit PIN",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = if (isConfirmStep) "Step 2 of 2: Confirm" else "Step 1 of 2: Setup",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = PrimaryAccent
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
-                // 4 PIN Dots Indicator
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(4) { index ->
-                        val isFilled = index < currentInput.length
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clip(CircleShape)
-                                .background(if (isFilled) PrimaryAccent else MaterialTheme.colorScheme.surfaceVariant)
-                                .border(
-                                    1.dp,
-                                    if (isFilled) PrimaryAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                    CircleShape
-                                )
-                        )
-                    }
-                }
-            }
-
-            // Numeric Keypad
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                val rows = listOf(
-                    listOf("1", "2", "3"),
-                    listOf("4", "5", "6"),
-                    listOf("7", "8", "9")
-                )
-
-                rows.forEach { row ->
+                    // 6 PIN Dots Indicator
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        row.forEach { digit ->
-                            KeypadButton(
-                                text = digit,
-                                onClick = { handleDigit(digit) },
-                                modifier = Modifier.weight(1f)
+                        repeat(6) { index ->
+                            val isFilled = index < currentInput.length
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isFilled) PrimaryAccent else MaterialTheme.colorScheme.surfaceVariant)
+                                    .border(
+                                        1.5.dp,
+                                        if (isFilled) PrimaryAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        CircleShape
+                                    )
                             )
                         }
                     }
                 }
 
-                // Last row (Fingerprint placeholder, 0, Backspace)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                // Middle Numeric Keypad Section
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Fingerprint,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    KeypadButton(
-                        text = "0",
-                        onClick = { handleDigit("0") },
-                        modifier = Modifier.weight(1f)
+                    val rows = listOf(
+                        listOf("1", "2", "3"),
+                        listOf("4", "5", "6"),
+                        listOf("7", "8", "9")
                     )
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp)
-                            .clip(CircleShape)
-                            .clickable { handleBackspace() },
-                        contentAlignment = Alignment.Center
+                    rows.forEach { row ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            row.forEach { digit ->
+                                KeypadButton(
+                                    text = digit,
+                                    onClick = { handleDigit(digit) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    // Last row (Biometric status hint, 0, Backspace)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Backspace,
-                            contentDescription = "Backspace",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isBiometricHardwareAvailable && enableBiometric) {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = "Biometrics ready",
+                                    tint = PrimaryAccent.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+
+                        KeypadButton(
+                            text = "0",
+                            onClick = { handleDigit("0") },
+                            modifier = Modifier.weight(1f)
                         )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { handleBackspace() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                contentDescription = "Backspace",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     }
                 }
-            }
 
-            // Biometrics Toggle & Bottom Actions
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Biometrics toggle card
-                ZenvoraCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                // Bottom Section: Biometric toggle & Skip action
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (isBiometricHardwareAvailable) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(PrimaryAccent.copy(alpha = 0.12f)),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Fingerprint,
@@ -307,66 +318,35 @@ fun SetPasswordScreen(
                                     tint = PrimaryAccent,
                                     modifier = Modifier.size(20.dp)
                                 )
-                            }
-                            Column {
                                 Text(
-                                    text = "Enable fingerprint unlock",
+                                    text = if (isBiometricEnrolled) "Use fingerprint unlock" else "Enable biometric unlock",
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = "Fast unlock with Touch ID / Biometrics",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
-                        }
 
-                        Switch(
-                            checked = enableBiometric,
-                            onCheckedChange = { enableBiometric = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = PrimaryAccent
+                            Switch(
+                                checked = enableBiometric,
+                                onCheckedChange = { enableBiometric = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = PrimaryAccent
+                                )
                             )
+                        }
+                    }
+
+                    TextButton(
+                        onClick = onSkip
+                    ) {
+                        Text(
+                            text = "Skip for now",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-
-                // Trust Warning
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = null,
-                        tint = PrimaryAccent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Your password is stored only on this phone. It cannot be recovered online.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 15.sp
-                    )
-                }
-
-                TextButton(
-                    onClick = onSkip,
-                    modifier = Modifier.padding(top = 2.dp)
-                ) {
-                    Text(
-                        text = "Skip for now",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
@@ -381,10 +361,10 @@ private fun KeypadButton(
 ) {
     Box(
         modifier = modifier
-            .height(58.dp)
-            .clip(CircleShape)
+            .height(56.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

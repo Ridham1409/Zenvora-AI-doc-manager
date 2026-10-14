@@ -3,10 +3,10 @@ package com.zenvora.app.core.designsystem.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -14,13 +14,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.zenvora.app.core.designsystem.theme.DarkBorder
-import com.zenvora.app.core.designsystem.theme.DarkBorderHighlight
-import com.zenvora.app.core.designsystem.theme.DarkSurfaceActive
-import com.zenvora.app.core.designsystem.theme.DarkSurfaceCard
-import com.zenvora.app.core.designsystem.theme.DarkSurfaceElevated
-import com.zenvora.app.core.designsystem.theme.LightBorderTranslucent
-import com.zenvora.app.core.designsystem.theme.LightSurfaceCard
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.ShapeCard
 
@@ -42,37 +35,37 @@ fun ZenvoraCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
 
     val surfaceColor = when (level) {
-        ZenvoraElevationLevel.LEVEL_1 -> if (isDark) DarkSurfaceCard else LightSurfaceCard
-        ZenvoraElevationLevel.LEVEL_2 -> if (isDark) DarkSurfaceActive else LightSurfaceCard
-        ZenvoraElevationLevel.LEVEL_3 -> if (isDark) DarkSurfaceElevated else LightSurfaceCard
+        ZenvoraElevationLevel.LEVEL_1 -> colors.surface
+        ZenvoraElevationLevel.LEVEL_2 -> colors.surfaceVariant
+        ZenvoraElevationLevel.LEVEL_3 -> colors.surfaceElevated
     }
 
-    val borderColor = if (isDark) {
+    val borderColor = if (colors.isDark) {
         when (level) {
-            ZenvoraElevationLevel.LEVEL_1 -> DarkBorder
-            ZenvoraElevationLevel.LEVEL_2 -> DarkBorderHighlight
-            ZenvoraElevationLevel.LEVEL_3 -> DarkBorderHighlight
+            ZenvoraElevationLevel.LEVEL_1 -> colors.border
+            ZenvoraElevationLevel.LEVEL_2 -> colors.borderHighlight
+            ZenvoraElevationLevel.LEVEL_3 -> colors.borderHighlight
         }
     } else {
-        LightBorderTranslucent
+        colors.border
     }
 
     val shadowElevation: Dp = when (level) {
-        ZenvoraElevationLevel.LEVEL_1 -> 3.dp
+        ZenvoraElevationLevel.LEVEL_1 -> if (colors.isDark) 2.dp else 3.dp
         ZenvoraElevationLevel.LEVEL_2 -> 6.dp
         ZenvoraElevationLevel.LEVEL_3 -> 12.dp
     }
 
-    val ambientShadowColor = if (isDark) {
+    val ambientShadowColor = if (colors.isDark) {
         Color.Black.copy(alpha = 0.5f)
     } else {
         PrimaryAccent.copy(alpha = 0.08f)
     }
 
-    val spotShadowColor = if (isDark) {
+    val spotShadowColor = if (colors.isDark) {
         Color.Black.copy(alpha = 0.6f)
     } else {
         PrimaryAccent.copy(alpha = 0.06f)

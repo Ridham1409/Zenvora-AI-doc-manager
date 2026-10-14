@@ -5,7 +5,6 @@ import android.graphics.Shader
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -30,9 +29,9 @@ fun Modifier.zenvoraGlass(
     blurRadius: Dp = 20.dp,
     borderWidth: Dp = 1.dp
 ): Modifier {
-    val isDark = isSystemInDarkTheme()
-    val overlayColor = if (isDark) GlassOverlayDark else GlassOverlayLight
-    val borderColor = if (isDark) SlateBorderDark.copy(alpha = 0.4f) else SlateBorderLight.copy(alpha = 0.6f)
+    val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
+    val overlayColor = if (colors.isDark) GlassOverlayDark else GlassOverlayLight
+    val borderColor = if (colors.isDark) SlateBorderDark.copy(alpha = 0.4f) else SlateBorderLight.copy(alpha = 0.6f)
     val shape = RoundedCornerShape(cornerRadius)
 
     val baseModifier = this

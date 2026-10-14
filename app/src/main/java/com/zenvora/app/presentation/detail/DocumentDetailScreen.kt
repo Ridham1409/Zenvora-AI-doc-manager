@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,15 +22,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
@@ -37,6 +49,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -101,6 +114,8 @@ fun DocumentDetailScreen(
     var renameInput by remember { mutableStateOf("") }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showCategoryDialog by remember { mutableStateOf(false) }
+    var showImageViewer by remember { mutableStateOf(false) }
+    var showOcrDialog by remember { mutableStateOf(false) }
 
     val doc = state.document
 
@@ -128,7 +143,8 @@ fun DocumentDetailScreen(
             }
 
             Column(
-                modifier = modifier.fillMaxSize()
+                modifier = modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Top App Bar
                 TopAppBar(
@@ -181,7 +197,9 @@ fun DocumentDetailScreen(
                 )
 
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 680.dp),
                     contentPadding = PaddingValues(horizontal = ZenvoraSpacing.m, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -195,6 +213,8 @@ fun DocumentDetailScreen(
                                 .clickable {
                                     if (isPdf) {
                                         onOpenPdfViewer(doc.id)
+                                    } else if (isImage) {
+                                        showImageViewer = true
                                     } else {
                                         DocumentShareManager.openDocumentWithFallback(
                                             context = context,
@@ -267,16 +287,18 @@ fun DocumentDetailScreen(
                         }
                     }
 
-                    // PRIMARY ACTION BUTTONS (Open, Share, Rename)
+                    // PRIMARY ACTION BUTTONS (Open, Share, OCR, Rename)
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = {
                                     if (isPdf) {
                                         onOpenPdfViewer(doc.id)
+                                    } else if (isImage) {
+                                        showImageViewer = true
                                     } else {
                                         DocumentShareManager.openDocumentWithFallback(
                                             context = context,
@@ -291,17 +313,24 @@ fun DocumentDetailScreen(
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ZenvoraElectricBlue),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
+                                    .weight(1.1f)
+                                    .height(44.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Open", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Open",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
 
                             // SHARE Button
@@ -315,17 +344,46 @@ fun DocumentDetailScreen(
                                     )
                                 },
                                 shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
+                                    .weight(1.1f)
+                                    .height(44.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Share,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Share", fontSize = 14.sp)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Share",
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+
+                            // OCR Button
+                            OutlinedButton(
+                                onClick = { showOcrDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.TextFields,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "OCR",
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
 
                             // RENAME Button
@@ -335,12 +393,13 @@ fun DocumentDetailScreen(
                                     showRenameDialog = true
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.height(48.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(44.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = "Rename",
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -413,73 +472,18 @@ fun DocumentDetailScreen(
 
                                 DetailInfoRow(
                                     label = "Storage",
-                                    value = if (doc.isDerived) "Documents/Zenvora" else "Original Storage (SAF)"
+                                    value = when {
+                                        doc.isDerived -> "Documents/Zenvora"
+                                        doc.localCopyPath != null && doc.originalUriString != null -> "Original (SAF) + Secured Copy"
+                                        doc.localCopyPath != null -> "Internal Storage (Secured)"
+                                        doc.storageType == "INTERNAL" -> "Internal Storage"
+                                        else -> "Original Storage (SAF)"
+                                    }
                                 )
                             }
                         }
                     }
 
-                    // OCR EXTRACTED TEXT SECTION (Only when OCR exists)
-                    if (!doc.extractedText.isNullOrBlank()) {
-                        item {
-                            ZenvoraGlassCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                accentBorderColor = ZenvoraElectricBlue
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Extracted Text (On-Device OCR)",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-
-                                        IconButton(
-                                            onClick = {
-                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                clipboard.setPrimaryClip(ClipData.newPlainText("Document Text", doc.extractedText))
-                                                Toast.makeText(context, "Text copied to clipboard", Toast.LENGTH_SHORT).show()
-                                            }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.ContentCopy,
-                                                contentDescription = "Copy text",
-                                                tint = ZenvoraElectricBlue,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(8.dp))
-
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                            .padding(12.dp)
-                                    ) {
-                                        Text(
-                                            text = doc.extractedText,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            lineHeight = 18.sp
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
 
                     // DANGER ZONE (Delete)
                     item {
@@ -498,34 +502,14 @@ fun DocumentDetailScreen(
                 }
             }
 
-            // RENAME DIALOG
+            // SMART RENAME DIALOG (Zen AI Powered)
             if (showRenameDialog) {
-                AlertDialog(
+                com.zenvora.app.presentation.ai.SmartRenameDialog(
+                    document = doc,
                     onDismissRequest = { showRenameDialog = false },
-                    title = { Text("Rename Document") },
-                    text = {
-                        OutlinedTextField(
-                            value = renameInput,
-                            onValueChange = { renameInput = it },
-                            label = { Text("Display Name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                viewModel.renameTitle(renameInput)
-                                showRenameDialog = false
-                            }
-                        ) {
-                            Text("Save")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showRenameDialog = false }) {
-                            Text("Cancel")
-                        }
+                    onConfirmRename = { newName ->
+                        viewModel.renameTitle(newName)
+                        showRenameDialog = false
                     }
                 )
             }
@@ -595,6 +579,260 @@ fun DocumentDetailScreen(
                         }
                     }
                 )
+            }
+
+            // ON-DEMAND OCR TEXT DIALOG
+            if (showOcrDialog) {
+                AlertDialog(
+                    onDismissRequest = {
+                        if (!state.isOcrRunning) {
+                            showOcrDialog = false
+                            viewModel.clearOcrError()
+                        }
+                    },
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.TextFields,
+                                contentDescription = null,
+                                tint = ZenvoraElectricBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = "Extracted OCR Text",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (state.isOcrRunning) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = ZenvoraElectricBlue,
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 2.5.dp
+                                    )
+                                    Text(
+                                        text = "Extracting text with on-device OCR...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            } else {
+                                state.ocrErrorMessage?.let { error ->
+                                    Text(
+                                        text = error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = StatusError
+                                    )
+                                }
+
+                                val text = doc.extractedText
+                                if (!text.isNullOrBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 340.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                            .padding(12.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        SelectionContainer {
+                                            Text(
+                                                text = text,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                lineHeight = 18.sp
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "No text extracted from this document yet.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Button(
+                                            onClick = { viewModel.extractOcr() },
+                                            colors = ButtonDefaults.buttonColors(containerColor = ZenvoraElectricBlue),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.TextFields,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Run On-Device OCR", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!doc.extractedText.isNullOrBlank() && !state.isOcrRunning) {
+                                TextButton(
+                                    onClick = { viewModel.extractOcr() }
+                                ) {
+                                    Text("Re-run OCR", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Document Text", doc.extractedText))
+                                        Toast.makeText(context, "Text copied to clipboard", Toast.LENGTH_SHORT).show()
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = ZenvoraElectricBlue
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Copy Text", color = ZenvoraElectricBlue, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                showOcrDialog = false
+                                viewModel.clearOcrError()
+                            },
+                            enabled = !state.isOcrRunning
+                        ) {
+                            Text("Close")
+                        }
+                    }
+                )
+            }
+
+            // IN-APP FULL-SCREEN ZOOMABLE IMAGE VIEWER
+            if (showImageViewer && isImage) {
+                ImageViewerDialog(
+                    uriString = doc.uriString,
+                    title = doc.displayName,
+                    onDismiss = { showImageViewer = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageViewerDialog(
+    uriString: String,
+    title: String,
+    onDismiss: () -> Unit
+) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 5f)
+                            if (scale > 1f) {
+                                val maxOffsetX = (size.width * (scale - 1f)) / 2f
+                                val maxOffsetY = (size.height * (scale - 1f)) / 2f
+                                offset = Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
+                                    y = (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
+                                )
+                            } else {
+                                offset = Offset.Zero
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = uriString,
+                    contentDescription = title,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        },
+                    contentScale = ContentScale.Fit
+                )
+            }
+
+            // Top overlay bar with dismiss and reset
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .align(Alignment.TopCenter),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (scale > 1.05f) {
+                    TextButton(onClick = {
+                        scale = 1f
+                        offset = Offset.Zero
+                    }) {
+                        Text("Reset", color = ZenvoraElectricBlue)
+                    }
+                }
             }
         }
     }

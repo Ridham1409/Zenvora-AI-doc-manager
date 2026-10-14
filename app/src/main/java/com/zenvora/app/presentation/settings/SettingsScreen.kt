@@ -10,7 +10,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +66,20 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -86,6 +99,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material3.LinearProgressIndicator
+import com.zenvora.app.data.backup.RestoreStrategy
 import com.zenvora.app.R
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
@@ -94,24 +113,104 @@ import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 import com.zenvora.app.core.util.Formatters
 
+enum class PostBackupAction {
+    NONE,
+    SIGN_OUT,
+    DELETE_ACCOUNT
+}
+
 @Composable
 fun SettingsScreen(
+    onNavigateToAuth: () -> Unit = {},
+    onNavigateToSetPassword: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
 
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var showSkipSignOutConfirm by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
-    var showRemoveAdsDialog by remember { mutableStateOf(false) }
-    var showPasswordDialog by remember { mutableStateOf(false) }
+    var showSkipDeleteConfirm by remember { mutableStateOf(false) }
+    var postBackupAction by remember { mutableStateOf(PostBackupAction.NONE) }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.startCreateBackup(uri)
+        } else {
+            // User cancelled file creation
+            postBackupAction = PostBackupAction.NONE
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(state.backupSummary) {
+        if (state.backupSummary != null) {
+            when (postBackupAction) {
+                PostBackupAction.SIGN_OUT -> {
+                    postBackupAction = PostBackupAction.NONE
+                    viewModel.signOut {
+                        android.widget.Toast.makeText(context, "Backup complete. Signed out safely.", android.widget.Toast.LENGTH_SHORT).show()
+                        onNavigateToAuth()
+                    }
+                }
+                PostBackupAction.DELETE_ACCOUNT -> {
+                    postBackupAction = PostBackupAction.NONE
+                    viewModel.deleteAccount(
+                        onSuccess = {
+                            android.widget.Toast.makeText(context, "Backup complete. Account deleted. Local library preserved.", android.widget.Toast.LENGTH_LONG).show()
+                            onNavigateToAuth()
+                        },
+                        onError = { err ->
+                            android.widget.Toast.makeText(context, "Account deletion failed: $err", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    )
+                }
+                PostBackupAction.NONE -> {}
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(state.backupError) {
+        if (state.backupError != null && postBackupAction != PostBackupAction.NONE) {
+            postBackupAction = PostBackupAction.NONE
+            android.widget.Toast.makeText(context, "Backup export failed: ${state.backupError}. Session kept active.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var showRestoreConfirmDialog by remember { mutableStateOf(false) }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            pendingRestoreUri = uri
+            viewModel.validateSelectedBackup(uri)
+            showRestoreConfirmDialog = true
+        }
+    }
+
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+    var editName by remember { mutableStateOf("") }
+    var editPhone by remember { mutableStateOf("") }
+    var editDob by remember { mutableStateOf("") }
+    var editPhotoUri by remember { mutableStateOf<String?>(null) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            editPhotoUri = uri.toString()
+        }
+    }
 
     ZenvoraBackground(modifier = modifier) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Header
@@ -197,19 +296,30 @@ fun SettingsScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(50.dp)
+                                    .size(52.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(
                                         Brush.linearGradient(listOf(PrimaryAccent, SecondaryAccent))
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "RS",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
+                                if (state.userPhotoUri != null) {
+                                    AsyncImage(
+                                        model = state.userPhotoUri,
+                                        contentDescription = "Profile Photo",
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(16.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Text(
+                                        text = state.userName.take(2).uppercase(),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -221,7 +331,10 @@ fun SettingsScreen(
                                         text = state.userName,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
@@ -233,24 +346,77 @@ fun SettingsScreen(
                                 Text(
                                     text = state.userEmail,
                                     fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (!state.userPhone.isNullOrBlank() || !state.userDob.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (!state.userPhone.isNullOrBlank()) {
+                                            Text(
+                                                text = state.userPhone ?: "",
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                            )
+                                        }
+                                        if (!state.userDob.isNullOrBlank()) {
+                                            Text(
+                                                text = "• ${state.userDob}",
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "Google",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = state.authMethod,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        editName = state.userName
+                                        editPhone = state.userPhone ?: ""
+                                        editDob = state.userDob ?: ""
+                                        editPhotoUri = state.userPhotoUri
+                                        showEditProfileDialog = true
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Edit Profile",
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
 
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+
+                        // Account Actions cleanly placed at the bottom of the Account section
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -259,8 +425,9 @@ fun SettingsScreen(
                                 onClick = { showSignOutDialog = true },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Logout,
@@ -268,15 +435,20 @@ fun SettingsScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "Sign out", fontSize = 13.sp)
+                                Text(
+                                    text = "Sign Out",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
 
                             Button(
                                 onClick = { showDeleteAccountDialog = true },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp),
+                                    .height(44.dp),
                                 shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
                                     contentColor = MaterialTheme.colorScheme.error
@@ -288,113 +460,9 @@ fun SettingsScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "Delete", fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // GROUP 2: Remove Ads Highlight Card
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    PrimaryAccent,
-                                    Color(0xFF2D5FD8),
-                                    SecondaryAccent
-                                )
-                            )
-                        )
-                        .padding(18.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color.White.copy(alpha = 0.2f))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = "Remove ads (one-time ₹99)",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Enjoy distraction-free tools",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = "One-time ₹99. No renewal. Pure local speed.",
-                                    fontSize = 12.sp,
-                                    color = Color.White.copy(alpha = 0.9f)
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = { showRemoveAdsDialog = true },
-                                shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = PrimaryAccent
-                                ),
-                                modifier = Modifier.height(44.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.LockOpen,
-                                    contentDescription = null,
-                                    tint = PrimaryAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Unlock ₹99",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-
-                            TextButton(
-                                onClick = {
-                                    Toast.makeText(context, "Checking previous purchase...", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Text(
-                                    text = "Restore purchase",
-                                    fontSize = 12.sp,
-                                    color = Color.White,
+                                    text = "Delete Account",
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -402,6 +470,7 @@ fun SettingsScreen(
                     }
                 }
             }
+
 
             // GROUP 3: App Lock & Security
             item {
@@ -426,7 +495,7 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showPasswordDialog = true }
+                                .clickable { onNavigateToSetPassword() }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -832,6 +901,155 @@ fun SettingsScreen(
                 }
             }
 
+            // GROUP: Local Backup & Restore (100% on-device, SAF-backed, zero cloud)
+            item {
+                SettingsSectionHeader(title = "Local Backup & Restore")
+                ZenvoraCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PrimaryAccent.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Backup,
+                                    contentDescription = null,
+                                    tint = PrimaryAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Complete Local Archive",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Creates a versioned .zenbackup archive containing all document records, folders, categories, and copies of supported PDF and image files. Stored in your chosen device folder via Storage Access Framework. Never uploaded to the cloud.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+
+                        // Library estimate banner
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Library estimate:",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${state.estimatedBackupDocs} docs • ${Formatters.formatFileSize(state.estimatedBackupBytes)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        // Active Progress Bar
+                        if (state.isBackupRunning || state.isRestoreRunning) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                LinearProgressIndicator(
+                                    progress = { if (state.isBackupRunning) state.backupProgress else state.restoreProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp)),
+                                    color = PrimaryAccent
+                                )
+                                Text(
+                                    text = state.backupStatusMessage ?: state.restoreStatusMessage ?: "Processing...",
+                                    fontSize = 11.sp,
+                                    color = PrimaryAccent,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        // Action Buttons: Create Backup & Restore
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    createBackupLauncher.launch(state.suggestedBackupFileName)
+                                },
+                                enabled = !state.isBackupRunning && !state.isRestoreRunning,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PrimaryAccent,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Backup,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Create Backup",
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    openBackupLauncher.launch(arrayOf("*/*", "application/octet-stream", "application/zip"))
+                                },
+                                enabled = !state.isBackupRunning && !state.isRestoreRunning,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(0.85f)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Restore,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Restore",
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // GROUP 7: Sovereign Privacy Statement
             item {
                 Box(
@@ -930,6 +1148,11 @@ fun SettingsScreen(
                 }
             }
 
+            // AD MONETIZATION (Privacy-isolated modular AdMob unit)
+            item {
+                com.zenvora.app.core.monetization.ZenvoraAdBanner(contextTag = "settings_bottom")
+            }
+
             // GROUP 9: App Brand Footer
             item {
                 Column(
@@ -973,20 +1196,37 @@ fun SettingsScreen(
             }
         }
 
-        // Sign Out Dialog
+        // Sign Out Dialog (Section 11: Back Up, Skip, Cancel)
         if (showSignOutDialog) {
             AlertDialog(
                 onDismissRequest = { showSignOutDialog = false },
-                title = { Text(text = "Sign out?", fontWeight = FontWeight.Bold) },
-                text = { Text("Are you sure you want to sign out? Your offline documents will remain safely stored on this device.") },
+                title = { Text(text = "Sign Out", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "Before signing out, would you like to back up your document library?\n\n" +
+                        "Your local files will remain safely stored on this device, but creating a backup ensures your data is protected against device loss."
+                    )
+                },
                 confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showSignOutDialog = false
-                            Toast.makeText(context, "Signed out", Toast.LENGTH_SHORT).show()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                showSignOutDialog = false
+                                showSkipSignOutConfirm = true
+                            }
+                        ) {
+                            Text("Skip")
                         }
-                    ) {
-                        Text("Sign out", color = MaterialTheme.colorScheme.error)
+                        Button(
+                            onClick = {
+                                showSignOutDialog = false
+                                postBackupAction = PostBackupAction.SIGN_OUT
+                                createBackupLauncher.launch(state.suggestedBackupFileName)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                        ) {
+                            Text("Back Up")
+                        }
                     }
                 },
                 dismissButton = {
@@ -997,20 +1237,219 @@ fun SettingsScreen(
             )
         }
 
-        // Delete Account Dialog
-        if (showDeleteAccountDialog) {
+        // Skip Backup Confirmation Dialog (Section 11)
+        if (showSkipSignOutConfirm) {
             AlertDialog(
-                onDismissRequest = { showDeleteAccountDialog = false },
-                title = { Text(text = "Delete account?", fontWeight = FontWeight.Bold) },
-                text = { Text("This will remove your local account credentials. Your local documents will remain in your storage.") },
+                onDismissRequest = { showSkipSignOutConfirm = false },
+                title = { Text(text = "Sign out without backup?", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "Are you sure you want to sign out without creating a backup?\n\n" +
+                        "Your documents will remain stored locally on this device, but you will not have an export archive."
+                    )
+                },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            showDeleteAccountDialog = false
-                            Toast.makeText(context, "Account removed", Toast.LENGTH_SHORT).show()
+                            showSkipSignOutConfirm = false
+                            viewModel.signOut {
+                                Toast.makeText(context, "Signed out safely. Local files preserved.", Toast.LENGTH_SHORT).show()
+                                onNavigateToAuth()
+                            }
                         }
                     ) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                        Text("Sign Out Anyway", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSkipSignOutConfirm = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Restore Confirmation & Strategy Dialog
+        if (showRestoreConfirmDialog) {
+            val validation = state.restoreValidation
+            AlertDialog(
+                onDismissRequest = {
+                    showRestoreConfirmDialog = false
+                    viewModel.clearRestoreFeedback()
+                },
+                title = { Text(text = "Restore Library", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (validation != null && validation.isValid) {
+                            Text(
+                                text = "Archive Verified!\n\n• Documents: ${validation.documentCount}\n• Archived Files: ${validation.fileEntriesCount}\n• Format Version: ${validation.formatVersion}",
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Choose how you want to restore:",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                        } else if (state.isRestoreRunning) {
+                            Text("Validating archive integrity...")
+                        } else {
+                            Text(
+                                text = state.restoreError ?: "Invalid or corrupt backup archive.",
+                                color = MaterialTheme.colorScheme.error,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (validation != null && validation.isValid && pendingRestoreUri != null) {
+                        Button(
+                            onClick = {
+                                showRestoreConfirmDialog = false
+                                viewModel.startRestoreBackup(pendingRestoreUri!!, RestoreStrategy.MERGE)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                        ) {
+                            Text("Merge (Keep existing)")
+                        }
+                    } else {
+                        TextButton(onClick = {
+                            showRestoreConfirmDialog = false
+                            viewModel.clearRestoreFeedback()
+                        }) {
+                            Text("Close")
+                        }
+                    }
+                },
+                dismissButton = {
+                    if (validation != null && validation.isValid && pendingRestoreUri != null) {
+                        TextButton(onClick = {
+                            showRestoreConfirmDialog = false
+                            viewModel.startRestoreBackup(pendingRestoreUri!!, RestoreStrategy.REPLACE)
+                        }) {
+                            Text("Replace Library", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            )
+        }
+
+        // Backup Summary Dialog
+        if (state.backupSummary != null) {
+            val summary = state.backupSummary!!
+            AlertDialog(
+                onDismissRequest = { viewModel.clearBackupFeedback() },
+                title = { Text("Backup Created", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "Backup archive generated successfully!\n\n" +
+                        "• Documents: ${summary.totalDocuments}\n" +
+                        "• Files Archived: ${summary.filesArchived}\n" +
+                        "• Files Skipped: ${summary.filesSkipped}\n" +
+                        "• Archive Size: ${Formatters.formatFileSize(summary.totalBytesWritten)}\n\n" +
+                        "Saved to: ${summary.outputFileName}"
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { viewModel.clearBackupFeedback() },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                    ) {
+                        Text("OK")
+                    }
+                }
+            )
+        }
+
+        // Backup Error Dialog
+        if (state.backupError != null) {
+            AlertDialog(
+                onDismissRequest = { viewModel.clearBackupFeedback() },
+                title = { Text("Backup Error", fontWeight = FontWeight.Bold) },
+                text = { Text(state.backupError!!) },
+                confirmButton = {
+                    Button(onClick = { viewModel.clearBackupFeedback() }) {
+                        Text("OK")
+                    }
+                }
+            )
+        }
+
+        // Restore Summary Dialog
+        if (state.restoreSummary != null) {
+            val summary = state.restoreSummary!!
+            AlertDialog(
+                onDismissRequest = { viewModel.clearRestoreFeedback() },
+                title = { Text("Restore Completed", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "Library restored successfully!\n\n" +
+                        "• Documents Restored: ${summary.documentsRestored}\n" +
+                        "• Folders Restored: ${summary.foldersRestored}\n" +
+                        "• Files Extracted: ${summary.filesExtracted}\n" +
+                        "• Skipped Duplicates: ${summary.documentsSkipped}\n" +
+                        "• Search Indexes: Rebuilt\n\n" +
+                        summary.message
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { viewModel.clearRestoreFeedback() },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                    ) {
+                        Text("Done")
+                    }
+                }
+            )
+        }
+
+        // Restore Error Dialog
+        if (state.restoreError != null && !showRestoreConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { viewModel.clearRestoreFeedback() },
+                title = { Text("Restore Notice", fontWeight = FontWeight.Bold) },
+                text = { Text(state.restoreError!!) },
+                confirmButton = {
+                    Button(onClick = { viewModel.clearRestoreFeedback() }) {
+                        Text("OK")
+                    }
+                }
+            )
+        }
+
+        // Delete Account Dialog (Section 12: Explanation, Backup offer, Confirmations, Local library preservation)
+        if (showDeleteAccountDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteAccountDialog = false },
+                title = { Text(text = "Delete Account", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "Deleting your Firebase account permanently deletes your authentication credentials and cloud profile.\n\n" +
+                        "• Local Data Guarantee:\nYour on-device document library will NOT be deleted and will remain intact on this device.\n\n" +
+                        "Would you like to export a local backup before deleting your account?"
+                    )
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                showDeleteAccountDialog = false
+                                showSkipDeleteConfirm = true
+                            }
+                        ) {
+                            Text("Skip Backup")
+                        }
+                        Button(
+                            onClick = {
+                                showDeleteAccountDialog = false
+                                postBackupAction = PostBackupAction.DELETE_ACCOUNT
+                                createBackupLauncher.launch(state.suggestedBackupFileName)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                        ) {
+                            Text("Back Up & Delete")
+                        }
                     }
                 },
                 dismissButton = {
@@ -1021,50 +1460,184 @@ fun SettingsScreen(
             )
         }
 
-        // Remove Ads Purchase Dialog
-        if (showRemoveAdsDialog) {
+        // Skip Backup for Delete Account Confirmation Dialog (Section 12)
+        if (showSkipDeleteConfirm) {
             AlertDialog(
-                onDismissRequest = { showRemoveAdsDialog = false },
-                title = { Text(text = "Remove Ads", fontWeight = FontWeight.Bold) },
-                text = { Text("Unlock distraction-free document management for a one-time payment of ₹99. No subscriptions, forever yours.") },
+                onDismissRequest = { showSkipDeleteConfirm = false },
+                title = { Text(text = "Confirm Account Deletion", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "Are you sure you want to delete your account without creating a backup?\n\n" +
+                        "This will permanently delete your Firebase account. Your local documents will remain on this phone."
+                    )
+                },
                 confirmButton = {
-                    Button(
+                    TextButton(
                         onClick = {
-                            showRemoveAdsDialog = false
-                            Toast.makeText(context, "Thank you! Ads removed successfully.", Toast.LENGTH_SHORT).show()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                            showSkipDeleteConfirm = false
+                            viewModel.deleteAccount(
+                                onSuccess = {
+                                    Toast.makeText(context, "Account deleted. Local library preserved.", Toast.LENGTH_SHORT).show()
+                                    onNavigateToAuth()
+                                },
+                                onError = { err ->
+                                    Toast.makeText(context, "Deletion failed: $err", Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        }
                     ) {
-                        Text("Pay ₹99", color = Color.White)
+                        Text("Delete Account", color = MaterialTheme.colorScheme.error)
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showRemoveAdsDialog = false }) {
+                    TextButton(onClick = { showSkipDeleteConfirm = false }) {
                         Text("Cancel")
                     }
                 }
             )
         }
 
-        // Change Password Dialog
-        if (showPasswordDialog) {
+        // Edit Profile Dialog (Phase 2)
+        if (showEditProfileDialog) {
             AlertDialog(
-                onDismissRequest = { showPasswordDialog = false },
-                title = { Text(text = "App password", fontWeight = FontWeight.Bold) },
-                text = { Text("To change your app password, enter your current 6-digit passcode.") },
+                onDismissRequest = { showEditProfileDialog = false },
+                title = {
+                    Text(text = "Edit Profile", fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Profile Photo Preview + Picker
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (editPhotoUri != null) {
+                                    AsyncImage(
+                                        model = editPhotoUri,
+                                        contentDescription = "Profile Photo",
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AddPhotoAlternate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = if (editPhotoUri != null) "Change Photo" else "Select Photo", fontSize = 12.sp)
+                            }
+                        }
+
+                        // Display Name
+                        OutlinedTextField(
+                            value = editName,
+                            onValueChange = { editName = it },
+                            label = { Text("Display Name") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = PrimaryAccent)
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+
+                        // Read-only Gmail
+                        OutlinedTextField(
+                            value = state.userEmail,
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = false,
+                            label = { Text("Email (Read-only)") },
+                            supportingText = { Text("Managed by Google Account", fontSize = 11.sp) },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Default.Email, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+
+                        // Mobile Number
+                        OutlinedTextField(
+                            value = editPhone,
+                            onValueChange = { editPhone = it },
+                            label = { Text("Mobile Number") },
+                            placeholder = { Text("+1 (555) 000-0000") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Default.Phone, contentDescription = null, tint = PrimaryAccent)
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+
+                        // Date of Birth
+                        OutlinedTextField(
+                            value = editDob,
+                            onValueChange = { editDob = it },
+                            label = { Text("Date of Birth") },
+                            placeholder = { Text("YYYY-MM-DD") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Default.Cake, contentDescription = null, tint = PrimaryAccent)
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                },
                 confirmButton = {
                     Button(
                         onClick = {
-                            showPasswordDialog = false
-                            Toast.makeText(context, "Password prompt requested", Toast.LENGTH_SHORT).show()
+                            viewModel.updateProfile(
+                                name = editName.ifBlank { state.userName },
+                                photoUri = editPhotoUri,
+                                phone = editPhone.ifBlank { null },
+                                dob = editDob.ifBlank { null }
+                            )
+                            showEditProfileDialog = false
+                            Toast.makeText(context, "Profile updated successfully", Toast.LENGTH_SHORT).show()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
                     ) {
-                        Text("Continue", color = Color.White)
+                        Text("Save")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showPasswordDialog = false }) {
+                    TextButton(onClick = { showEditProfileDialog = false }) {
                         Text("Cancel")
                     }
                 }

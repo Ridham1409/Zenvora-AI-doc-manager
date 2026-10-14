@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,14 +42,8 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.zenvora.app.core.designsystem.theme.BrandSignatureGradient
-import com.zenvora.app.core.designsystem.theme.DarkBorderHighlight
-import com.zenvora.app.core.designsystem.theme.DarkSurfaceCard
-import com.zenvora.app.core.designsystem.theme.LightBorderTranslucent
-import com.zenvora.app.core.designsystem.theme.LightSurfaceCard
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
-import com.zenvora.app.core.designsystem.theme.TextSecondaryDark
-import com.zenvora.app.core.designsystem.theme.TextSecondaryLight
 
 /**
  * Modern Floating Dock Navigation Bar adhering to home_dashboard_refined_v1:
@@ -71,11 +64,10 @@ fun ZenvoraBottomBar(
     }
     if (!isTopLevelDestination) return
 
-    val isDark = isSystemInDarkTheme()
     val barShape = RoundedCornerShape(28.dp)
 
-    val surfaceBg = if (isDark) DarkSurfaceCard.copy(alpha = 0.90f) else LightSurfaceCard.copy(alpha = 0.92f)
-    val borderColor = if (isDark) DarkBorderHighlight else LightBorderTranslucent
+    val surfaceBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+    val borderColor = MaterialTheme.colorScheme.outline
 
     Box(
         modifier = modifier
@@ -133,13 +125,14 @@ fun ZenvoraBottomBar(
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
 
-                // 4. Tools
+                // 4. Zen AI
+                val isAiSelected = currentRoute == Screen.ZenAi.route
                 BottomNavItem(
-                    title = Screen.Tools.title,
-                    icon = if (currentRoute == Screen.Tools.route) Screen.Tools.selectedIcon else Screen.Tools.unselectedIcon,
-                    isSelected = currentRoute == Screen.Tools.route,
+                    title = Screen.ZenAi.title,
+                    icon = if (isAiSelected) Screen.ZenAi.selectedIcon else Screen.ZenAi.unselectedIcon,
+                    isSelected = isAiSelected,
                     onClick = {
-                        navigateTab(navController, Screen.Tools.route, currentRoute)
+                        navigateTab(navController, Screen.ZenAi.route, currentRoute)
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -167,8 +160,7 @@ private fun BottomNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
-    val inactiveColor = if (isDark) TextSecondaryDark else TextSecondaryLight
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
     val activeColor = PrimaryAccent
 
     val targetColor = if (isSelected) activeColor else inactiveColor

@@ -1,0 +1,65 @@
+{
+  "README.md": {
+    "bytes": 748
+  },
+  "CHANGELOG.md": {
+    "bytes": 188
+  },
+  "docs/INFORMATION_ARCHITECTURE.md": {
+    "bytes": 524
+  },
+  "docs/PERFORMANCE.md": {
+    "bytes": 493
+  },
+  "docs/USER_FLOWS.md": {
+    "bytes": 872
+  },
+  "docs/FEATURE_SPECIFICATION.md": {
+    "bytes": 2544
+  },
+  "docs/PRD.md": {
+    "bytes": 1871
+  },
+  "docs/UI_UX_SPECIFICATION.md": {
+    "bytes": 1093
+  },
+  "docs/ROADMAP.md": {
+    "bytes": 600
+  },
+  "docs/TESTING_QA.md": {
+    "bytes": 673
+  },
+  "docs/ERROR_EDGE_CASES.md": {
+    "bytes": 548
+  },
+  "docs/DESIGN_SYSTEM.md": {
+    "bytes": 1171
+  },
+  "docs/SCREEN_SPECIFICATIONS.md": {
+    "bytes": 1051
+  },
+  "docs/MONETIZATION.md": {
+    "bytes": 407
+  },
+  "docs/TECHNICAL_ARCHITECTURE.md": {
+    "bytes": 1007
+  },
+  "docs/PRODUCT_VISION.md": {
+    "bytes": 611
+  },
+  "docs/RELEASE_CHECKLIST.md": {
+    "bytes": 785
+  },
+  "docs/SECURITY_PRIVACY.md": {
+    "bytes": 900
+  },
+  "docs/DATA_MODEL.md": {
+    "bytes": 659
+  },
+  "docs/AI_ML_ARCHITECTURE.md": {
+    "bytes": 933
+  },
+  ".agents/skills/README.md": {
+    "bytes": 480
+  }
+}

@@ -1,6 +1,7 @@
 package com.zenvora.app.core.util
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -99,10 +100,48 @@ object DocumentShareManager {
                 type = resolvedMime
                 putExtra(Intent.EXTRA_STREAM, shareUri)
                 putExtra(Intent.EXTRA_SUBJECT, displayName)
+                clipData = ClipData.newRawUri(displayName, shareUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
             val chooser = Intent.createChooser(intent, "Share $displayName").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+        }
+    }
+
+    fun shareMultipleDocuments(
+        context: Context,
+        uriStrings: List<String>,
+        mimeType: String = "*/*",
+        title: String = "Share Documents"
+    ): Result<Unit> {
+        return runCatching {
+            require(uriStrings.isNotEmpty()) { "No documents selected to share" }
+            val shareUris = ArrayList<Uri>()
+            var primaryClip: ClipData? = null
+
+            for ((index, uriStr) in uriStrings.withIndex()) {
+                val resolvedUri = resolveShareableUri(context, uriStr)
+                shareUris.add(resolvedUri)
+                val itemLabel = "Document_${index + 1}"
+                if (primaryClip == null) {
+                    primaryClip = ClipData.newRawUri(itemLabel, resolvedUri)
+                } else {
+                    primaryClip.addItem(ClipData.Item(resolvedUri))
+                }
+            }
+
+            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = if (mimeType.isNotBlank()) mimeType else "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, shareUris)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                clipData = primaryClip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+            val chooser = Intent.createChooser(intent, title).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
@@ -120,6 +159,7 @@ object DocumentShareManager {
 
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(viewUri, resolvedMime)
+                clipData = ClipData.newRawUri("Document", viewUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -166,6 +206,18 @@ object DocumentShareManager {
                 ).show()
             }
         }
+    }
+
+    /**
+     * Exports a document file to a user-selected SAF destination URI.
+     */
+    fun exportToSaf(context: Context, sourceFile: File, destinationSafUri: Uri): Result<Unit> = runCatching {
+        require(sourceFile.exists()) { "Source file does not exist: ${sourceFile.absolutePath}" }
+        context.contentResolver.openOutputStream(destinationSafUri)?.use { output ->
+            java.io.FileInputStream(sourceFile).use { input ->
+                input.copyTo(output, bufferSize = 8192)
+            }
+        } ?: throw IllegalStateException("Could not open output stream for destination: $destinationSafUri")
     }
 }
 

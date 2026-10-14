@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,7 @@ import com.zenvora.app.core.designsystem.component.ZenvoraBrandLogo
 import com.zenvora.app.core.designsystem.component.ZenvoraLogoVariant
 import com.zenvora.app.core.designsystem.component.ZenvoraOfflineBadge
 import com.zenvora.app.core.designsystem.theme.DarkCanvas
-import com.zenvora.app.core.designsystem.theme.LightCanvas
+import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import kotlinx.coroutines.delay
 
 @Composable
@@ -37,7 +36,7 @@ fun SplashScreen(
     onSplashFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
+    val colors = ZenvoraTheme.colors
     val scale = remember { Animatable(0.88f) }
     val alpha = remember { Animatable(0f) }
 
@@ -57,7 +56,7 @@ fun SplashScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (isDark) DarkCanvas else LightCanvas),
+            .background(colors.canvas),
         contentAlignment = Alignment.Center
     ) {
         Column(

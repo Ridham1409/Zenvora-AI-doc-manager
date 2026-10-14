@@ -11,7 +11,10 @@ import android.util.LruCache
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.zenvora.app.core.util.DispatcherProvider
+import com.zenvora.app.core.util.DocumentShareManager
 import com.zenvora.app.data.local.db.dao.DocumentDao
 import com.zenvora.app.data.local.db.entity.DocumentEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,6 +26,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
 import javax.inject.Inject
 
 data class PdfViewerUiState(
@@ -30,30 +35,40 @@ data class PdfViewerUiState(
     val pageCount: Int = 0,
     val currentPage: Int = 1,
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val isPasswordProtected: Boolean = false,
+    val needsPassword: Boolean = false,
+    val passwordError: String? = null,
+    val operationSuccessMessage: String? = null,
+    val errorMessage: String? = null,
+    val convertedImages: List<File> = emptyList(),
+    val isConvertingImages: Boolean = false,
+    val isExtractingOcr: Boolean = false
 )
 
 @HiltViewModel
 class PdfViewerViewModel @Inject constructor(
     private val documentDao: DocumentDao,
+    private val ocrEngine: com.zenvora.app.core.util.OcrEngine,
+    private val storageManager: com.zenvora.app.data.local.storage.DocumentStorageManager,
     private val dispatchers: DispatcherProvider,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    val documentId: String = checkNotNull(savedStateHandle["documentId"])
+    var currentDocumentId: String = Uri.decode(checkNotNull(savedStateHandle["documentId"]))
+        private set
 
     private val _uiState = MutableStateFlow(PdfViewerUiState())
     val uiState: StateFlow<PdfViewerUiState> = _uiState.asStateFlow()
 
+    private var activeWorkingFile: File? = null
     private var parcelFileDescriptor: ParcelFileDescriptor? = null
     private var pdfRenderer: PdfRenderer? = null
     private val renderMutex = Mutex()
 
-    // Memory-safe LRU Cache for rendered page bitmaps (max 8 pages in RAM)
-    private val pageBitmapCache = object : LruCache<Int, Bitmap>(8) {
-        override fun entryRemoved(evicted: Boolean, key: Int?, oldValue: Bitmap?, newValue: Bitmap?) {
-            // Note: Don't immediately recycle if currently bound to a visible Compose Image,
-            // let GC handle garbage collection cleanly.
+    // Bounded LRU Cache for rendered page bitmaps (up to 16 pages in RAM for smooth scrolling)
+    private val pageBitmapCache = object : LruCache<String, Bitmap>(16) {
+        override fun entryRemoved(evicted: Boolean, key: String?, oldValue: Bitmap?, newValue: Bitmap?) {
+            // Safe eviction without forcing explicit recycle while views might draw
         }
     }
 
@@ -63,69 +78,253 @@ class PdfViewerViewModel @Inject constructor(
 
     private fun loadDocument() {
         viewModelScope.launch(dispatchers.io) {
-            val doc = documentDao.getDocumentById(documentId)
+            var doc = documentDao.getDocumentById(currentDocumentId)
+            if (doc == null) {
+                doc = documentDao.getDocumentByUri(currentDocumentId)
+            }
+            if (doc == null) {
+                val uri = Uri.parse(currentDocumentId)
+                if (uri.scheme == "content" || uri.scheme == "file" || File(currentDocumentId).exists()) {
+                    val file = File(uri.path ?: currentDocumentId)
+                    val displayName = if (file.exists()) file.name else "Document.pdf"
+                    doc = DocumentEntity(
+                        id = currentDocumentId,
+                        uriString = currentDocumentId,
+                        displayName = displayName,
+                        originalName = displayName,
+                        mimeType = "application/pdf",
+                        sizeBytes = if (file.exists()) file.length() else 0L,
+                        categoryId = "other",
+                        createdAt = System.currentTimeMillis(),
+                        modifiedAt = System.currentTimeMillis()
+                    )
+                }
+            }
+
             if (doc == null) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     errorMessage = "Document not found in library"
                 )
-            } else {
-                _uiState.value = _uiState.value.copy(document = doc)
+                return@launch
             }
+
+            _uiState.value = _uiState.value.copy(document = doc)
         }
     }
 
     fun initializeRenderer(context: Context) {
         val doc = _uiState.value.document ?: return
-        if (pdfRenderer != null) return
 
         viewModelScope.launch(dispatchers.io) {
-            renderMutex.withLock {
-                try {
-                    val uri = Uri.parse(doc.uriString)
-                    val pfd = when (uri.scheme) {
-                        "content" -> context.contentResolver.openFileDescriptor(uri, "r")
-                        "file" -> ParcelFileDescriptor.open(File(uri.path ?: doc.uriString), ParcelFileDescriptor.MODE_READ_ONLY)
-                        else -> {
-                            val localFile = File(doc.uriString)
-                            if (localFile.exists()) {
-                                ParcelFileDescriptor.open(localFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                            } else {
-                                null
-                            }
-                        }
-                    }
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            closeRendererInternal()
 
-                    if (pfd == null) {
-                        _uiState.value = _uiState.value.copy(
-                            isLoading = false,
-                            errorMessage = "Cannot access PDF file stream"
-                        )
-                        return@withLock
-                    }
-
-                    parcelFileDescriptor = pfd
-                    val renderer = PdfRenderer(pfd)
-                    pdfRenderer = renderer
-
-                    _uiState.value = _uiState.value.copy(
-                        pageCount = renderer.pageCount,
-                        isLoading = false,
-                        errorMessage = null
-                    )
-                } catch (e: Exception) {
+            val resolution = storageManager.resolveDocumentFile(doc)
+            val workingFile = when (resolution) {
+                is com.zenvora.app.data.local.storage.DocumentFileResolution.Success -> resolution.file
+                is com.zenvora.app.data.local.storage.DocumentFileResolution.PermissionRevoked -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        errorMessage = e.message ?: "Could not open PDF file"
+                        isPasswordProtected = false,
+                        needsPassword = false,
+                        errorMessage = resolution.message
                     )
+                    return@launch
                 }
+                is com.zenvora.app.data.local.storage.DocumentFileResolution.FileNotFound -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isPasswordProtected = false,
+                        needsPassword = false,
+                        errorMessage = resolution.message
+                    )
+                    return@launch
+                }
+                is com.zenvora.app.data.local.storage.DocumentFileResolution.NeedsRelink -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isPasswordProtected = false,
+                        needsPassword = false,
+                        errorMessage = resolution.message
+                    )
+                    return@launch
+                }
+                is com.zenvora.app.data.local.storage.DocumentFileResolution.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isPasswordProtected = false,
+                        needsPassword = false,
+                        errorMessage = resolution.message
+                    )
+                    return@launch
+                }
+            }
+
+            activeWorkingFile = workingFile
+
+            // Step 2: Validate file content size
+            if (workingFile.length() < 32L) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isPasswordProtected = false,
+                    needsPassword = false,
+                    errorMessage = "Invalid document: File is empty or corrupted (0 bytes)."
+                )
+                return@launch
+            }
+
+            // Step 3: Check for password encryption via PDFBox
+            var isEncrypted = false
+            try {
+                val pdDoc = PDDocument.load(workingFile)
+                isEncrypted = pdDoc.isEncrypted
+                pdDoc.close()
+            } catch (e: InvalidPasswordException) {
+                isEncrypted = true
+            } catch (_: Exception) {
+                // Non-fatal; continue to native renderer check
+            }
+
+            if (isEncrypted) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isPasswordProtected = true,
+                    needsPassword = true,
+                    errorMessage = null
+                )
+                return@launch
+            }
+
+            // Step 4: Render via native Android PdfRenderer
+            try {
+                val pfd = ParcelFileDescriptor.open(workingFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                parcelFileDescriptor = pfd
+                val renderer = PdfRenderer(pfd)
+                pdfRenderer = renderer
+
+                _uiState.value = _uiState.value.copy(
+                    pageCount = renderer.pageCount,
+                    currentPage = 1,
+                    isLoading = false,
+                    isPasswordProtected = false,
+                    needsPassword = false,
+                    errorMessage = null
+                )
+            } catch (e: SecurityException) {
+                // Native PdfRenderer throws SecurityException if PDF is password-protected
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isPasswordProtected = true,
+                    needsPassword = true,
+                    errorMessage = null
+                )
+            } catch (e: java.io.IOException) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isPasswordProtected = false,
+                    needsPassword = false,
+                    errorMessage = "Failed to render PDF: Format is corrupted or unsupported."
+                )
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isPasswordProtected = false,
+                    needsPassword = false,
+                    errorMessage = "Failed to render PDF: ${e.localizedMessage ?: "Unknown error"}"
+                )
             }
         }
     }
 
+    fun unlockWithPassword(context: Context, password: String) {
+        val workingFile = activeWorkingFile ?: return
+
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(isLoading = true, passwordError = null)
+
+            try {
+                val pdDoc = PDDocument.load(workingFile, password)
+                if (pdDoc.isEncrypted) {
+                    pdDoc.isAllSecurityToBeRemoved = true
+                }
+                val decryptedFile = File(context.cacheDir, "decrypted_${workingFile.name}")
+                pdDoc.save(decryptedFile)
+                pdDoc.close()
+
+                closeRendererInternal()
+                activeWorkingFile = decryptedFile
+
+                val pfd = ParcelFileDescriptor.open(decryptedFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                parcelFileDescriptor = pfd
+                val renderer = PdfRenderer(pfd)
+                pdfRenderer = renderer
+
+                _uiState.value = _uiState.value.copy(
+                    pageCount = renderer.pageCount,
+                    isLoading = false,
+                    isPasswordProtected = true,
+                    needsPassword = false,
+                    passwordError = null,
+                    errorMessage = null,
+                    operationSuccessMessage = "PDF unlocked successfully"
+                )
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    needsPassword = true,
+                    passwordError = "Incorrect password. Please verify and try again."
+                )
+            }
+        }
+    }
+
+    fun relinkDocument(context: Context, newUri: Uri) {
+        val doc = _uiState.value.document ?: return
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            val result = storageManager.relinkDocument(doc.id, newUri)
+            if (result.isSuccess) {
+                val updated = result.getOrThrow()
+                _uiState.value = _uiState.value.copy(
+                    document = updated,
+                    errorMessage = null,
+                    operationSuccessMessage = "Document permanently relinked and secured"
+                )
+                initializeRenderer(context)
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = "Failed to relink document: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
+                )
+            }
+        }
+    }
+
+    fun exportCurrentDocumentToSaf(context: Context, destUri: Uri) {
+        val file = activeWorkingFile ?: return
+        viewModelScope.launch(dispatchers.io) {
+            val res = DocumentShareManager.exportToSaf(context, file, destUri)
+            if (res.isSuccess) {
+                _uiState.value = _uiState.value.copy(operationSuccessMessage = "Document exported successfully")
+            } else {
+                _uiState.value = _uiState.value.copy(errorMessage = "Export failed: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun toggleFavorite() {
+        val doc = _uiState.value.document ?: return
+        viewModelScope.launch(dispatchers.io) {
+            val newFav = !doc.isFavorite
+            documentDao.setFavorite(doc.id, newFav)
+            _uiState.value = _uiState.value.copy(document = doc.copy(isFavorite = newFav))
+        }
+    }
+
     suspend fun getPageBitmap(pageIndex: Int, targetWidth: Int): Bitmap? {
-        // Check cache first
-        pageBitmapCache.get(pageIndex)?.let { return it }
+        val cacheKey = "${pageIndex}_$targetWidth"
+        pageBitmapCache.get(cacheKey)?.let { return it }
 
         return withContext(dispatchers.default) {
             renderMutex.withLock {
@@ -134,23 +333,23 @@ class PdfViewerViewModel @Inject constructor(
 
                 try {
                     val page = renderer.openPage(pageIndex)
-                    val pageW = page.width
-                    val pageH = page.height
+                    page.use {
+                        val pageW = page.width
+                        val pageH = page.height
 
-                    // Clamp target width to avoid memory spikes
-                    val effectiveWidth = targetWidth.coerceIn(300, 1600)
-                    val scale = effectiveWidth.toFloat() / pageW.toFloat()
-                    val targetHeight = (pageH * scale).toInt().coerceAtLeast(100)
+                        val effectiveWidth = targetWidth.coerceIn(360, 2400)
+                        val scale = effectiveWidth.toFloat() / pageW.toFloat()
+                        val targetHeight = (pageH * scale).toInt().coerceAtLeast(100)
 
-                    val bitmap = Bitmap.createBitmap(effectiveWidth, targetHeight, Bitmap.Config.ARGB_8888)
-                    val canvas = Canvas(bitmap)
-                    canvas.drawColor(Color.WHITE)
+                        val bitmap = Bitmap.createBitmap(effectiveWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(bitmap)
+                        canvas.drawColor(Color.WHITE)
 
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    page.close()
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
 
-                    pageBitmapCache.put(pageIndex, bitmap)
-                    bitmap
+                        pageBitmapCache.put(cacheKey, bitmap)
+                        bitmap
+                    }
                 } catch (_: Exception) {
                     null
                 }
@@ -161,15 +360,132 @@ class PdfViewerViewModel @Inject constructor(
     fun onPageVisible(pageNumber: Int) {
         if (pageNumber in 1.._uiState.value.pageCount) {
             _uiState.value = _uiState.value.copy(currentPage = pageNumber)
+
+            // Prefetch next page into cache for zero-latency scrolling
+            val nextPageIndex = pageNumber // 1-indexed pageNumber is the index of pageNumber + 1
+            if (nextPageIndex < _uiState.value.pageCount) {
+                viewModelScope.launch(dispatchers.default) {
+                    val nextKey = "${nextPageIndex}_1080"
+                    if (pageBitmapCache.get(nextKey) == null) {
+                        getPageBitmap(nextPageIndex, 1080)
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearSuccessMessage() {
+        _uiState.value = _uiState.value.copy(operationSuccessMessage = null)
+    }
+
+    fun clearErrorMessage() {
+        _uiState.value = _uiState.value.copy(errorMessage = null)
+    }
+
+    fun getActiveFile(): File? = activeWorkingFile
+
+    private fun closeRendererInternal() {
+        try {
+            pdfRenderer?.close()
+            parcelFileDescriptor?.close()
+        } catch (_: Exception) {}
+        pdfRenderer = null
+        parcelFileDescriptor = null
+        pageBitmapCache.evictAll()
+    }
+
+    suspend fun convertPdfToImages(context: Context): Result<List<File>> = withContext(dispatchers.io) {
+        runCatching {
+            val doc = _uiState.value.document ?: throw IllegalStateException("No document loaded")
+            val imagesDir = File(context.filesDir, "pdf_images/${doc.id}").apply { mkdirs() }
+            imagesDir.listFiles()?.forEach { it.delete() }
+
+            val generatedFiles = mutableListOf<File>()
+            renderMutex.withLock {
+                val renderer = pdfRenderer ?: throw IllegalStateException("PDF renderer not available")
+                val count = renderer.pageCount
+                for (pageIdx in 0 until count) {
+                    val page = renderer.openPage(pageIdx)
+                    page.use {
+                        val scale = 2f
+                        val width = (page.width * scale).toInt().coerceIn(720, 2400)
+                        val height = (page.height * scale).toInt().coerceAtLeast(100)
+                        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(bitmap)
+                        canvas.drawColor(Color.WHITE)
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                        val outFile = File(imagesDir, "page_${pageIdx + 1}.jpg")
+                        FileOutputStream(outFile).use { fos ->
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                        }
+                        bitmap.recycle()
+                        generatedFiles.add(outFile)
+                    }
+                }
+            }
+            generatedFiles
+        }
+    }
+
+    fun convertToImages(context: Context) {
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(isConvertingImages = true)
+            val result = convertPdfToImages(context)
+            if (result.isSuccess) {
+                val files = result.getOrThrow()
+                _uiState.value = _uiState.value.copy(
+                    isConvertingImages = false,
+                    convertedImages = files,
+                    operationSuccessMessage = "Converted ${files.size} pages to images"
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isConvertingImages = false,
+                    errorMessage = "Failed to convert PDF: ${result.exceptionOrNull()?.message}"
+                )
+            }
+        }
+    }
+
+    fun dismissConvertedImages() {
+        _uiState.value = _uiState.value.copy(convertedImages = emptyList())
+    }
+
+    fun extractOcr(context: Context) {
+        val doc = _uiState.value.document ?: return
+        if (_uiState.value.isExtractingOcr) return
+
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(isExtractingOcr = true, errorMessage = null)
+            try {
+                val sourceUri = Uri.parse(doc.uriString)
+                val result = ocrEngine.analyzeDocument(sourceUri).getOrThrow()
+                if (result.extractedText.isNotBlank()) {
+                    documentDao.updateExtractedText(doc.id, result.extractedText)
+                    val updated = documentDao.getDocumentById(doc.id) ?: doc.copy(extractedText = result.extractedText)
+                    _uiState.value = _uiState.value.copy(
+                        document = updated,
+                        isExtractingOcr = false,
+                        operationSuccessMessage = "Extracted text successfully"
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isExtractingOcr = false,
+                        operationSuccessMessage = "No readable text found in document"
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isExtractingOcr = false,
+                    errorMessage = "OCR extraction failed: ${e.message}"
+                )
+            }
         }
     }
 
     override fun onCleared() {
         super.onCleared()
-        try {
-            pdfRenderer?.close()
-            parcelFileDescriptor?.close()
-        } catch (_: Exception) {}
-        pageBitmapCache.evictAll()
+        closeRendererInternal()
     }
 }

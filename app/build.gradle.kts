@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
+    alias(libs.plugins.firebase.perf)
 }
 
 android {
@@ -38,7 +41,6 @@ android {
             signingConfig = signingConfigs.getByName("debug") // Debug signing for local verification
         }
         debug {
-            applicationIdSuffix = ".debug"
             isDebuggable = true
         }
     }
@@ -100,9 +102,33 @@ dependencies {
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
 
+    // PDFBox Android (Offline local PDF operations)
+    implementation(libs.pdfbox.android)
+
+    // ML Kit On-Device Text Recognition (100% Offline OCR - Latin + Devanagari)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.text.recognition.devanagari)
+
+    // AndroidX Biometric (Hardware biometric prompt & app lock)
+    implementation(libs.androidx.biometric)
+
+    // Firebase (Authentication, Crashlytics, Analytics breadcrumbs, Performance Monitoring)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.analytics)
+    implementation(libs.firebase.perf)
+
+    // Google Play Services Auth
+    implementation(libs.play.services.auth)
+
+    // Google Mobile Ads (AdMob)
+    implementation(libs.play.services.ads)
+
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

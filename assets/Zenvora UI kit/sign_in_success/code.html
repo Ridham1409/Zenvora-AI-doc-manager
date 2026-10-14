@@ -1,0 +1,173 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_blank" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "background": "#faf8ff", "inverse-surface": "#26304b", "outline": "#737685", "on-tertiary-container": "#83ffc6", "surface-bright": "#faf8ff", "on-secondary-container": "#005872", "surface-dim": "#cfd9fd", "primary": "#0045bc", "tertiary-fixed": "#6ffbbe", "outline-variant": "#c3c6d6", "primary-container": "#2d5fd8", "surface-container-low": "#f2f3ff", "surface-container": "#eaedff", "tertiary": "#005c3e", "on-error": "#ffffff", "error": "#ba1a1a", "error-container": "#ffdad6", "on-primary-fixed-variant": "#003da9", "secondary": "#006684", "on-primary": "#ffffff", "on-tertiary-fixed-variant": "#005236", "surface-container-highest": "#dae2ff", "on-tertiary-fixed": "#002113", "on-secondary-fixed-variant": "#004d64", "secondary-fixed-dim": "#68d3ff", "surface-tint": "#1f55ce", "tertiary-fixed-dim": "#4edea3", "on-tertiary": "#ffffff", "on-primary-container": "#e2e6ff", "secondary-fixed": "#bee9ff", "on-surface-variant": "#434654", "tertiary-container": "#007751", "surface-container-lowest": "#ffffff", "surface-variant": "dae2ff", "inverse-on-surface": "#eef0ff", "secondary-container": "#5fd0fe", "primary-fixed": "#dbe1ff", "inverse-primary": "#b4c5ff", "on-surface": "#101a35", "surface": "#faf8ff", "on-secondary-fixed": "#001f2a", "primary-fixed-dim": "#b4c5ff", "on-secondary": "#ffffff", "on-background": "#101a35", "on-error-container": "#93000a", "on-primary-fixed": "#00174b", "surface-container-high": "#e2e7ff" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter-sm": "0.75rem", "space-xl": "2rem", "margin-tablet": "1.5rem", "margin-mobile": "1rem", "space-xs": "0.25rem", "space-md": "1rem", "space-lg": "1.5rem", "space-sm": "0.5rem", "gutter-lg": "1.5rem", "margin": "1rem", "gutter": "1rem" }, fontFamily: { "headline-sm": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "title-md": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"] }, fontSize: { "headline-sm": ["18px", { lineHeight: "24px", fontWeight: "600" }], "label-lg": ["14px", { lineHeight: "20px", fontWeight: "600" }], "body-sm": ["12px", { lineHeight: "16px", fontWeight: "400" }], "label-md": ["12px", { lineHeight: "16px", fontWeight: "600" }], "title-md": ["16px", { lineHeight: "22px", fontWeight: "600" }], "headline-lg-mobile": ["26px", { lineHeight: "34px", fontWeight: "700" }], "headline-md": ["22px", { lineHeight: "28px", fontWeight: "700" }], "body-md": ["14px", { lineHeight: "20px", fontWeight: "400" }], "body-lg": ["16px", { lineHeight: "24px", fontWeight: "400" }], "label-sm": ["10px", { lineHeight: "14px", fontWeight: "700" }], "headline-lg": ["32px", { lineHeight: "40px", fontWeight: "700" }] } } } }</script><style>@layer base{html,body{width:100vw;min-height:100vh;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style></head><body class="bg-gradient-to-b from-secondary-fixed via-surface-container-low to-surface min-h-screen text-on-surface antialiased flex flex-col"><main class="flex-1 flex flex-col relative w-full pt-safe pb-safe px-margin-mobile bg-transparent"><div class="flex flex-col w-full px-margin-mobile pb-space-xl">
+<!-- Interactive Ambient Confetti Canvas for Delight -->
+<canvas class="pointer-events-none fixed inset-0 w-full h-full z-0" id="delightCanvas"></canvas>
+<div class="relative z-10 flex flex-col items-center text-center mt-space-lg">
+<!-- Visual Centerpiece: Ambient Glow & Dual Badging -->
+<div class="relative flex items-center justify-center my-space-md">
+<!-- Layered Luminous Rings -->
+<div class="absolute w-44 h-44 rounded-full bg-secondary-fixed/40 blur-2xl animate-pulse"></div>
+<div class="absolute w-36 h-36 rounded-full bg-primary-fixed/60 blur-xl"></div>
+<div class="relative w-32 h-32 rounded-full bg-surface-container-lowest shadow-xl flex items-center justify-center p-space-sm">
+<img alt="Zenvora" class="w-24 h-24 object-contain mx-auto select-none" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCrYDHM5eAV4uT7FVSffwGJlZrTrR-RDvMabeJpjxYmjW3145cxoHh3zS4t7VPVwxTSqW5-6sBsiAKJxUXWxU8V4zIdxqys3HHETIdWptinM5uya7o_iakyJofAMVr5SStnRxB4eG4oaBE_ucAA0Fg9s_T7Yj05XWRZYaBEg1SqotTIStogxGQSmWNjPcedyprsNzc6XOTvNJzzqB2YOaicsdPZ3t6cQiFxC8TfYvDxL8iPq-ADDVjK">
+</div>
+<!-- Glowing Success Pill Badge -->
+<div class="absolute -bottom-2 -right-1 w-12 h-12 bg-tertiary-container rounded-full flex items-center justify-center text-on-tertiary shadow-lg shadow-tertiary/30 animate-bounce">
+<span class="material-symbols-outlined text-title-md font-bold" style="font-variation-settings: 'FILL' 1;">check</span>
+</div>
+</div>
+<!-- Security Feedback Micro-badge -->
+<div class="inline-flex items-center gap-space-xs bg-tertiary-fixed/40 px-space-md py-space-xs rounded-full mt-space-sm mb-space-xs shadow-sm">
+<span class="material-symbols-outlined text-tertiary text-title-md" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+<span class="font-label-sm text-label-sm text-on-tertiary-fixed-variant uppercase tracking-wider">Identity Authenticated</span>
+</div>
+<!-- Celebration Typography -->
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface mt-space-xs">
+      You’re all set!
+    </h1>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xs mt-space-xs leading-relaxed">
+      Your identity has been verified securely offline with local hardware cryptographic tokens.
+    </p>
+<!-- Tactile Next Step Card -->
+<div class="w-full bg-surface-container-lowest/90 backdrop-blur-md rounded-xl p-space-md mt-space-lg text-left shadow-md transition-all duration-300 hover:shadow-lg">
+<div class="flex items-start gap-space-md">
+<div class="w-12 h-12 rounded-xl bg-secondary-fixed flex items-center justify-center flex-shrink-0 text-secondary">
+<span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: 'FILL' 1;">shield_lock</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<h2 class="font-title-md text-title-md text-on-surface">Next Step: Set App Password</h2>
+<span class="w-2 h-2 rounded-full bg-primary animate-ping"></span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs leading-normal">
+            Set a 4-digit PIN to encrypt your offline documents vault directly on this phone.
+          </p>
+</div>
+</div>
+<!-- Micro Interactive Progress Indicator -->
+<div class="mt-space-md pt-space-sm flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-6 h-1.5 rounded-full bg-tertiary-container"></span>
+<span class="w-6 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+<span class="w-6 h-1.5 rounded-full bg-surface-container-highest"></span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-bold tracking-wider">Step 2 of 3</span>
+</div>
+</div>
+<!-- Security Spec Mini Bento Featurette -->
+<div class="w-full grid grid-cols-2 gap-space-sm mt-space-md">
+<div class="bg-surface-container-low p-space-sm rounded-xl flex items-center gap-space-sm text-left">
+<div class="w-8 h-8 rounded-lg bg-surface-container-highest flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-title-md">phonelink_lock</span>
+</div>
+<div class="min-w-0">
+<span class="block font-label-sm text-label-sm text-on-surface-variant">Key Storage</span>
+<span class="block font-label-md text-label-md text-on-surface truncate">Secure Enclave</span>
+</div>
+</div>
+<div class="bg-surface-container-low p-space-sm rounded-xl flex items-center gap-space-sm text-left">
+<div class="w-8 h-8 rounded-lg bg-surface-container-highest flex items-center justify-center text-tertiary flex-shrink-0">
+<span class="material-symbols-outlined text-title-md">wifi_off</span>
+</div>
+<div class="min-w-0">
+<span class="block font-label-sm text-label-sm text-on-surface-variant">Air-Gapped</span>
+<span class="block font-label-md text-label-md text-on-surface truncate">100% Offline</span>
+</div>
+</div>
+</div>
+<!-- CTA & Action Stack -->
+<div class="w-full mt-space-xl flex flex-col gap-space-sm">
+<button class="group relative w-full h-14 bg-gradient-to-r from-primary-container to-secondary-container rounded-full text-on-primary font-label-lg text-label-lg shadow-lg shadow-primary-container/25 flex items-center justify-center gap-space-sm active:scale-95 transition-all overflow-hidden" id="continueBtn" type="button">
+<span class="relative z-10 flex items-center gap-space-xs font-bold text-on-primary tracking-wide">
+          Continue to Set Password
+          <span class="material-symbols-outlined transition-transform duration-200 group-hover:translate-x-1">arrow_forward</span>
+</span>
+<div class="absolute inset-0 bg-surface-container-lowest/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+</button>
+<button class="w-full py-space-sm text-center text-primary font-label-md text-label-md hover:underline transition-all" type="button">
+        Remind me later
+      </button>
+</div>
+<!-- Offline Sovereign Trust Footer -->
+<div class="mt-space-lg flex items-center justify-center gap-space-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-body-sm text-tertiary">lock</span>
+<p class="font-label-sm text-label-sm tracking-wide uppercase font-semibold">
+        Zero telemetry • No server uploads
+      </p>
+</div>
+</div>
+</div>
+<script>
+  (function() {
+    const canvas = document.getElementById('delightCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let width = canvas.width = window.innerWidth;
+    let height = canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    const colors = ['#2D5FD8', '#5FD0FE', '#83FFC6', '#007751', '#CFD9FD'];
+    const particles = [];
+
+    for (let i = 0; i < 42; i++) {
+      particles.push({
+        x: width * 0.5 + (Math.random() - 0.5) * 60,
+        y: height * 0.28 + (Math.random() - 0.5) * 40,
+        vx: (Math.random() - 0.5) * 7,
+        vy: (Math.random() * -7) - 2,
+        size: Math.random() * 5 + 3,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rotation: Math.random() * 360,
+        vr: (Math.random() - 0.5) * 10,
+        alpha: 1,
+        decay: Math.random() * 0.015 + 0.008
+      });
+    }
+
+    let isRunning = true;
+    function render() {
+      if (!isRunning) return;
+      ctx.clearRect(0, 0, width, height);
+
+      let alive = false;
+      for (let p of particles) {
+        if (p.alpha > 0) {
+          alive = true;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.16;
+          p.rotation += p.vr;
+          p.alpha -= p.decay;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rotation * Math.PI) / 180);
+          ctx.globalAlpha = Math.max(0, p.alpha);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 1.5);
+          ctx.restore();
+        }
+      }
+
+      if (alive) {
+        requestAnimationFrame(render);
+      } else {
+        isRunning = false;
+      }
+    }
+
+    requestAnimationFrame(render);
+
+    const btn = document.getElementById('continueBtn');
+    if (btn) {
+      btn.addEventListener('click', function() {
+        btn.classList.add('scale-95');
+        setTimeout(() => btn.classList.remove('scale-95'), 150);
+      });
+    }
+  })();
+</script></main></body></html>

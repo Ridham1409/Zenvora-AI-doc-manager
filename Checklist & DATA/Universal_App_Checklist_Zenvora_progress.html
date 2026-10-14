@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="gu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Universal App Checklist</title>
+<style>
+:root{--bg:#fafaf7;--card:#fff;--tx:#1d1d1b;--mu:#6b6b66;--ac:#0a7d5a;--bd:#e4e4dd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141413;--card:#1e1e1c;--tx:#ececE6;--mu:#9a9a92;--ac:#3ec99a;--bd:#33332f}}
+:root[data-theme="dark"]{--bg:#141413;--card:#1e1e1c;--tx:#ececE6;--mu:#9a9a92;--ac:#3ec99a;--bd:#33332f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,"Noto Sans Gujarati","Shruti",sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:8px 0 2px}
+.sub{color:var(--mu);margin:0 0 12px;font-size:.9rem}
+.top{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:8px 0;z-index:2}
+.bar{height:10px;background:var(--bd);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .2s}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:.85rem;color:var(--mu);margin-top:6px}
+button{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:4px 10px;font:inherit;font-size:.8rem}
+section{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin:14px 0;padding:6px 14px 10px}
+h2{font-size:1.05rem;display:flex;justify-content:space-between;margin:10px 0 4px}
+h2 span{color:var(--mu);font-weight:400;font-size:.8rem}
+label{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--bd);cursor:pointer}
+label:first-of-type{border-top:0}
+input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--ac)}
+input:checked+span{color:var(--mu);text-decoration:line-through}
+.t li{margin:4px 0}.t{font-size:.92rem;padding-left:18px}
+</style></head><body><main>
+<h1>Universal App Checklist</h1>
+<p class="sub">Created by Ridham • Xpeartz — ટિક કરો, progress આપોઆપ સેવ થાય છે</p>
+<div class="top"><div class="bar"><i id="p"></i></div>
+<div class="row"><b id="pt">0%</b><button id="rs">Reset</button></div></div>
+<div id="app"></div>
+<section><h2>ફ્રી GitHub ટૂલ્સ</h2><ul class="t">
+<li><b>Secrets:</b> Gitleaks, TruffleHog</li>
+<li><b>SAST (કોડ):</b> Semgrep CE, CodeQL</li>
+<li><b>Dependencies:</b> Trivy, OSV-Scanner, Grype, Dependabot</li>
+<li><b>DAST (હુમલા):</b> OWASP ZAP, Nuclei</li>
+<li><b>Mobile:</b> MobSF, OWASP MASTG/MASVS</li>
+<li><b>IaC:</b> Checkov, Hadolint</li>
+<li><b>Load test:</b> k6, Locust, JMeter, Artillery</li>
+<li><b>E2E:</b> Maestro, Playwright, Detox, Firebase Test Lab</li>
+<li><b>Monitoring:</b> Sentry, Crashlytics, UptimeRobot</li>
+<li><b>CI order:</b> lint → unit → Gitleaks → Semgrep → Trivy → build → E2E (Critical મળે તો merge block). Nightly: ZAP + k6 staging પર</li>
+</ul></section>
+</main>
+<script>
+const D=[
+["Phase 0: Idea Validation",["સમસ્યા એક વાક્યમાં લખો","Target user (age, શહેર, ભાષા, device)","5-10 competitors + તેમના reviews ચેક","USP નક્કી કરો","Monetization (free/ads/subscription/commission)","5-10 અસલી યુઝર સાથે વાત કરી confirm કરો"]],
+["Phase 1: PRD",["Goals અને Non-goals","User personas અને user stories","Features: MVP / V1.1 / V2","Acceptance criteria દરેક feature માટે","User roles અને permissions","Edge cases: offline, empty, error, slow network","Success metrics (DAU, retention, crash-free %)"]],
+["Phase 2: Architecture અને Tech Stack",["Tech stack (frontend, backend, DB, auth, hosting)","Architecture diagram","DB schema / ER diagram","API contract (endpoints, error codes)","Scalability plan: 100 vs 100,000 users","Cost estimate: 1k/10k/100k users","dev / staging / production અલગ","Git repo, .gitignore, secrets commit ન થાય"]],
+["Phase 3: UI/UX Design",["User flow / wireframes","Design system (colors, fonts, spacing, components)","Light + Dark mode","States: loading, empty, error, success, offline","Onboarding (30 સેકન્ડમાં value)","Accessibility: contrast, font scaling, touch target 48dp","Small/large screens, tablet","5 લોકો પાસે prototype test","GATE: UI final પછી જ coding"]],
+["Phase 4: Development",["Clean folder structure","Env variables / secrets manager (code માં key નહીં)","Auth: login, signup, reset, session expiry, logout","Input validation client + server બંને","Friendly error messages, retry, timeout","Pagination / lazy loading","Image compression + caching","Push notification permission સમજીને","Force update / maintenance mode (Remote Config)","Feature flags","Linter, formatter, type checking","Human code review (AI code પણ)","AI code: hardcoded keys, open DB rules, missing authorization, fake packages ચેક"]],
+["Phase 5: Backend અને Data",["DB indexes","Row/document-level security rules","Rate limiting દરેક API","Backups + restore test","Migration plan","Data retention / soft delete","Upload limits (size, type, malware)","Idempotency (payment/order બે વાર નહીં)","Webhook signature verify"]],
+["Phase 6: Security",["દરેક API પર server-side permission check","Strong password, OTP rate limit, brute-force protection","JWT expiry + refresh token rotation","Admin panel અલગ + 2FA","HTTPS only + HSTS","Sensitive data encrypted","Passwords hashed (bcrypt/argon2)","Logs માં password/token/personal data નહીં","Secure storage (Keychain/Keystore)","SQL/NoSQL injection, XSS, CSRF","IDOR અને broken access control","Mass assignment (role:admin ન મોકલી શકે)","Insecure file upload, SSRF, open redirect","Obfuscation (ProGuard/R8), certificate pinning","API keys restrict (package/SHA-1/domain)","Dependency scan + lock files + Dependabot"]],
+["Phase 7: Performance અને Viral Traffic",["Load test 10x અને 100x traffic","Stress test (breaking point)","Spike test (10 સેકન્ડમાં 5000 users)","Soak test 6-12 કલાક (memory leak)","CDN + caching (Redis/edge)","DB connection pooling","Auto-scaling / serverless","Queue / background jobs","Graceful degradation","Billing alerts / budget caps","Cold start, app size, battery, memory","Low-end Android (2-3GB) + 3G test","Rollback plan 5 મિનિટમાં"]],
+["Phase 8: Testing",["Unit tests","Integration tests (API + DB)","E2E tests (signup → main action → logout)","UI/Widget + screenshot tests","8-10 devices / OS versions","Offline / slow / flaky network","Call, background, rotation, low battery","Permission deny કરે તો crash નહીં","Chaos input: emoji, લાંબું text, special chars","જૂના version થી upgrade test","Beta: 20-50 users (closed testing/TestFlight)","દરેક release પહેલાં regression checklist"]],
+["Phase 9: Monitoring",["Crash reporting (Crashlytics/Sentry)","Analytics events","Performance monitoring (API latency)","Uptime monitoring + alerts","Structured logging","Dashboard: crash-free rate, DAU, errors","Incident plan: કોણ, શું, કેટલા સમયમાં"]],
+["Phase 10: Legal અને Compliance",["Privacy Policy","Terms & Conditions","Refund / cancellation policy","In-app Account deletion + data deletion request","Consent screens","DPDP Act (India); GDPR/CCPA જરૂર હોય તો","Third-party SDKs ની યાદી","Open-source licenses (GPL ચેક)","Children data નિયમો"]],
+["Phase 11: Store Release",["Play: Data Safety, content rating, target API, signed AAB, listing","નવા personal account માટે closed testing નિયમો Play Console માં verify","App Store: Privacy Labels, screenshots, review notes + demo account","Sign in with Apple (social login હોય તો)","ASO: keywords, title, description","Staged rollout 5% → 20% → 100%","Support email, website, social handles"]],
+["Phase 12: Launch અને Post-Launch",["Launch પહેલાં 48 કલાક code freeze","પહેલા 72 કલાક monitoring","Reviews ના જવાબ 24 કલાકમાં","Feedback channel","Weekly metrics review","Monthly dependency update + security scan","Roadmap + changelog"]],
+["Go/No-Go Gate (Release પહેલાં બધું ટિક થવું જોઈએ)",["Secrets scan: 0 leaks","Dependencies: Critical/High 0","DB/Firebase rules ચેક (test mode નથી)","દરેક API પર authorization test","Rate limiting ચાલુ","Load test પાસ (10x)","Crash reporting ચાલુ","Privacy Policy + Terms + Account deletion","Low-end device + slow network test","Backup restore test","Billing alert સેટ","Rollback plan તૈયાર"]]];
+const K="app-checklist-v1";
+// Pre-checked only items supported by the current Zenvora project notes.
+const defaults={"0_4":true,"2_0":true,"3_0":true,"3_1":true,"4_0":true};
+let S={...defaults};
+try{S={...defaults,...JSON.parse(localStorage.getItem(K)||"{}")}}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const app=document.getElementById("app");
+D.forEach((p,i)=>{const s=document.createElement("section");
+s.innerHTML='<h2>'+p[0]+'<span id="c'+i+'"></span></h2>'+p[1].map((t,j)=>'<label><input type="checkbox" data-k="'+i+'_'+j+'"'+(S[i+"_"+j]?" checked":"")+'><span>'+t+'</span></label>').join("");
+app.appendChild(s)});
+function upd(){let a=0,b=0;D.forEach((p,i)=>{let d=0;p[1].forEach((_,j)=>{if(S[i+"_"+j])d++});a+=d;b+=p[1].length;document.getElementById("c"+i).textContent=d+"/"+p[1].length});
+const pc=Math.round(a/b*100);document.getElementById("p").style.width=pc+"%";document.getElementById("pt").textContent=pc+"% ("+a+"/"+b+")"}
+app.addEventListener("change",e=>{const k=e.target.dataset.k;if(k){S[k]=e.target.checked;save();upd()}});
+document.getElementById("rs").onclick=()=>{if(confirm("બધા ટિક રીસેટ કરવા?")){S={};save();document.querySelectorAll("input").forEach(x=>x.checked=false);upd()}};
+upd();
+</script></body></html>

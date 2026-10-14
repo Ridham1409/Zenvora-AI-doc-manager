@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,16 +76,9 @@ import coil3.compose.AsyncImage
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.component.ZenvoraPillChip
-import com.zenvora.app.core.designsystem.theme.DarkCanvas
-import com.zenvora.app.core.designsystem.theme.DarkSurfaceElevated
-import com.zenvora.app.core.designsystem.theme.LightCanvas
-import com.zenvora.app.core.designsystem.theme.LightSurfaceCard
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
-import com.zenvora.app.core.designsystem.theme.TextPrimaryDark
-import com.zenvora.app.core.designsystem.theme.TextPrimaryLight
-import com.zenvora.app.core.designsystem.theme.TextSecondaryDark
-import com.zenvora.app.core.designsystem.theme.TextSecondaryLight
+import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import com.zenvora.app.core.designsystem.theme.getCategoryAccentColor
 
 /**
@@ -104,7 +97,6 @@ fun SaveDocumentScreen(
     onDiscard: () -> Unit = onNavigateBack,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
     var documentName by remember { mutableStateOf(initialTitle) }
     var selectedCategory by remember { mutableStateOf(initialCategory) }
     var selectedFormat by remember { mutableStateOf("PDF") }
@@ -128,12 +120,12 @@ fun SaveDocumentScreen(
                             text = "Save Document",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDark) TextPrimaryDark else TextPrimaryLight
+                            color = ZenvoraTheme.colors.textPrimary
                         )
                         Text(
                             text = "Review & save • Your files never leave your phone",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isDark) TextSecondaryDark else TextSecondaryLight,
+                            color = ZenvoraTheme.colors.textSecondary,
                             fontSize = 11.sp
                         )
                     }
@@ -143,12 +135,12 @@ fun SaveDocumentScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = if (isDark) TextPrimaryDark else TextPrimaryLight
+                            tint = ZenvoraTheme.colors.textPrimary
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                    containerColor = ZenvoraTheme.colors.surface.copy(alpha = 0.9f)
                 )
             )
 
@@ -156,6 +148,7 @@ fun SaveDocumentScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 10.dp)
                     .padding(bottom = 36.dp),

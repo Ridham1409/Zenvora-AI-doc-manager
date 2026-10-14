@@ -13,10 +13,6 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import javax.inject.Provider
 import javax.inject.Singleton
 
 @Module
@@ -26,21 +22,35 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideZenvoraDatabase(
-        @ApplicationContext context: Context,
-        databaseProvider: Provider<ZenvoraDatabase>
+        @ApplicationContext context: Context
     ): ZenvoraDatabase {
         return Room.databaseBuilder(
             context,
             ZenvoraDatabase::class.java,
             ZenvoraDatabase.DATABASE_NAME
         )
+        .addMigrations(
+            ZenvoraDatabase.MIGRATION_1_2,
+            ZenvoraDatabase.MIGRATION_2_3,
+            ZenvoraDatabase.MIGRATION_3_4,
+            ZenvoraDatabase.MIGRATION_4_5
+        )
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
-                CoroutineScope(Dispatchers.IO).launch {
-                    databaseProvider.get().categoryDao().insertCategories(
-                        ZenvoraDatabase.PRESEEDED_CATEGORIES
-                    )
+                db.beginTransaction()
+                try {
+                    for (category in ZenvoraDatabase.PRESEEDED_CATEGORIES) {
+                        db.execSQL(
+                            "INSERT OR IGNORE INTO categories (id, name, icon_res_name, sort_order) VALUES (?, ?, ?, ?)",
+                            arrayOf(category.id, category.name, category.iconResName, category.sortOrder)
+                        )
+                    }
+                    db.setTransactionSuccessful()
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                } finally {
+                    db.endTransaction()
                 }
             }
         })
@@ -61,5 +71,10 @@ object DatabaseModule {
     @Provides
     fun provideSearchDao(database: ZenvoraDatabase): SearchDao {
         return database.searchDao()
+    }
+
+    @Provides
+    fun provideFolderDao(database: ZenvoraDatabase): com.zenvora.app.data.local.db.dao.FolderDao {
+        return database.folderDao()
     }
 }

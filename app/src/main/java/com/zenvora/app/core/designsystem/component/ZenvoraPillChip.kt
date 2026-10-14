@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -27,14 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zenvora.app.core.designsystem.theme.DarkBorderHighlight
-import com.zenvora.app.core.designsystem.theme.DarkSurfaceCard
-import com.zenvora.app.core.designsystem.theme.LightBorder
-import com.zenvora.app.core.designsystem.theme.LightSurfaceCard
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.ShapePill
-import com.zenvora.app.core.designsystem.theme.TextSecondaryDark
-import com.zenvora.app.core.designsystem.theme.TextSecondaryLight
+import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 
 /**
  * Full-pill (9999px) Filter Chip matching DESIGN.md:
@@ -73,24 +67,21 @@ fun ZenvoraFilterChip(
     count: Int? = null,
     minHeight: Dp = 36.dp
 ) {
-    val isDark = isSystemInDarkTheme()
+    val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
 
     val targetBgColor = when {
-        selected -> activeColor.copy(alpha = 0.12f)
-        isDark -> DarkSurfaceCard
-        else -> LightSurfaceCard
+        selected -> activeColor.copy(alpha = if (colors.isDark) 0.20f else 0.12f)
+        else -> colors.surface
     }
 
     val targetBorderColor = when {
         selected -> activeColor
-        isDark -> DarkBorderHighlight
-        else -> LightBorder
+        else -> colors.border
     }
 
     val targetTextColor = when {
-        selected -> activeColor
-        isDark -> TextSecondaryDark
-        else -> TextSecondaryLight
+        selected -> if (colors.isDark && activeColor == com.zenvora.app.core.designsystem.theme.PrimaryAccent) colors.secondary else activeColor
+        else -> colors.textSecondary
     }
 
     val bgColor by animateColorAsState(targetValue = targetBgColor, label = "chip_bg")

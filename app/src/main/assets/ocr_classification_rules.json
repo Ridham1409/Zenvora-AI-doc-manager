@@ -1,0 +1,3052 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_name": "Zenvora OCR Classification Rules",
+  "dataset_version": "0.1.0-pilot",
+  "created_at": "2026-10-12",
+  "taxonomy_contract": {
+    "file": "document_taxonomy.json",
+    "taxonomy_dataset_version": "0.1.0-pilot",
+    "reconciliation": "All 9 document_type_id and primary_category values were checked against the taxonomy file at build time.",
+    "taxonomy_gaps_found": [
+      {
+        "candidate_id": "in_pan_application_form",
+        "reason": "Form 49A/49AA applications look like PAN documents; used only as negative signals now."
+      },
+      {
+        "candidate_id": "in_learner_licence",
+        "reason": "Distinct from driving licence; used only as a negative heuristic now."
+      },
+      {
+        "candidate_id": "in_form_16a_tds_certificate",
+        "reason": "Closest confusion for Form 16."
+      },
+      {
+        "candidate_id": "in_itr_acknowledgement",
+        "reason": "Shows 'Income Tax Department' and a PAN; closest confusion for the PAN card."
+      },
+      {
+        "candidate_id": "in_vehicle_insurance_policy",
+        "reason": "Closest confusion for the RC."
+      }
+    ]
+  },
+  "scope": {
+    "phase": "pilot",
+    "countries": [
+      "IN"
+    ],
+    "document_types_covered": 9,
+    "status": "No rule has been tested on real or permissioned OCR output."
+  },
+  "normalization": {
+    "unicode_normalization": "NFC",
+    "case_handling": "lower-case for phrase matching; regex signals run on the original-case text",
+    "whitespace_handling": "collapse repeated whitespace and line breaks to a single space",
+    "punctuation_handling": "remove apostrophes; replace every other non-alphanumeric character with a space, so 'Income-tax' becomes 'income tax' and 'GOVT.' becomes 'govt'",
+    "matching": "phrase match on whole-word boundaries after normalisation",
+    "ocr_confusable_fold": {
+      "map": {
+        "0": "o",
+        "1": "l",
+        "i": "l",
+        "|": "l",
+        "5": "s"
+      },
+      "applied_to": "both pattern and text; fold-only matches score x0.8",
+      "evidence": "general OCR practice; NOT verified for any specific OCR engine or Zenvora's installed engine"
+    },
+    "preserve_original_ocr": true
+  },
+  "language_policy": {
+    "ocr_engine_language_support": "unknown - no OCR engine was specified or tested; do not assume Hindi/Gujarati recognition",
+    "language_labels_in_knowledge_base": [
+      "en"
+    ],
+    "language_rules_tested": [],
+    "note": "hi/gu signals are marked not_researched in every rule. Documents with only Hindi/Gujarati text return unknown."
+  },
+  "classification_policy": {
+    "primary_category_policy": "classify by principal document purpose (taxonomy primary_category)",
+    "ambiguous_result_policy": "return multiple_candidates or unknown; never force a high-confidence answer",
+    "minimum_confidence_threshold": 30,
+    "threshold_status": "proposed, unvalidated",
+    "page_level": "Classify each page independently; aggregate a multi-page file only when pages agree; a file may carry several types.",
+    "sensitive_matches": "Number-shape signals are match-only: matched strings must never be stored in this dataset, logs or debug output.",
+    "privacy": "Runs fully on device; no network; no OCR text leaves the app."
+  },
+  "generic_terms_stoplist": {
+    "terms": [
+      "name",
+      "date",
+      "number",
+      "government",
+      "address",
+      "signature",
+      "date of birth",
+      "father",
+      "male",
+      "female",
+      "india",
+      "account",
+      "balance",
+      "statement",
+      "certificate",
+      "card"
+    ],
+    "policy": "Never an anchor or a standalone signal. Appear only as 'generic' kind (max 4 points total)."
+  },
+  "rules": [
+    {
+      "rule_id": "in_aadhaar_card_001",
+      "document_type_id": "in_aadhaar_card",
+      "country_code": "IN",
+      "primary_category": "identity",
+      "rule_strength": "strong",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "issuer"
+          ],
+          "anchor_signal_ids": [
+            "aad_issuer_name",
+            "aad_issuer_domain"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "aad_name_token",
+        "aad_disclaimer",
+        "aad_form_names",
+        "aad_number_shape"
+      ],
+      "negative_signals": [
+        "aad_neg_income_tax",
+        "aad_neg_pan_words",
+        "aad_neg_election",
+        "aad_neg_ifsc",
+        "aad_neg_micr",
+        "aad_neg_withdrawals",
+        "aad_neg_sec203"
+      ],
+      "field_labels": [],
+      "issuer_signals": [
+        "uidai gov in",
+        "unique identification authority of india"
+      ],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_passbook_vs_identity",
+        "cs_identity_cards"
+      ],
+      "decision_notes": [
+        "Aadhaar mentioned inside a passbook, bank form or application must NOT trigger this rule: the gate requires an issuer signal.",
+        "All forms (letter, PVC, eAadhaar, app screenshot) map to this single type."
+      ],
+      "verification_status": "partially_verified",
+      "max_attainable_score": 92,
+      "min_distinct_signals": 3,
+      "ignore_signals": [],
+      "signals": [
+        {
+          "signal_id": "aad_issuer_name",
+          "kind": "issuer",
+          "pattern_type": "phrase",
+          "patterns": [
+            "unique identification authority of india"
+          ],
+          "weight": 20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ]
+        },
+        {
+          "signal_id": "aad_issuer_domain",
+          "kind": "issuer",
+          "pattern_type": "phrase",
+          "patterns": [
+            "uidai gov in"
+          ],
+          "weight": 15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ],
+          "note": "Domain 'uidai.gov.in' after punctuation normalisation."
+        },
+        {
+          "signal_id": "aad_name_token",
+          "kind": "title",
+          "pattern_type": "phrase",
+          "patterns": [
+            "aadhaar",
+            "aadhar"
+          ],
+          "weight": 25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ],
+          "note": "Word appears on many other documents; cannot fire without an issuer signal (gate)."
+        },
+        {
+          "signal_id": "aad_disclaimer",
+          "kind": "distinctive_phrase",
+          "pattern_type": "phrase",
+          "patterns": [
+            "proof of identity not of citizenship",
+            "proof of identity not of citizenship or date of birth"
+          ],
+          "weight": 15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R05"
+          ],
+          "note": "Newer cards only (secondary news source)."
+        },
+        {
+          "signal_id": "aad_form_names",
+          "kind": "distinctive_phrase",
+          "pattern_type": "phrase",
+          "patterns": [
+            "maadhaar",
+            "eaadhaar",
+            "aadhaar letter"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ]
+        },
+        {
+          "signal_id": "aad_number_shape",
+          "kind": "structure",
+          "pattern_type": "regex",
+          "patterns": [
+            "(?<![\\d/])\\d{4}\\s\\d{4}\\s\\d{4}(?!\\d)"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R06"
+          ],
+          "note": "12 digits; the 4-4-4 grouping is NOT confirmed by any source and is provisional.",
+          "pii_handling": "match_only_never_store_or_log"
+        },
+        {
+          "signal_id": "aad_gen_govt",
+          "kind": "generic",
+          "pattern_type": "phrase",
+          "patterns": [
+            "government of india",
+            "govt of india"
+          ],
+          "weight": 2,
+          "language": "en",
+          "evidence": "provisional",
+          "source_ids": [],
+          "note": "Shared across many documents; contributes at most 4 points in total and never counts toward gating."
+        },
+        {
+          "signal_id": "aad_neg_income_tax",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "income tax department"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R01"
+          ]
+        },
+        {
+          "signal_id": "aad_neg_pan_words",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "permanent account number"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R01"
+          ]
+        },
+        {
+          "signal_id": "aad_neg_election",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "election commission of india"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R08"
+          ]
+        },
+        {
+          "signal_id": "aad_neg_ifsc",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "ifsc"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "aad_neg_micr",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "micr"
+          ],
+          "weight": -15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "aad_neg_withdrawals",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "withdrawals"
+          ],
+          "weight": -15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R16"
+          ]
+        },
+        {
+          "signal_id": "aad_neg_sec203",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "certificate under section 203"
+          ],
+          "weight": -30,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R01",
+          "url": "https://www.incometaxindia.gov.in/w/what-is-pan-",
+          "publisher": "Income Tax Department, India (official FAQ)",
+          "supports": "PAN is a ten-character alphanumeric number issued by the Income Tax Department as a laminated plastic card; the FAQ shows an illustrative PAN, whose shape (not value) is used.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R04",
+          "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+          "publisher": "UIDAI (official FAQ)",
+          "supports": "Aadhaar forms: Aadhaar Letter, PVC card, eAadhaar, mAadhaar; issuer is UIDAI on the uidai.gov.in domain.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R05",
+          "url": "https://thewire.in/government/aadhaar-uidai-citizenship-date-of-birth",
+          "publisher": "The Wire (news)",
+          "supports": "Reports that newer Aadhaar cards carry a prominent disclaimer that Aadhaar is a proof of identity, not of citizenship or date of birth.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R06",
+          "url": "https://www.kanakkupillai.com/learn/exploring-the-four-different-types-of-aadhaar-issued-by-uidai/",
+          "publisher": "Kanakkupillai (commercial)",
+          "supports": "Describes the Aadhaar number as 12 digits; digit grouping not stated.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R08",
+          "url": "https://www.tribuneindia.com/news/haryana/india-votes-2024-voters-can-now-download-digital-ids-609804",
+          "publisher": "The Tribune (news)",
+          "supports": "Names the Election Commission of India, the e-EPIC PDF and the voters.eci.gov.in portal.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R15",
+          "url": "https://www.hdfc.bank.in/blogs/savings-account/passbook-for-savings-account",
+          "publisher": "HDFC Bank (bank blog)",
+          "supports": "Passbook first page typically shows account number and type, customer ID, branch name and code, CIF, address, MICR and IFSC; the page may also show PAN/Aadhaar details; later pages list dated transactions with balance.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R16",
+          "url": "https://www.tutorialspoint.com/article/how-to-compare-passbook-and-cash-book",
+          "publisher": "TutorialsPoint (educational)",
+          "supports": "Passbook column headings: Date, Particulars, Cheque number, Withdrawals (debits), Deposits (credits), Balance.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R17",
+          "url": "https://zdblogs.zohocorp.com/sites/payroll/academy/files/form_16_part_a_sample.pdf",
+          "publisher": "Zoho Payroll (blank Form 16 Part A sample)",
+          "supports": "Blank Form 16 format: 'FORM NO. 16', 'PART A', 'Certificate under Section 203 of the Income-tax Act, 1961 for tax deducted at source on salary', 'PAN of the Deductor', 'TAN of the Deductor', 'Assessment Year', 'CIT (TDS)', Part B (Annexure).",
+          "accessed_at": "2026-10-12"
+        }
+      ],
+      "provisional_candidate_signals": [
+        {
+          "text": "your aadhaar no",
+          "status": "unverified",
+          "note": "Seen only incidentally in search excerpts of third-party documents that were not recorded as sources. Verify against an official UIDAI specimen or your own synthetic samples before scoring."
+        },
+        {
+          "text": "vid",
+          "status": "unverified",
+          "note": "Seen only incidentally in search excerpts of third-party documents that were not recorded as sources. Verify against an official UIDAI specimen or your own synthetic samples before scoring."
+        },
+        {
+          "text": "enrolment no",
+          "status": "unverified",
+          "note": "Seen only incidentally in search excerpts of third-party documents that were not recorded as sources. Verify against an official UIDAI specimen or your own synthetic samples before scoring."
+        },
+        {
+          "text": "help@uidai.gov.in",
+          "status": "unverified",
+          "note": "Seen only incidentally in search excerpts of third-party documents that were not recorded as sources. Verify against an official UIDAI specimen or your own synthetic samples before scoring."
+        },
+        {
+          "text": "1947 (helpline)",
+          "status": "unverified",
+          "note": "Seen only incidentally in search excerpts of third-party documents that were not recorded as sources. Verify against an official UIDAI specimen or your own synthetic samples before scoring."
+        }
+      ]
+    },
+    {
+      "rule_id": "in_pan_card_001",
+      "document_type_id": "in_pan_card",
+      "country_code": "IN",
+      "primary_category": "taxation",
+      "rule_strength": "moderate",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "issuer"
+          ],
+          "anchor_signal_ids": [
+            "pan_issuer"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "pan_label_full",
+        "pan_shape",
+        "pan_label_father"
+      ],
+      "negative_signals": [
+        "pan_neg_uidai",
+        "pan_neg_application",
+        "pan_neg_form49",
+        "pan_neg_sec203",
+        "pan_neg_tan",
+        "pan_neg_ifsc",
+        "pan_neg_micr",
+        "pan_neg_withdrawals",
+        "pan_neg_election",
+        "pan_neg_assessment_year",
+        "pan_neg_acknowledgement"
+      ],
+      "field_labels": [
+        "permanent account number"
+      ],
+      "issuer_signals": [
+        "income tax department"
+      ],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_passbook_vs_identity",
+        "cs_form16_vs_pan",
+        "cs_identity_cards"
+      ],
+      "decision_notes": [
+        "Primary category is taxation (taxonomy). Identity is a secondary category only.",
+        "Maximum attainable score is below the 'high' threshold until more card labels are verified; this is intentional.",
+        "Other Income Tax Department documents (returns, notices, Form 26AS) are not in the taxonomy yet and may partly resemble this rule; negative heuristics reduce but do not remove that risk."
+      ],
+      "verification_status": "partially_verified",
+      "max_attainable_score": 53,
+      "min_distinct_signals": 3,
+      "ignore_signals": [],
+      "signals": [
+        {
+          "signal_id": "pan_issuer",
+          "kind": "issuer",
+          "pattern_type": "phrase",
+          "patterns": [
+            "income tax department"
+          ],
+          "weight": 20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R01",
+            "R03"
+          ]
+        },
+        {
+          "signal_id": "pan_label_full",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "permanent account number"
+          ],
+          "weight": 15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R01",
+            "R03"
+          ]
+        },
+        {
+          "signal_id": "pan_shape",
+          "kind": "structure",
+          "pattern_type": "regex",
+          "patterns": [
+            "(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R01"
+          ],
+          "note": "Shape taken from the official FAQ's illustrative PAN; the sample value is deliberately not stored.",
+          "pii_handling": "match_only_never_store_or_log"
+        },
+        {
+          "signal_id": "pan_label_father",
+          "kind": "context",
+          "pattern_type": "phrase",
+          "patterns": [
+            "fathers name",
+            "father name"
+          ],
+          "weight": 4,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R03"
+          ]
+        },
+        {
+          "signal_id": "pan_gen_a",
+          "kind": "generic",
+          "pattern_type": "phrase",
+          "patterns": [
+            "government of india",
+            "govt of india"
+          ],
+          "weight": 2,
+          "language": "en",
+          "evidence": "provisional",
+          "source_ids": [],
+          "note": "Shared across many documents; contributes at most 4 points in total and never counts toward gating."
+        },
+        {
+          "signal_id": "pan_gen_b",
+          "kind": "generic",
+          "pattern_type": "phrase",
+          "patterns": [
+            "date of birth",
+            "signature"
+          ],
+          "weight": 2,
+          "language": "en",
+          "evidence": "provisional",
+          "source_ids": [],
+          "note": "Shared across many documents; contributes at most 4 points in total and never counts toward gating."
+        },
+        {
+          "signal_id": "pan_neg_uidai",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "unique identification authority of india"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_application",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "application for allotment of permanent account number"
+          ],
+          "weight": -40,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R02"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_form49",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "form 49a",
+            "form 49aa"
+          ],
+          "weight": -30,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R02"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_sec203",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "certificate under section 203"
+          ],
+          "weight": -30,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_tan",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "tan of the deductor"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_ifsc",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "ifsc"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_micr",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "micr"
+          ],
+          "weight": -15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_withdrawals",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "withdrawals"
+          ],
+          "weight": -15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R16"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_election",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "election commission of india"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R08"
+          ]
+        },
+        {
+          "signal_id": "pan_neg_assessment_year",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "assessment year"
+          ],
+          "weight": -10,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": [],
+          "note": "Heuristic: tax returns/forms carry this, the plain card is not known to."
+        },
+        {
+          "signal_id": "pan_neg_acknowledgement",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "acknowledgement"
+          ],
+          "weight": -10,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": [],
+          "note": "Heuristic: return acknowledgements also show 'Income Tax Department' and a PAN."
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R01",
+          "url": "https://www.incometaxindia.gov.in/w/what-is-pan-",
+          "publisher": "Income Tax Department, India (official FAQ)",
+          "supports": "PAN is a ten-character alphanumeric number issued by the Income Tax Department as a laminated plastic card; the FAQ shows an illustrative PAN, whose shape (not value) is used.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R02",
+          "url": "https://tinpan.proteantech.in/downloads/pan/download/Form_49AA.pdf",
+          "publisher": "Protean eGov Technologies (PAN service provider) - Form 49AA",
+          "supports": "Application form titled 'Application for Allotment of Permanent Account Number' - an application, not the PAN card; used for negative signals.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R03",
+          "url": "https://www.immihelp.com/sample-pan-card/",
+          "publisher": "ImmiHelp (immigration information site)",
+          "supports": "Annotated sample showing PAN card text: 'Income Tax Department', 'Govt. of India', 'Permanent Account Number', father's name, date of birth, signature.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R04",
+          "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+          "publisher": "UIDAI (official FAQ)",
+          "supports": "Aadhaar forms: Aadhaar Letter, PVC card, eAadhaar, mAadhaar; issuer is UIDAI on the uidai.gov.in domain.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R08",
+          "url": "https://www.tribuneindia.com/news/haryana/india-votes-2024-voters-can-now-download-digital-ids-609804",
+          "publisher": "The Tribune (news)",
+          "supports": "Names the Election Commission of India, the e-EPIC PDF and the voters.eci.gov.in portal.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R15",
+          "url": "https://www.hdfc.bank.in/blogs/savings-account/passbook-for-savings-account",
+          "publisher": "HDFC Bank (bank blog)",
+          "supports": "Passbook first page typically shows account number and type, customer ID, branch name and code, CIF, address, MICR and IFSC; the page may also show PAN/Aadhaar details; later pages list dated transactions with balance.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R16",
+          "url": "https://www.tutorialspoint.com/article/how-to-compare-passbook-and-cash-book",
+          "publisher": "TutorialsPoint (educational)",
+          "supports": "Passbook column headings: Date, Particulars, Cheque number, Withdrawals (debits), Deposits (credits), Balance.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R17",
+          "url": "https://zdblogs.zohocorp.com/sites/payroll/academy/files/form_16_part_a_sample.pdf",
+          "publisher": "Zoho Payroll (blank Form 16 Part A sample)",
+          "supports": "Blank Form 16 format: 'FORM NO. 16', 'PART A', 'Certificate under Section 203 of the Income-tax Act, 1961 for tax deducted at source on salary', 'PAN of the Deductor', 'TAN of the Deductor', 'Assessment Year', 'CIT (TDS)', Part B (Annexure).",
+          "accessed_at": "2026-10-12"
+        }
+      ]
+    },
+    {
+      "rule_id": "in_voter_id_epic_001",
+      "document_type_id": "in_voter_id_epic",
+      "country_code": "IN",
+      "primary_category": "identity",
+      "rule_strength": "moderate",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "issuer",
+            "title"
+          ],
+          "anchor_signal_ids": [
+            "epic_issuer",
+            "epic_issuer_domain",
+            "epic_title"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "epic_abbrev"
+      ],
+      "negative_signals": [
+        "epic_neg_uidai",
+        "epic_neg_income_tax",
+        "epic_neg_ifsc"
+      ],
+      "field_labels": [],
+      "issuer_signals": [
+        "eci gov in",
+        "election commission of india",
+        "voters eci gov in"
+      ],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_passbook_vs_identity",
+        "cs_identity_cards"
+      ],
+      "decision_notes": [
+        "No card field labels were verified; only issuer and title wording from secondary sources. Capped at medium."
+      ],
+      "verification_status": "provisional",
+      "max_attainable_score": 79,
+      "min_distinct_signals": 3,
+      "ignore_signals": [],
+      "signals": [
+        {
+          "signal_id": "epic_issuer",
+          "kind": "issuer",
+          "pattern_type": "phrase",
+          "patterns": [
+            "election commission of india"
+          ],
+          "weight": 20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R07",
+            "R08"
+          ]
+        },
+        {
+          "signal_id": "epic_issuer_domain",
+          "kind": "issuer",
+          "pattern_type": "phrase",
+          "patterns": [
+            "eci gov in",
+            "voters eci gov in"
+          ],
+          "weight": 12,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R08"
+          ]
+        },
+        {
+          "signal_id": "epic_title",
+          "kind": "title",
+          "pattern_type": "phrase",
+          "patterns": [
+            "elector photo identity card",
+            "electors photo identity card",
+            "electoral photo identity card",
+            "electronic electoral photo identity card"
+          ],
+          "weight": 40,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R07"
+          ]
+        },
+        {
+          "signal_id": "epic_abbrev",
+          "kind": "context",
+          "pattern_type": "regex",
+          "patterns": [
+            "\\b(?:e-)?EPIC\\b"
+          ],
+          "weight": 5,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R07"
+          ],
+          "note": "Case-sensitive: 'epic' is an ordinary English word."
+        },
+        {
+          "signal_id": "epic_neg_uidai",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "unique identification authority of india"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ]
+        },
+        {
+          "signal_id": "epic_neg_income_tax",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "income tax department"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R01"
+          ]
+        },
+        {
+          "signal_id": "epic_neg_ifsc",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "ifsc"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R01",
+          "url": "https://www.incometaxindia.gov.in/w/what-is-pan-",
+          "publisher": "Income Tax Department, India (official FAQ)",
+          "supports": "PAN is a ten-character alphanumeric number issued by the Income Tax Department as a laminated plastic card; the FAQ shows an illustrative PAN, whose shape (not value) is used.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R04",
+          "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+          "publisher": "UIDAI (official FAQ)",
+          "supports": "Aadhaar forms: Aadhaar Letter, PVC card, eAadhaar, mAadhaar; issuer is UIDAI on the uidai.gov.in domain.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R07",
+          "url": "https://newsonair.gov.in/evolution-of-voter-cards-in-india-from-epic-to-e-epic",
+          "publisher": "News on AIR (public broadcaster website)",
+          "supports": "Uses the terms 'Electors Photo Identity Cards' / EPIC and 'e-EPIC' for the voter card.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R08",
+          "url": "https://www.tribuneindia.com/news/haryana/india-votes-2024-voters-can-now-download-digital-ids-609804",
+          "publisher": "The Tribune (news)",
+          "supports": "Names the Election Commission of India, the e-EPIC PDF and the voters.eci.gov.in portal.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R15",
+          "url": "https://www.hdfc.bank.in/blogs/savings-account/passbook-for-savings-account",
+          "publisher": "HDFC Bank (bank blog)",
+          "supports": "Passbook first page typically shows account number and type, customer ID, branch name and code, CIF, address, MICR and IFSC; the page may also show PAN/Aadhaar details; later pages list dated transactions with balance.",
+          "accessed_at": "2026-10-12"
+        }
+      ]
+    },
+    {
+      "rule_id": "in_passport_001",
+      "document_type_id": "in_passport",
+      "country_code": "IN",
+      "primary_category": "identity",
+      "rule_strength": "moderate",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "structure"
+          ],
+          "anchor_signal_ids": [
+            "pp_mrz_prefix",
+            "pp_mrz_line"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "pp_word",
+        "pp_lbl_surname",
+        "pp_lbl_given",
+        "pp_lbl_birth",
+        "pp_lbl_issue",
+        "pp_lbl_file",
+        "pp_republic"
+      ],
+      "negative_signals": [
+        "pp_neg_uidai",
+        "pp_neg_income_tax",
+        "pp_neg_ifsc"
+      ],
+      "field_labels": [
+        "file number",
+        "given name",
+        "given name s",
+        "given names",
+        "place of birth",
+        "place of issue",
+        "surname"
+      ],
+      "issuer_signals": [],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_passbook_vs_identity",
+        "cs_identity_cards"
+      ],
+      "decision_notes": [
+        "Without an MRZ-like line the rule is gated to low confidence (e.g. a photographed inner page without the MRZ).",
+        "Visa pages, appointment letters and application forms are not in the taxonomy and are not separated yet."
+      ],
+      "verification_status": "provisional",
+      "max_attainable_score": 83,
+      "min_distinct_signals": 3,
+      "ignore_signals": [],
+      "signals": [
+        {
+          "signal_id": "pp_mrz_prefix",
+          "kind": "structure",
+          "pattern_type": "regex",
+          "patterns": [
+            "P<IND[A-Z<]{5,}"
+          ],
+          "weight": 20,
+          "language": "en",
+          "evidence": "provisional",
+          "source_ids": [],
+          "note": "ICAO-style MRZ convention; not verified from a source in this pilot."
+        },
+        {
+          "signal_id": "pp_mrz_line",
+          "kind": "structure",
+          "pattern_type": "regex",
+          "patterns": [
+            "(?=[A-Z0-9<]{30,})[A-Z0-9<]*<<[A-Z0-9<]*"
+          ],
+          "weight": 15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R09"
+          ],
+          "note": "R09 confirms two MRZ lines exist; the character pattern is provisional."
+        },
+        {
+          "signal_id": "pp_word",
+          "kind": "title",
+          "pattern_type": "phrase",
+          "patterns": [
+            "passport"
+          ],
+          "weight": 15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R10"
+          ],
+          "note": "Common word; cannot fire without an MRZ-type structure signal (gate)."
+        },
+        {
+          "signal_id": "pp_lbl_surname",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "surname"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R09"
+          ]
+        },
+        {
+          "signal_id": "pp_lbl_given",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "given names",
+            "given name s",
+            "given name"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R09"
+          ]
+        },
+        {
+          "signal_id": "pp_lbl_birth",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "place of birth"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R09"
+          ]
+        },
+        {
+          "signal_id": "pp_lbl_issue",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "place of issue"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R09"
+          ]
+        },
+        {
+          "signal_id": "pp_lbl_file",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "file number"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R09"
+          ]
+        },
+        {
+          "signal_id": "pp_republic",
+          "kind": "context",
+          "pattern_type": "phrase",
+          "patterns": [
+            "republic of india"
+          ],
+          "weight": 4,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": []
+        },
+        {
+          "signal_id": "pp_neg_uidai",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "unique identification authority of india"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ]
+        },
+        {
+          "signal_id": "pp_neg_income_tax",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "income tax department"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R01"
+          ]
+        },
+        {
+          "signal_id": "pp_neg_ifsc",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "ifsc"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R01",
+          "url": "https://www.incometaxindia.gov.in/w/what-is-pan-",
+          "publisher": "Income Tax Department, India (official FAQ)",
+          "supports": "PAN is a ten-character alphanumeric number issued by the Income Tax Department as a laminated plastic card; the FAQ shows an illustrative PAN, whose shape (not value) is used.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R04",
+          "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+          "publisher": "UIDAI (official FAQ)",
+          "supports": "Aadhaar forms: Aadhaar Letter, PVC card, eAadhaar, mAadhaar; issuer is UIDAI on the uidai.gov.in domain.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R09",
+          "url": "https://docs.mindee.com/v1/integration/python-sdk/localized-products/python-ind-passport-india-ocr",
+          "publisher": "Mindee OCR API documentation (commercial vendor)",
+          "supports": "Lists fields an OCR product extracts from Indian passports: surname, given names, birth place, issuance place, file number, old-passport fields, and two MRZ lines; country value IND.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R10",
+          "url": "https://mea.gov.in/home-psp.htm",
+          "publisher": "Ministry of External Affairs, India",
+          "supports": "Passport Seva Programme Division issues ordinary passports under the Passports Act 1967.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R15",
+          "url": "https://www.hdfc.bank.in/blogs/savings-account/passbook-for-savings-account",
+          "publisher": "HDFC Bank (bank blog)",
+          "supports": "Passbook first page typically shows account number and type, customer ID, branch name and code, CIF, address, MICR and IFSC; the page may also show PAN/Aadhaar details; later pages list dated transactions with balance.",
+          "accessed_at": "2026-10-12"
+        }
+      ]
+    },
+    {
+      "rule_id": "in_driving_licence_001",
+      "document_type_id": "in_driving_licence",
+      "country_code": "IN",
+      "primary_category": "vehicle_transport",
+      "rule_strength": "strong",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "title"
+          ],
+          "anchor_signal_ids": [
+            "dl_title"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "dl_label_nt",
+        "dl_label_tr",
+        "dl_label_class",
+        "dl_label_blood",
+        "dl_phrase_auth",
+        "dl_issuer_rto"
+      ],
+      "negative_signals": [
+        "dl_neg_rc",
+        "dl_neg_chassis",
+        "dl_neg_engine",
+        "dl_neg_learner",
+        "dl_neg_uidai"
+      ],
+      "field_labels": [
+        "blood group",
+        "blood group and rh factor",
+        "class of vehicle",
+        "valid till non transport",
+        "valid till transport"
+      ],
+      "issuer_signals": [
+        "regional transport office",
+        "rto"
+      ],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_passbook_vs_identity",
+        "cs_driving_licence_vs_rc"
+      ],
+      "decision_notes": [
+        "Labels come from the Form 7 template; real cards may print labels differently, so labels are scored as supporting signals only.",
+        "Driving licence stays in vehicle_transport; identity relevance is an open taxonomy decision."
+      ],
+      "verification_status": "partially_verified",
+      "max_attainable_score": 92,
+      "min_distinct_signals": 3,
+      "ignore_signals": [],
+      "signals": [
+        {
+          "signal_id": "dl_title",
+          "kind": "title",
+          "pattern_type": "phrase",
+          "patterns": [
+            "driving licence",
+            "driving license",
+            "indian union driving licence",
+            "indian union driving license"
+          ],
+          "weight": 35,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R11",
+            "R12"
+          ]
+        },
+        {
+          "signal_id": "dl_label_nt",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "valid till non transport"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R11"
+          ]
+        },
+        {
+          "signal_id": "dl_label_tr",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "valid till transport"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R11"
+          ]
+        },
+        {
+          "signal_id": "dl_label_class",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "class of vehicle"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R11"
+          ]
+        },
+        {
+          "signal_id": "dl_label_blood",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "blood group",
+            "blood group and rh factor"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R11"
+          ]
+        },
+        {
+          "signal_id": "dl_phrase_auth",
+          "kind": "distinctive_phrase",
+          "pattern_type": "phrase",
+          "patterns": [
+            "authorisation to drive the following vehicle class throughout india"
+          ],
+          "weight": 15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R11"
+          ]
+        },
+        {
+          "signal_id": "dl_issuer_rto",
+          "kind": "issuer",
+          "pattern_type": "phrase",
+          "patterns": [
+            "regional transport office",
+            "rto"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R13"
+          ]
+        },
+        {
+          "signal_id": "dl_neg_rc",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "registration certificate"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R12"
+          ]
+        },
+        {
+          "signal_id": "dl_neg_chassis",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "chassis no",
+            "chassis number"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R12"
+          ]
+        },
+        {
+          "signal_id": "dl_neg_engine",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "engine no",
+            "engine number"
+          ],
+          "weight": -15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R12"
+          ]
+        },
+        {
+          "signal_id": "dl_neg_learner",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "learner s licence",
+            "learners licence",
+            "learner s license",
+            "learners license"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": [],
+          "note": "Learner's licence is a different document not yet in the taxonomy."
+        },
+        {
+          "signal_id": "dl_neg_uidai",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "unique identification authority of india"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R04",
+          "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+          "publisher": "UIDAI (official FAQ)",
+          "supports": "Aadhaar forms: Aadhaar Letter, PVC card, eAadhaar, mAadhaar; issuer is UIDAI on the uidai.gov.in domain.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R11",
+          "url": "https://webtest.nagaland.gov.in/mvd/downloads/form7.pdf",
+          "publisher": "Nagaland government transport department site (Form 7 under motor-vehicle rules)",
+          "supports": "Form 7 smart-card driving licence template: 'Driving licence No', 'Date of issue', 'Valid Till (Non Transport)', 'Valid Till (Transport)', 'Class of vehicle', 'Blood Group and Rh Factor', and the authorisation-to-drive phrase.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R12",
+          "url": "https://www.rushlane.com/driving-licenses-issued-in-india-12284795.html",
+          "publisher": "Rushlane (automotive news, citing Times of India)",
+          "supports": "Reports uniform titles 'Indian Union Driving License' and 'Indian Union Vehicle Registration Certificate' and RC fields (chassis/engine numbers, fuel and emission norms).",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R13",
+          "url": "https://panchkula.nic.in/?p=20980",
+          "publisher": "Panchkula District administration (nic.in)",
+          "supports": "Road Transport Offices issue RCs and DLs.",
+          "accessed_at": "2026-10-12"
+        }
+      ]
+    },
+    {
+      "rule_id": "in_vehicle_registration_certificate_001",
+      "document_type_id": "in_vehicle_registration_certificate",
+      "country_code": "IN",
+      "primary_category": "vehicle_transport",
+      "rule_strength": "moderate",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "title"
+          ],
+          "anchor_signal_ids": [
+            "rc_title"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "rc_label_chassis",
+        "rc_label_engine",
+        "rc_label_emission",
+        "rc_issuer_rto"
+      ],
+      "negative_signals": [
+        "rc_neg_dl",
+        "rc_neg_insurance",
+        "rc_neg_uidai"
+      ],
+      "field_labels": [
+        "chassis no",
+        "chassis number",
+        "emission norms",
+        "engine no",
+        "engine number"
+      ],
+      "issuer_signals": [
+        "regional transport office",
+        "rto"
+      ],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_driving_licence_vs_rc"
+      ],
+      "decision_notes": [
+        "Only secondary news sources describe RC wording; capped at medium.",
+        "Vehicle insurance certificates are the main expected confusion once insurance is added."
+      ],
+      "verification_status": "provisional",
+      "max_attainable_score": 77,
+      "min_distinct_signals": 3,
+      "ignore_signals": [],
+      "signals": [
+        {
+          "signal_id": "rc_title",
+          "kind": "title",
+          "pattern_type": "phrase",
+          "patterns": [
+            "indian union vehicle registration certificate",
+            "vehicle registration certificate",
+            "registration certificate"
+          ],
+          "weight": 35,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R12"
+          ]
+        },
+        {
+          "signal_id": "rc_label_chassis",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "chassis no",
+            "chassis number"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R12"
+          ]
+        },
+        {
+          "signal_id": "rc_label_engine",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "engine no",
+            "engine number"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R12"
+          ]
+        },
+        {
+          "signal_id": "rc_label_emission",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "emission norms"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R12"
+          ]
+        },
+        {
+          "signal_id": "rc_issuer_rto",
+          "kind": "issuer",
+          "pattern_type": "phrase",
+          "patterns": [
+            "regional transport office",
+            "rto"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R13"
+          ]
+        },
+        {
+          "signal_id": "rc_neg_dl",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "driving licence",
+            "driving license"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R11"
+          ]
+        },
+        {
+          "signal_id": "rc_neg_insurance",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "policy number",
+            "insured",
+            "insurer",
+            "premium"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": [],
+          "note": "Vehicle insurance documents also show registration and chassis details; insurance is not in the taxonomy yet."
+        },
+        {
+          "signal_id": "rc_neg_uidai",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "unique identification authority of india"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R04",
+          "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+          "publisher": "UIDAI (official FAQ)",
+          "supports": "Aadhaar forms: Aadhaar Letter, PVC card, eAadhaar, mAadhaar; issuer is UIDAI on the uidai.gov.in domain.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R11",
+          "url": "https://webtest.nagaland.gov.in/mvd/downloads/form7.pdf",
+          "publisher": "Nagaland government transport department site (Form 7 under motor-vehicle rules)",
+          "supports": "Form 7 smart-card driving licence template: 'Driving licence No', 'Date of issue', 'Valid Till (Non Transport)', 'Valid Till (Transport)', 'Class of vehicle', 'Blood Group and Rh Factor', and the authorisation-to-drive phrase.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R12",
+          "url": "https://www.rushlane.com/driving-licenses-issued-in-india-12284795.html",
+          "publisher": "Rushlane (automotive news, citing Times of India)",
+          "supports": "Reports uniform titles 'Indian Union Driving License' and 'Indian Union Vehicle Registration Certificate' and RC fields (chassis/engine numbers, fuel and emission norms).",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R13",
+          "url": "https://panchkula.nic.in/?p=20980",
+          "publisher": "Panchkula District administration (nic.in)",
+          "supports": "Road Transport Offices issue RCs and DLs.",
+          "accessed_at": "2026-10-12"
+        }
+      ]
+    },
+    {
+      "rule_id": "in_bank_passbook_001",
+      "document_type_id": "in_bank_passbook",
+      "country_code": "IN",
+      "primary_category": "banking",
+      "rule_strength": "strong",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "title",
+            "structure"
+          ],
+          "anchor_signal_ids": [
+            "pb_title",
+            "pb_header_cluster"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "pb_lbl_account",
+        "pb_lbl_customer",
+        "pb_lbl_branch_code",
+        "pb_lbl_cif",
+        "pb_lbl_micr",
+        "pb_lbl_ifsc"
+      ],
+      "negative_signals": [
+        "pb_neg_statement",
+        "pb_neg_statement_period"
+      ],
+      "field_labels": [
+        "account number",
+        "branch code",
+        "cif",
+        "customer id",
+        "ifsc",
+        "micr"
+      ],
+      "issuer_signals": [],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_passbook_vs_identity",
+        "cs_passbook_vs_statement"
+      ],
+      "decision_notes": [
+        "R15 says a passbook's first page may show PAN/Aadhaar details. Mentions of Aadhaar or PAN inside a passbook are therefore IGNORED, never counted for or against this rule.",
+        "Banking primary category holds even when name, address and ID numbers are printed."
+      ],
+      "verification_status": "partially_verified",
+      "max_attainable_score": 89,
+      "min_distinct_signals": 3,
+      "ignore_signals": [
+        "aadhaar",
+        "pan",
+        "permanent account number",
+        "unique identification authority of india"
+      ],
+      "signals": [
+        {
+          "signal_id": "pb_title",
+          "kind": "title",
+          "pattern_type": "phrase",
+          "patterns": [
+            "passbook",
+            "pass book"
+          ],
+          "weight": 30,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R14"
+          ]
+        },
+        {
+          "signal_id": "pb_header_cluster",
+          "kind": "structure",
+          "pattern_type": "label_cluster",
+          "patterns": [
+            "date",
+            "particulars",
+            "cheque no",
+            "withdrawals",
+            "deposits",
+            "balance"
+          ],
+          "weight": 25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R16"
+          ],
+          "note": "At least 4 of 6 column headings must co-occur; any single heading is meaningless.",
+          "min_count": 4
+        },
+        {
+          "signal_id": "pb_lbl_account",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "account number"
+          ],
+          "weight": 6,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "pb_lbl_customer",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "customer id"
+          ],
+          "weight": 6,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "pb_lbl_branch_code",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "branch code"
+          ],
+          "weight": 6,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "pb_lbl_cif",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "cif"
+          ],
+          "weight": 6,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "pb_lbl_micr",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "micr"
+          ],
+          "weight": 6,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "pb_lbl_ifsc",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "ifsc"
+          ],
+          "weight": 6,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "pb_neg_statement",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "statement of account"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R14"
+          ]
+        },
+        {
+          "signal_id": "pb_neg_statement_period",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "statement period"
+          ],
+          "weight": -15,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": []
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R14",
+          "url": "https://rbi.org.in/scripts/BS_CircularIndexDisplay.aspx?Id=3106",
+          "publisher": "Reserve Bank of India (circular RBI/2006-07/139)",
+          "supports": "Uses the terms 'pass book' / passbook and 'Statement of Account' as distinct customer records.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R15",
+          "url": "https://www.hdfc.bank.in/blogs/savings-account/passbook-for-savings-account",
+          "publisher": "HDFC Bank (bank blog)",
+          "supports": "Passbook first page typically shows account number and type, customer ID, branch name and code, CIF, address, MICR and IFSC; the page may also show PAN/Aadhaar details; later pages list dated transactions with balance.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R16",
+          "url": "https://www.tutorialspoint.com/article/how-to-compare-passbook-and-cash-book",
+          "publisher": "TutorialsPoint (educational)",
+          "supports": "Passbook column headings: Date, Particulars, Cheque number, Withdrawals (debits), Deposits (credits), Balance.",
+          "accessed_at": "2026-10-12"
+        }
+      ]
+    },
+    {
+      "rule_id": "in_bank_account_statement_001",
+      "document_type_id": "in_bank_account_statement",
+      "country_code": "IN",
+      "primary_category": "banking",
+      "rule_strength": "moderate",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "title"
+          ],
+          "anchor_signal_ids": [
+            "st_title"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "st_header_cluster",
+        "st_lbl_period",
+        "st_lbl_opening",
+        "st_lbl_closing",
+        "st_lbl_account",
+        "st_lbl_ifsc"
+      ],
+      "negative_signals": [
+        "st_neg_passbook"
+      ],
+      "field_labels": [
+        "account number",
+        "closing balance",
+        "ifsc",
+        "opening balance",
+        "statement period"
+      ],
+      "issuer_signals": [],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_passbook_vs_statement"
+      ],
+      "decision_notes": [
+        "Loan, credit-card and demat statements are not in the taxonomy and also use 'statement' wording."
+      ],
+      "verification_status": "provisional",
+      "max_attainable_score": 84,
+      "min_distinct_signals": 3,
+      "ignore_signals": [
+        "aadhaar",
+        "pan",
+        "permanent account number",
+        "unique identification authority of india"
+      ],
+      "signals": [
+        {
+          "signal_id": "st_title",
+          "kind": "title",
+          "pattern_type": "phrase",
+          "patterns": [
+            "statement of account",
+            "account statement",
+            "bank statement"
+          ],
+          "weight": 35,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R14"
+          ],
+          "note": "Only 'statement of account' is sourced (RBI); the other two phrases are provisional."
+        },
+        {
+          "signal_id": "st_header_cluster",
+          "kind": "structure",
+          "pattern_type": "label_cluster",
+          "patterns": [
+            "date",
+            "particulars",
+            "cheque no",
+            "withdrawals",
+            "deposits",
+            "balance"
+          ],
+          "weight": 15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R16"
+          ],
+          "min_count": 4
+        },
+        {
+          "signal_id": "st_lbl_period",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "statement period"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": []
+        },
+        {
+          "signal_id": "st_lbl_opening",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "opening balance"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": []
+        },
+        {
+          "signal_id": "st_lbl_closing",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "closing balance"
+          ],
+          "weight": 8,
+          "language": "en",
+          "evidence": "heuristic_unverified",
+          "source_ids": []
+        },
+        {
+          "signal_id": "st_lbl_account",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "account number"
+          ],
+          "weight": 6,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "st_lbl_ifsc",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "ifsc"
+          ],
+          "weight": 6,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "st_neg_passbook",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "passbook",
+            "pass book"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R14"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R14",
+          "url": "https://rbi.org.in/scripts/BS_CircularIndexDisplay.aspx?Id=3106",
+          "publisher": "Reserve Bank of India (circular RBI/2006-07/139)",
+          "supports": "Uses the terms 'pass book' / passbook and 'Statement of Account' as distinct customer records.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R15",
+          "url": "https://www.hdfc.bank.in/blogs/savings-account/passbook-for-savings-account",
+          "publisher": "HDFC Bank (bank blog)",
+          "supports": "Passbook first page typically shows account number and type, customer ID, branch name and code, CIF, address, MICR and IFSC; the page may also show PAN/Aadhaar details; later pages list dated transactions with balance.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R16",
+          "url": "https://www.tutorialspoint.com/article/how-to-compare-passbook-and-cash-book",
+          "publisher": "TutorialsPoint (educational)",
+          "supports": "Passbook column headings: Date, Particulars, Cheque number, Withdrawals (debits), Deposits (credits), Balance.",
+          "accessed_at": "2026-10-12"
+        }
+      ]
+    },
+    {
+      "rule_id": "in_form_16_tds_certificate_001",
+      "document_type_id": "in_form_16_tds_certificate",
+      "country_code": "IN",
+      "primary_category": "taxation",
+      "rule_strength": "strong",
+      "required_signals": [
+        {
+          "description": "Gate: at least one matched signal of these kinds AND at least 3 distinct non-generic signals",
+          "anchor_kinds": [
+            "title"
+          ],
+          "anchor_signal_ids": [
+            "f16_title"
+          ],
+          "min_distinct_signals": 3
+        }
+      ],
+      "supporting_signals": [
+        "f16_lbl_tan",
+        "f16_lbl_pan",
+        "f16_lbl_ay",
+        "f16_lbl_cit",
+        "f16_part_a",
+        "f16_part_b",
+        "f16_summary"
+      ],
+      "negative_signals": [
+        "f16_neg_uidai",
+        "f16_neg_ifsc",
+        "f16_neg_withdrawals"
+      ],
+      "field_labels": [
+        "assessment year",
+        "cit tds",
+        "pan of the deductor",
+        "tan of the deductor"
+      ],
+      "issuer_signals": [],
+      "multilingual_signals": {
+        "hi": {
+          "status": "not_researched",
+          "signals": []
+        },
+        "gu": {
+          "status": "not_researched",
+          "signals": []
+        }
+      },
+      "ocr_variants": [
+        "Global confusable-fold applied at match time (see normalization.ocr_confusable_fold); no document-specific OCR variants verified."
+      ],
+      "confusion_candidates": [
+        "cs_form16_vs_pan"
+      ],
+      "decision_notes": [
+        "Form 16A/16B/16C are not in the taxonomy; verify whether the 'on salary' wording really separates Form 16 from Form 16A before relying on it.",
+        "Form 16 shows 'PAN of the Deductor'; that must never classify the page as a PAN card (see confusion set)."
+      ],
+      "verification_status": "partially_verified",
+      "max_attainable_score": 97,
+      "min_distinct_signals": 3,
+      "ignore_signals": [],
+      "signals": [
+        {
+          "signal_id": "f16_title",
+          "kind": "title",
+          "pattern_type": "phrase",
+          "patterns": [
+            "certificate under section 203 of the income tax act 1961 for tax deducted at source on salary",
+            "form no 16"
+          ],
+          "weight": 40,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17",
+            "R18",
+            "R19"
+          ]
+        },
+        {
+          "signal_id": "f16_lbl_tan",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "tan of the deductor"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        },
+        {
+          "signal_id": "f16_lbl_pan",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "pan of the deductor"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        },
+        {
+          "signal_id": "f16_lbl_ay",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "assessment year"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        },
+        {
+          "signal_id": "f16_lbl_cit",
+          "kind": "field_label",
+          "pattern_type": "phrase",
+          "patterns": [
+            "cit tds"
+          ],
+          "weight": 10,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        },
+        {
+          "signal_id": "f16_part_a",
+          "kind": "context",
+          "pattern_type": "phrase",
+          "patterns": [
+            "part a"
+          ],
+          "weight": 4,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        },
+        {
+          "signal_id": "f16_part_b",
+          "kind": "context",
+          "pattern_type": "phrase",
+          "patterns": [
+            "part b"
+          ],
+          "weight": 4,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R18"
+          ]
+        },
+        {
+          "signal_id": "f16_summary",
+          "kind": "distinctive_phrase",
+          "pattern_type": "phrase",
+          "patterns": [
+            "summary of amount paid credited and tax deducted at source thereon in respect of the employee"
+          ],
+          "weight": 15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R17"
+          ]
+        },
+        {
+          "signal_id": "f16_neg_uidai",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "unique identification authority of india"
+          ],
+          "weight": -25,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R04"
+          ]
+        },
+        {
+          "signal_id": "f16_neg_ifsc",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "ifsc"
+          ],
+          "weight": -20,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R15"
+          ]
+        },
+        {
+          "signal_id": "f16_neg_withdrawals",
+          "kind": "negative",
+          "pattern_type": "phrase",
+          "patterns": [
+            "withdrawals"
+          ],
+          "weight": -15,
+          "language": "en",
+          "evidence": "sourced",
+          "source_ids": [
+            "R16"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "R04",
+          "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+          "publisher": "UIDAI (official FAQ)",
+          "supports": "Aadhaar forms: Aadhaar Letter, PVC card, eAadhaar, mAadhaar; issuer is UIDAI on the uidai.gov.in domain.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R15",
+          "url": "https://www.hdfc.bank.in/blogs/savings-account/passbook-for-savings-account",
+          "publisher": "HDFC Bank (bank blog)",
+          "supports": "Passbook first page typically shows account number and type, customer ID, branch name and code, CIF, address, MICR and IFSC; the page may also show PAN/Aadhaar details; later pages list dated transactions with balance.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R16",
+          "url": "https://www.tutorialspoint.com/article/how-to-compare-passbook-and-cash-book",
+          "publisher": "TutorialsPoint (educational)",
+          "supports": "Passbook column headings: Date, Particulars, Cheque number, Withdrawals (debits), Deposits (credits), Balance.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R17",
+          "url": "https://zdblogs.zohocorp.com/sites/payroll/academy/files/form_16_part_a_sample.pdf",
+          "publisher": "Zoho Payroll (blank Form 16 Part A sample)",
+          "supports": "Blank Form 16 format: 'FORM NO. 16', 'PART A', 'Certificate under Section 203 of the Income-tax Act, 1961 for tax deducted at source on salary', 'PAN of the Deductor', 'TAN of the Deductor', 'Assessment Year', 'CIT (TDS)', Part B (Annexure).",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R18",
+          "url": "https://insideiim.com/all-you-need-to-know-about-your-form-16-salary-certificate",
+          "publisher": "InsideIIM (career guide)",
+          "supports": "Confirms the Form 16 Part A heading and Part A / Part B structure.",
+          "accessed_at": "2026-10-12"
+        },
+        {
+          "source_id": "R19",
+          "url": "https://taxguru.in/income-tax/form-no-16.html",
+          "publisher": "TaxGuru (professional tax site)",
+          "supports": "Form 16 is the employer's certificate under section 203 for TDS on salary.",
+          "accessed_at": "2026-10-12"
+        }
+      ],
+      "unverified_candidate_signals": [
+        {
+          "text": "form no 130",
+          "status": "unverified",
+          "note": "One commercial site claims Form 16 was replaced by 'Form 130'. Weight 0 until confirmed from an official source."
+        }
+      ]
+    }
+  ],
+  "confusion_sets": [
+    {
+      "set_id": "cs_passbook_vs_identity",
+      "members": [
+        "in_bank_passbook",
+        "in_aadhaar_card",
+        "in_pan_card",
+        "in_voter_id_epic",
+        "in_passport",
+        "in_driving_licence"
+      ],
+      "discriminators": [
+        "Passbook: column headings (Date, Particulars, Withdrawals, Deposits, Balance) plus IFSC/MICR/branch code.",
+        "Identity cards: issuer name (UIDAI, Income Tax Department, Election Commission) plus document title.",
+        "Aadhaar/PAN words inside a passbook are ignored by the passbook rule and are penalised on identity rules by bank-specific labels."
+      ],
+      "resolution_policy": "Bank-specific labels subtract from every identity rule; identity words never add to the passbook rule. Required test: tc_02.",
+      "source_ids": [
+        "R15",
+        "R16"
+      ]
+    },
+    {
+      "set_id": "cs_passbook_vs_statement",
+      "members": [
+        "in_bank_passbook",
+        "in_bank_account_statement"
+      ],
+      "discriminators": [
+        "Title 'Passbook' vs 'Statement of Account' (RBI treats them as distinct)."
+      ],
+      "resolution_policy": "If no title is visible and the headings are the only evidence, return multiple_candidates.",
+      "source_ids": [
+        "R14",
+        "R16"
+      ]
+    },
+    {
+      "set_id": "cs_driving_licence_vs_rc",
+      "members": [
+        "in_driving_licence",
+        "in_vehicle_registration_certificate"
+      ],
+      "discriminators": [
+        "DL: 'Valid Till (Non Transport/Transport)', 'Class of vehicle', 'Blood Group'.",
+        "RC: 'Registration Certificate', chassis and engine numbers, emission norms."
+      ],
+      "resolution_policy": "Cross negatives apply on single-document pages; if both rules fire strongly the page is treated as multi-document.",
+      "source_ids": [
+        "R11",
+        "R12"
+      ]
+    },
+    {
+      "set_id": "cs_form16_vs_pan",
+      "members": [
+        "in_form_16_tds_certificate",
+        "in_pan_card"
+      ],
+      "discriminators": [
+        "Form 16 heading text and 'TAN of the Deductor' / 'PAN of the Deductor' labels."
+      ],
+      "resolution_policy": "Form 16 labels penalise the PAN card rule; PAN-like strings alone are insufficient.",
+      "source_ids": [
+        "R17"
+      ]
+    },
+    {
+      "set_id": "cs_identity_cards",
+      "members": [
+        "in_aadhaar_card",
+        "in_pan_card",
+        "in_voter_id_epic",
+        "in_passport"
+      ],
+      "discriminators": [
+        "Issuer names differ: UIDAI, Income Tax Department, Election Commission of India, Ministry of External Affairs/MRZ."
+      ],
+      "resolution_policy": "Issuer signals are mandatory anchors; shared words such as 'Government of India' are generic.",
+      "source_ids": [
+        "R04",
+        "R01",
+        "R08",
+        "R10"
+      ]
+    }
+  ],
+  "confidence_policy": {
+    "states": [
+      "high_confidence",
+      "medium_confidence",
+      "low_confidence",
+      "unknown",
+      "multiple_candidates"
+    ],
+    "status": "PROPOSED DEFAULTS. Not empirically validated; scores are not probabilities.",
+    "kind_weights_note": "Weights are per signal in each rule; caps per kind below.",
+    "kind_caps": {
+      "title": 40,
+      "issuer": 30,
+      "distinctive_phrase": 30,
+      "field_label": 30,
+      "context": 12,
+      "structure": 30,
+      "generic": 4
+    },
+    "title_rule": "Only the single best title signal counts (max, not sum).",
+    "generic_rule": "Generic signals add 2 each, 4 total, and never count toward gating.",
+    "negative_rule": "Negative penalties are summed (floor -60) on single-document pages and ignored when the page is classified multi-document.",
+    "match_quality": {
+      "exact_normalised": 1.0,
+      "ocr_fold_match": 0.8
+    },
+    "gate": "A rule scoring without its gate (anchor kind + minimum distinct non-generic signals) is capped at 39 (low at most).",
+    "provisional_cap": "Rules with verification_status 'provisional' are capped at 69 (never high_confidence).",
+    "thresholds": {
+      "high": {
+        "min_score": 70,
+        "min_margin": 20
+      },
+      "medium": {
+        "min_score": 50,
+        "min_margin": 10
+      },
+      "low": {
+        "min_score": 30
+      },
+      "unknown": {
+        "max_score_exclusive": 30
+      }
+    },
+    "near_candidate": {
+      "general_second_min": 30,
+      "general_margin_below": 10,
+      "same_confusion_set_second_min": 25,
+      "same_confusion_set_margin_below": 15,
+      "result": "multiple_candidates"
+    },
+    "multi_document": {
+      "positive_score_min": 50,
+      "min_rules": 2,
+      "result": "multiple_candidates",
+      "note": "Uses positive-only scores and gates; recommend page or region segmentation before retrying."
+    },
+    "text_quantity": {
+      "min_tokens": 12,
+      "effect": "state capped at low_confidence when fewer tokens"
+    },
+    "ocr_quality": {
+      "low_mean_confidence_below": 0.6,
+      "effect": "downgrade state by one level (high->medium->low)"
+    },
+    "empty_or_no_text": "unknown with reason 'no_usable_text'",
+    "fallback": "Return unknown with ranked candidates and reasons; the app should offer manual category choice and keep the file unclassified rather than guess."
+  },
+  "source_registry": [
+    {
+      "source_id": "R01",
+      "url": "https://www.incometaxindia.gov.in/w/what-is-pan-",
+      "publisher": "Income Tax Department, India (official FAQ)",
+      "tier": "official",
+      "supports": "PAN is a ten-character alphanumeric number issued by the Income Tax Department as a laminated plastic card; the FAQ shows an illustrative PAN, whose shape (not value) is used.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R02",
+      "url": "https://tinpan.proteantech.in/downloads/pan/download/Form_49AA.pdf",
+      "publisher": "Protean eGov Technologies (PAN service provider) - Form 49AA",
+      "tier": "secondary_authorised_provider",
+      "supports": "Application form titled 'Application for Allotment of Permanent Account Number' - an application, not the PAN card; used for negative signals.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R03",
+      "url": "https://www.immihelp.com/sample-pan-card/",
+      "publisher": "ImmiHelp (immigration information site)",
+      "tier": "secondary",
+      "supports": "Annotated sample showing PAN card text: 'Income Tax Department', 'Govt. of India', 'Permanent Account Number', father's name, date of birth, signature.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R04",
+      "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+      "publisher": "UIDAI (official FAQ)",
+      "tier": "official",
+      "supports": "Aadhaar forms: Aadhaar Letter, PVC card, eAadhaar, mAadhaar; issuer is UIDAI on the uidai.gov.in domain.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R05",
+      "url": "https://thewire.in/government/aadhaar-uidai-citizenship-date-of-birth",
+      "publisher": "The Wire (news)",
+      "tier": "secondary_news",
+      "supports": "Reports that newer Aadhaar cards carry a prominent disclaimer that Aadhaar is a proof of identity, not of citizenship or date of birth.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R06",
+      "url": "https://www.kanakkupillai.com/learn/exploring-the-four-different-types-of-aadhaar-issued-by-uidai/",
+      "publisher": "Kanakkupillai (commercial)",
+      "tier": "secondary_commercial",
+      "supports": "Describes the Aadhaar number as 12 digits; digit grouping not stated.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R07",
+      "url": "https://newsonair.gov.in/evolution-of-voter-cards-in-india-from-epic-to-e-epic",
+      "publisher": "News on AIR (public broadcaster website)",
+      "tier": "secondary_news",
+      "supports": "Uses the terms 'Electors Photo Identity Cards' / EPIC and 'e-EPIC' for the voter card.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R08",
+      "url": "https://www.tribuneindia.com/news/haryana/india-votes-2024-voters-can-now-download-digital-ids-609804",
+      "publisher": "The Tribune (news)",
+      "tier": "secondary_news",
+      "supports": "Names the Election Commission of India, the e-EPIC PDF and the voters.eci.gov.in portal.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R09",
+      "url": "https://docs.mindee.com/v1/integration/python-sdk/localized-products/python-ind-passport-india-ocr",
+      "publisher": "Mindee OCR API documentation (commercial vendor)",
+      "tier": "secondary_technical",
+      "supports": "Lists fields an OCR product extracts from Indian passports: surname, given names, birth place, issuance place, file number, old-passport fields, and two MRZ lines; country value IND.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R10",
+      "url": "https://mea.gov.in/home-psp.htm",
+      "publisher": "Ministry of External Affairs, India",
+      "tier": "official",
+      "supports": "Passport Seva Programme Division issues ordinary passports under the Passports Act 1967.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R11",
+      "url": "https://webtest.nagaland.gov.in/mvd/downloads/form7.pdf",
+      "publisher": "Nagaland government transport department site (Form 7 under motor-vehicle rules)",
+      "tier": "official",
+      "supports": "Form 7 smart-card driving licence template: 'Driving licence No', 'Date of issue', 'Valid Till (Non Transport)', 'Valid Till (Transport)', 'Class of vehicle', 'Blood Group and Rh Factor', and the authorisation-to-drive phrase.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R12",
+      "url": "https://www.rushlane.com/driving-licenses-issued-in-india-12284795.html",
+      "publisher": "Rushlane (automotive news, citing Times of India)",
+      "tier": "secondary_news",
+      "supports": "Reports uniform titles 'Indian Union Driving License' and 'Indian Union Vehicle Registration Certificate' and RC fields (chassis/engine numbers, fuel and emission norms).",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R13",
+      "url": "https://panchkula.nic.in/?p=20980",
+      "publisher": "Panchkula District administration (nic.in)",
+      "tier": "official",
+      "supports": "Road Transport Offices issue RCs and DLs.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R14",
+      "url": "https://rbi.org.in/scripts/BS_CircularIndexDisplay.aspx?Id=3106",
+      "publisher": "Reserve Bank of India (circular RBI/2006-07/139)",
+      "tier": "official",
+      "supports": "Uses the terms 'pass book' / passbook and 'Statement of Account' as distinct customer records.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R15",
+      "url": "https://www.hdfc.bank.in/blogs/savings-account/passbook-for-savings-account",
+      "publisher": "HDFC Bank (bank blog)",
+      "tier": "official_institution",
+      "supports": "Passbook first page typically shows account number and type, customer ID, branch name and code, CIF, address, MICR and IFSC; the page may also show PAN/Aadhaar details; later pages list dated transactions with balance.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R16",
+      "url": "https://www.tutorialspoint.com/article/how-to-compare-passbook-and-cash-book",
+      "publisher": "TutorialsPoint (educational)",
+      "tier": "secondary_educational",
+      "supports": "Passbook column headings: Date, Particulars, Cheque number, Withdrawals (debits), Deposits (credits), Balance.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R17",
+      "url": "https://zdblogs.zohocorp.com/sites/payroll/academy/files/form_16_part_a_sample.pdf",
+      "publisher": "Zoho Payroll (blank Form 16 Part A sample)",
+      "tier": "secondary_vendor",
+      "supports": "Blank Form 16 format: 'FORM NO. 16', 'PART A', 'Certificate under Section 203 of the Income-tax Act, 1961 for tax deducted at source on salary', 'PAN of the Deductor', 'TAN of the Deductor', 'Assessment Year', 'CIT (TDS)', Part B (Annexure).",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R18",
+      "url": "https://insideiim.com/all-you-need-to-know-about-your-form-16-salary-certificate",
+      "publisher": "InsideIIM (career guide)",
+      "tier": "secondary",
+      "supports": "Confirms the Form 16 Part A heading and Part A / Part B structure.",
+      "accessed_at": "2026-10-12"
+    },
+    {
+      "source_id": "R19",
+      "url": "https://taxguru.in/income-tax/form-no-16.html",
+      "publisher": "TaxGuru (professional tax site)",
+      "tier": "secondary_professional",
+      "supports": "Form 16 is the employer's certificate under section 203 for TDS on salary.",
+      "accessed_at": "2026-10-12"
+    }
+  ],
+  "known_limitations": [
+    "All rules are provisional or partially verified; no rule rests only on official card specimens.",
+    "No OCR engine tested; no real or permissioned samples; weights and thresholds are design proposals.",
+    "English only. Hindi and Gujarati signals not researched.",
+    "Document types outside the 9 pilot types are absent, so look-alike documents (applications, acknowledgements, insurance, learner licence, Form 16A) can only be handled by negative heuristics.",
+    "Matching is substring/phrase based; layout and position signals are not used because none are verified."
+  ],
+  "synthetic_test_cases": [
+    {
+      "id": "tc_01_aadhaar_full",
+      "text": "Government of India\nUnique Identification Authority of India\nAadhaar\nFICTIONAL PERSON\nDOB: 01/01/1900\n0000 0000 0000\nAadhaar is proof of identity, not of citizenship\nwww.uidai.gov.in",
+      "expect_state": [
+        "high_confidence"
+      ],
+      "expect_top": "in_aadhaar_card",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_02_passbook_mentions_aadhaar_pan",
+      "text": "SAMPLE BANK OF NOWHERE\nSavings Account Passbook\nAccount Number: 000000000000\nCustomer ID: 0000\nBranch Code: 0000 IFSC: XXXX0000000 MICR: 000000000\nAadhaar No: 0000 0000 0000 PAN: XXXXX0000X\nDate Particulars Cheque No Withdrawals Deposits Balance",
+      "expect_state": [
+        "high_confidence"
+      ],
+      "expect_top": "in_bank_passbook",
+      "category_ceiling": {
+        "identity": 29
+      },
+      "note": "Core requirement: passbook must not classify as identity.",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_03_pan_card",
+      "text": "INCOME TAX DEPARTMENT GOVT. OF INDIA\nPermanent Account Number\nXXXXX0000X\nFICTIONAL PERSON\nFATHER NAME FICTIONAL\nDate of Birth 01/01/1900\nSignature",
+      "expect_state": [
+        "medium_confidence"
+      ],
+      "expect_top": "in_pan_card",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_04_pan_application_form",
+      "text": "Application for Allotment of Permanent Account Number\nForm 49A\nFull Name\nFather's Name\nSignature / Left Thumb Impression",
+      "expect_state": [
+        "unknown"
+      ],
+      "note": "An application form is not a PAN card.",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_05_generic_words_only",
+      "text": "Name\nDate of Birth\nAddress\nGovernment of India\nSignature\nNumber",
+      "expect_state": [
+        "unknown"
+      ],
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_06_form16",
+      "text": "FORM NO. 16\nPART A\nCertificate under Section 203 of the Income-tax Act, 1961 for tax deducted at source on salary\nPAN of the Deductor: XXXXX0000X\nTAN of the Deductor: XXXX00000X\nAssessment Year: 0000-00\nCIT (TDS)\nPart B (Annexure)",
+      "expect_state": [
+        "high_confidence"
+      ],
+      "expect_top": "in_form_16_tds_certificate",
+      "category_ceiling": {
+        "identity": 29
+      },
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_07_driving_licence",
+      "text": "INDIAN UNION DRIVING LICENCE\nDriving Licence No: XX00 00000000000\nDate of Issue 00-00-0000\nValid Till (Non Transport) 00-00-0000\nClass of Vehicle LMV\nBlood Group O+\nAsst. RTO Fictionville",
+      "expect_state": [
+        "high_confidence"
+      ],
+      "expect_top": "in_driving_licence",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_08_registration_certificate",
+      "text": "INDIAN UNION VEHICLE REGISTRATION CERTIFICATE\nChassis No: 00000000000000000\nEngine No: 0000000\nEmission Norms: BS-VI\nRTO Fictionville",
+      "expect_state": [
+        "medium_confidence"
+      ],
+      "expect_top": "in_vehicle_registration_certificate",
+      "note": "Provisional rule: capped at medium.",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_09_dl_and_rc_same_page",
+      "text": "INDIAN UNION DRIVING LICENCE\nValid Till (Non Transport) 00-00-0000\nClass of Vehicle LMV\nBlood Group O+\nAsst. RTO Fictionville\n\nINDIAN UNION VEHICLE REGISTRATION CERTIFICATE\nChassis No: 00000000000000000\nEngine No: 0000000\nEmission Norms: BS-VI",
+      "expect_state": [
+        "multiple_candidates"
+      ],
+      "expect_candidates": [
+        "in_driving_licence",
+        "in_vehicle_registration_certificate"
+      ],
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_10_statement_of_account",
+      "text": "SAMPLE BANK OF NOWHERE\nStatement of Account\nStatement Period: 01/01/1900 to 31/01/1900\nAccount Number: 000000000000 IFSC: XXXX0000000\nDate Particulars Cheque No Withdrawals Deposits Balance\nOpening Balance\nClosing Balance",
+      "expect_state": [
+        "medium_confidence"
+      ],
+      "expect_top": "in_bank_account_statement",
+      "note": "Provisional rule: capped at medium.",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_11_bank_headings_only",
+      "text": "Date Particulars Withdrawals Deposits Balance\nAccount Number: 000000000000\nIFSC: XXXX0000000",
+      "expect_state": [
+        "multiple_candidates"
+      ],
+      "expect_candidates": [
+        "in_bank_passbook",
+        "in_bank_account_statement"
+      ],
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_12_noisy_short_pan",
+      "text": "lNC0ME TAX DEPARTMENT\nGOVT. 0F lNDlA\nPermanent Account Numb er\nXXXXX0000X",
+      "ocr_confidence": 0.5,
+      "expect_state": [
+        "unknown",
+        "low_confidence"
+      ],
+      "note": "Broken word and OCR confusions; must never reach medium/high.",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_13_gujarati_script_only",
+      "text": "નમૂનો દસ્તાવેજ",
+      "expect_state": [
+        "unknown"
+      ],
+      "note": "Gujarati-script text: no rules researched.",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_14_aadhaar_partial_crop",
+      "text": "Government of India\nAadhaar\nFICTIONAL PERSON",
+      "expect_state": [
+        "unknown",
+        "low_confidence"
+      ],
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_15_aadhaar_and_pan_same_page",
+      "text": "Government of India\nUnique Identification Authority of India\nAadhaar\nFICTIONAL PERSON\n0000 0000 0000\nAadhaar is proof of identity, not of citizenship\nwww.uidai.gov.in\n\nINCOME TAX DEPARTMENT GOVT. OF INDIA\nPermanent Account Number\nXXXXX0000X\nFATHER NAME FICTIONAL\nDate of Birth 01/01/1900\nSignature",
+      "expect_state": [
+        "multiple_candidates"
+      ],
+      "expect_candidates": [
+        "in_aadhaar_card",
+        "in_pan_card"
+      ],
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_16_voter_id",
+      "text": "ELECTION COMMISSION OF INDIA\nELECTOR PHOTO IDENTITY CARD\nEPIC No: XXX0000000\nName: FICTIONAL PERSON",
+      "expect_state": [
+        "medium_confidence"
+      ],
+      "expect_top": "in_voter_id_epic",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_17_passport_data_page",
+      "text": "REPUBLIC OF INDIA\nPassport\nType P Country Code IND\nSurname FICTIONAL Given Name(s) PERSON\nPlace of Birth FICTIONVILLE Place of Issue FICTIONVILLE\nP<INDFICTIONAL<<PERSON<<<<<<<<<<<<<<<<<<<<<<<<<\nX00000000<0IND0001010M0001010<<<<<<<<<<<<<<00",
+      "expect_state": [
+        "medium_confidence"
+      ],
+      "expect_top": "in_passport",
+      "note": "Provisional rule: capped at medium.",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    },
+    {
+      "id": "tc_18_empty_ocr",
+      "text": "",
+      "expect_state": [
+        "unknown"
+      ],
+      "note": "No usable text.",
+      "synthetic": true,
+      "result_status": "design expectation; see research notes for smoke-test run"
+    }
+  ],
+  "validation": {
+    "errors": [],
+    "warnings": []
+  }
+}

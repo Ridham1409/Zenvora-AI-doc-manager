@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -156,7 +155,7 @@ fun ZenvoraSecondaryButton(
     height: Dp = 48.dp,
     shape: RoundedCornerShape = ShapeButton
 ) {
-    val isDark = isSystemInDarkTheme()
+    val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -165,13 +164,13 @@ fun ZenvoraSecondaryButton(
         label = "secondary_button_scale"
     )
 
-    val bgColor = if (isDark) {
-        PrimaryAccent.copy(alpha = 0.16f)
+    val bgColor = if (colors.isDark) {
+        colors.primary.copy(alpha = 0.16f)
     } else {
-        PrimaryAccent.copy(alpha = 0.08f)
+        colors.primary.copy(alpha = 0.08f)
     }
 
-    val contentColor = if (isDark) SecondaryAccent else PrimaryAccent
+    val contentColor = if (colors.isDark) colors.secondary else colors.primary
 
     Box(
         modifier = modifier

@@ -44,23 +44,27 @@ import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 @Composable
 fun SignInSuccessScreen(
     onContinueToSetPassword: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scrollState = rememberScrollState()
     ZenvoraBackground(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Visual Centerpiece
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 28.dp)
+                modifier = Modifier.padding(top = 16.dp)
             ) {
                 Box(
                     modifier = Modifier.size(130.dp),
@@ -155,6 +159,8 @@ fun SignInSuccessScreen(
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             // Next Step Card & Spec Pills
             Column(
@@ -256,6 +262,8 @@ fun SignInSuccessScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(28.dp))
 
             // Action CTA
             Column(

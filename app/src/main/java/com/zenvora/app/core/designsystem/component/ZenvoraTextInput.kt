@@ -3,7 +3,6 @@ package com.zenvora.app.core.designsystem.component
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,18 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zenvora.app.core.designsystem.theme.DarkBorderHighlight
-import com.zenvora.app.core.designsystem.theme.DarkSurfaceCard
-import com.zenvora.app.core.designsystem.theme.LightBorder
-import com.zenvora.app.core.designsystem.theme.LightSurfaceCard
 import com.zenvora.app.core.designsystem.theme.PlusJakartaSans
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SemanticError
 import com.zenvora.app.core.designsystem.theme.ShapeInput
-import com.zenvora.app.core.designsystem.theme.TextPrimaryDark
-import com.zenvora.app.core.designsystem.theme.TextPrimaryLight
-import com.zenvora.app.core.designsystem.theme.TextSecondaryDark
-import com.zenvora.app.core.designsystem.theme.TextSecondaryLight
 
 /**
  * Modern Form Input Field adhering to DESIGN.md:
@@ -71,22 +62,21 @@ fun ZenvoraTextInput(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
-    val isDark = isSystemInDarkTheme()
+    val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
     var isFocused by remember { mutableStateOf(false) }
 
     val borderColor by animateColorAsState(
         targetValue = when {
-            isError -> SemanticError
-            isFocused -> PrimaryAccent
-            isDark -> DarkBorderHighlight
-            else -> LightBorder
+            isError -> colors.error
+            isFocused -> colors.primary
+            else -> colors.inputBorder
         },
         label = "input_border_color"
     )
 
-    val surfaceBg = if (isDark) DarkSurfaceCard else LightSurfaceCard
-    val textColor = if (isDark) TextPrimaryDark else TextPrimaryLight
-    val hintColor = if (isDark) TextSecondaryDark else TextSecondaryLight
+    val surfaceBg = colors.inputBackground
+    val textColor = colors.textPrimary
+    val hintColor = colors.inputPlaceholder
 
     Column(modifier = modifier) {
         if (!label.isNullOrBlank()) {
@@ -96,7 +86,7 @@ fun ZenvoraTextInput(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 ),
-                color = if (isDark) TextSecondaryDark else TextSecondaryLight,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 6.dp, start = 4.dp)
             )
         }

@@ -1,0 +1,760 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_name": "Zenvora Global Document Taxonomy",
+  "dataset_version": "0.1.0-pilot",
+  "created_at": "2026-10-12",
+  "research_scope": {
+    "priority_market": "India",
+    "international_expansion": true,
+    "phase": "pilot (India only, subset of categories)"
+  },
+  "field_notes": {
+    "verification_status": "verified | partially_verified | unverified_candidate. Describes the core claims (existence, issuer, primary purpose).",
+    "detail_verification": "Free text describing which finer details rest on secondary sources only.",
+    "variants": "Physical/digital forms of ONE document type (e.g. Aadhaar letter vs PVC). Not separate types.",
+    "language_names": "Left empty everywhere: no verified translated names were collected in this pilot."
+  },
+  "categories": [
+    {
+      "category_id": "identity",
+      "display_name": "Identity",
+      "description": "Documents primarily used to establish who a person is.",
+      "subcategories": [
+        {
+          "subcategory_id": "general_identity",
+          "display_name": "General Identity"
+        },
+        {
+          "subcategory_id": "electoral_identity",
+          "display_name": "Electoral Identity"
+        },
+        {
+          "subcategory_id": "travel_identity",
+          "display_name": "Travel Identity"
+        }
+      ],
+      "document_types": [
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "Unique Identification Authority of India (UIDAI)",
+          "common_names": [
+            "Aadhaar",
+            "Aadhar card"
+          ],
+          "abbreviations": [],
+          "language_names": {},
+          "primary_purpose": "Government-issued identity credential carrying the holder's Aadhaar number, photograph and demographic details.",
+          "secondary_purposes": [
+            "address verification (use stated for the Aadhaar letter by a secondary source)"
+          ],
+          "typical_use_cases": [
+            "identity verification",
+            "e-KYC"
+          ],
+          "subcategory": "general_identity",
+          "secondary_categories": [],
+          "distinguishing_features": [
+            "Aadhaar number described as 12 digits (secondary source).",
+            "PVC card security features listed by S02: tamper-proof QR code, micro text, ghost image, issue date and print date, guilloche pattern, embossed Aadhaar logo.",
+            "Issuer name UIDAI appears on the document family."
+          ],
+          "commonly_confused_with": [
+            "in_pan_card",
+            "in_voter_id_epic",
+            "in_bank_passbook"
+          ],
+          "classification_notes": [
+            "All forms are variants of ONE document type; do not create separate document types for letter/PVC/e-Aadhaar.",
+            "A bank passbook may show Aadhaar-linked details but is not an Aadhaar document."
+          ],
+          "variants": [
+            {
+              "variant_id": "aadhaar_letter",
+              "name": "Aadhaar Letter",
+              "medium": "paper"
+            },
+            {
+              "variant_id": "aadhaar_pvc_card",
+              "name": "Aadhaar PVC Card",
+              "medium": "card"
+            },
+            {
+              "variant_id": "e_aadhaar",
+              "name": "eAadhaar",
+              "medium": "digital (password-protected, digitally signed PDF per S02)"
+            },
+            {
+              "variant_id": "aadhaar_app",
+              "name": "Aadhaar App / mAadhaar",
+              "medium": "mobile app (naming differs between S01 and S02; see research notes)"
+            }
+          ],
+          "detail_verification": "forms and validity from official UIDAI FAQ; security features and 12-digit claim from secondary sources only",
+          "sources": [
+            {
+              "source_id": "S01",
+              "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+              "publisher": "UIDAI (official FAQ)",
+              "supports": "FAQ answer listing Aadhaar Letter, Aadhaar PVC card, eAadhaar and mAadhaar as forms of Aadhaar, all stated to be equally valid.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S02",
+              "url": "https://en.vikaspedia.in/viewcontent/aadhaar/my-aadhaar/aadhaar-forms,-usage,-and-benefits?lgn=en",
+              "publisher": "Vikaspedia (page attributes content to UIDAI)",
+              "supports": "Describes four forms (letter, PVC card, e-Aadhaar, Aadhaar App), PVC security features, e-Aadhaar being password-protected and digitally signed.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S15",
+              "url": "https://www.kanakkupillai.com/learn/exploring-the-four-different-types-of-aadhaar-issued-by-uidai/",
+              "publisher": "Kanakkupillai (commercial site)",
+              "supports": "Supports the 12-digit Aadhaar number description (secondary).",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_aadhaar_card",
+          "canonical_name": "Aadhaar Card",
+          "primary_category": "identity",
+          "verification_status": "verified"
+        },
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "Election Commission of India",
+          "common_names": [
+            "Voter ID",
+            "Voter card",
+            "EPIC",
+            "Elector Photo Identity Card"
+          ],
+          "abbreviations": [
+            "EPIC",
+            "e-EPIC"
+          ],
+          "language_names": {},
+          "primary_purpose": "Electoral photo identity card for registered voters.",
+          "secondary_purposes": [
+            "proof of identity and address (stated by secondary sources)"
+          ],
+          "typical_use_cases": [
+            "voting",
+            "identity verification"
+          ],
+          "subcategory": "electoral_identity",
+          "secondary_categories": [],
+          "distinguishing_features": [
+            "e-EPIC described as non-editable PDF with QR code (secondary sources)."
+          ],
+          "commonly_confused_with": [
+            "in_aadhaar_card"
+          ],
+          "classification_notes": [
+            "No official ECI page was read in this pilot; issuer attribution rests on secondary reporting."
+          ],
+          "variants": [
+            {
+              "variant_id": "epic_physical",
+              "name": "EPIC (physical card)",
+              "medium": "card"
+            },
+            {
+              "variant_id": "e_epic",
+              "name": "e-EPIC",
+              "medium": "non-editable PDF with QR code"
+            }
+          ],
+          "detail_verification": "secondary news sources only",
+          "sources": [
+            {
+              "source_id": "S05",
+              "url": "https://newsonair.gov.in/evolution-of-voter-cards-in-india-from-epic-to-e-epic",
+              "publisher": "News on AIR (public broadcaster website)",
+              "supports": "EPIC became nationwide in 1993; e-EPIC introduced in 2021 as a non-editable digital version with a QR code.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S06",
+              "url": "https://www.tribuneindia.com/news/haryana/india-votes-2024-voters-can-now-download-digital-ids-609804",
+              "publisher": "The Tribune (news)",
+              "supports": "Reports the e-EPIC as a non-editable PDF version of the voter ID, downloadable via the voter portal / Voter Helpline app, usable as identity and address proof.",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_voter_id_epic",
+          "canonical_name": "Voter ID Card (Elector Photo Identity Card)",
+          "primary_category": "identity",
+          "verification_status": "partially_verified"
+        },
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "Ministry of External Affairs (Passport Seva Programme Division)",
+          "common_names": [
+            "Passport"
+          ],
+          "abbreviations": [],
+          "language_names": {},
+          "primary_purpose": "Travel document issued under the Passports Act 1967.",
+          "secondary_purposes": [
+            "identity verification (general practice; not separately sourced in this pilot)"
+          ],
+          "typical_use_cases": [
+            "international travel"
+          ],
+          "subcategory": "travel_identity",
+          "secondary_categories": [],
+          "distinguishing_features": [
+            "Ordinary passports are described as blue (S07).",
+            "New passports are described as chip-based (secondary news, S16)."
+          ],
+          "commonly_confused_with": [
+            "in_aadhaar_card"
+          ],
+          "classification_notes": [
+            "MEA has publicly described the passport as a travel document that does not by itself establish citizenship (secondary news, 2026). Filed under identity/travel_identity per project principle; see open question in research notes.",
+            "Visas and residence permits belong to immigration_residency and are NOT researched yet."
+          ],
+          "variants": [],
+          "detail_verification": "issuer and governing law from official MEA/Passport Seva pages; MEA statement and chip detail from news",
+          "sources": [
+            {
+              "source_id": "S07",
+              "url": "https://mea.gov.in/home-psp.htm",
+              "publisher": "Ministry of External Affairs, India (Passport Seva Programme Division)",
+              "supports": "PSP Division issues ordinary (blue) passports and administers the Passports Act 1967 and Passports Rules 1980.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S08",
+              "url": "https://passportindia.gov.in/AppOnlineProject/online/whoAreWe",
+              "publisher": "Passport Seva (MEA)",
+              "supports": "Passport services are delivered through Passport Offices, Passport Seva Kendras and Post Office Passport Seva Kendras under the Passports Act 1967.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S09",
+              "url": "https://www.tribuneindia.com/news/india/passport-a-document-to-regulate-departure-of-indian-citizens-from-country-mea/",
+              "publisher": "The Tribune (news)",
+              "supports": "Reports an MEA spokesperson describing the passport as a document issued under the Passports Act 1967 to regulate departure of citizens.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S16",
+              "url": "https://www.khaleejtimes.com/world/asia/indian-officials-stress-passport-is-for-travel-not-citizenship-document",
+              "publisher": "Khaleej Times (news)",
+              "supports": "Reports MEA officials describing the passport as a travel document, not one establishing citizenship, and that new passports are chip-based.",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_passport",
+          "canonical_name": "Indian Passport",
+          "primary_category": "identity",
+          "verification_status": "verified"
+        }
+      ],
+      "research_status": "pilot_researched"
+    },
+    {
+      "category_id": "immigration_residency",
+      "display_name": "Immigration & Residency",
+      "description": "Visas, residence permits, immigration status documents.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "education",
+      "display_name": "Education",
+      "description": "Certificates, marksheets, transcripts, admission records.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "employment",
+      "display_name": "Employment",
+      "description": "Employment contracts, offer letters, professional credentials, work authorization.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "banking",
+      "display_name": "Banking & Financial Records",
+      "description": "Account records, statements, passbooks, payment records.",
+      "subcategories": [
+        {
+          "subcategory_id": "account_records",
+          "display_name": "Account Records"
+        }
+      ],
+      "document_types": [
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "Issuing bank (regulated by the Reserve Bank of India)",
+          "common_names": [
+            "Passbook",
+            "Savings passbook"
+          ],
+          "abbreviations": [],
+          "language_names": {},
+          "primary_purpose": "Booklet record of transactions on a savings bank account.",
+          "secondary_purposes": [],
+          "typical_use_cases": [
+            "checking account transactions"
+          ],
+          "subcategory": "account_records",
+          "secondary_categories": [],
+          "distinguishing_features": [
+            "Compact transaction-record booklet offered to savings account holders (RBI circular wording, paraphrased)."
+          ],
+          "commonly_confused_with": [
+            "in_bank_account_statement",
+            "in_aadhaar_card"
+          ],
+          "classification_notes": [
+            "Primary category is banking even though a passbook shows name, address and account details.",
+            "Must NOT be returned for identity queries (project requirement)."
+          ],
+          "variants": [],
+          "detail_verification": "concept from RBI circular; layout details not researched",
+          "sources": [
+            {
+              "source_id": "S12",
+              "url": "https://rbi.org.in/scripts/BS_CircularIndexDisplay.aspx?Id=3106",
+              "publisher": "Reserve Bank of India (circular RBI/2006-07/139)",
+              "supports": "Treats a passbook and a statement of account as two distinct ways banks give savings account holders a record of transactions; mentions monthly statements.",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_bank_passbook",
+          "canonical_name": "Bank Passbook",
+          "primary_category": "banking",
+          "verification_status": "verified"
+        },
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "Issuing bank (regulated by the Reserve Bank of India)",
+          "common_names": [
+            "Statement of account",
+            "Bank statement"
+          ],
+          "abbreviations": [],
+          "language_names": {},
+          "primary_purpose": "Periodic statement of transactions on a bank account.",
+          "secondary_purposes": [],
+          "typical_use_cases": [
+            "transaction review",
+            "financial records"
+          ],
+          "subcategory": "account_records",
+          "secondary_categories": [],
+          "distinguishing_features": [
+            "RBI circular refers to statements of account issued at monthly or quarterly intervals."
+          ],
+          "commonly_confused_with": [
+            "in_bank_passbook"
+          ],
+          "classification_notes": [
+            "Distinct from passbook per RBI circular; layout and field labels not researched."
+          ],
+          "variants": [],
+          "detail_verification": "concept from RBI circular only",
+          "sources": [
+            {
+              "source_id": "S12",
+              "url": "https://rbi.org.in/scripts/BS_CircularIndexDisplay.aspx?Id=3106",
+              "publisher": "Reserve Bank of India (circular RBI/2006-07/139)",
+              "supports": "Treats a passbook and a statement of account as two distinct ways banks give savings account holders a record of transactions; mentions monthly statements.",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_bank_account_statement",
+          "canonical_name": "Bank Account Statement",
+          "primary_category": "banking",
+          "verification_status": "verified"
+        }
+      ],
+      "research_status": "pilot_researched"
+    },
+    {
+      "category_id": "taxation",
+      "display_name": "Taxation",
+      "description": "Tax identity, returns, and tax certificates.",
+      "subcategories": [
+        {
+          "subcategory_id": "tax_identity",
+          "display_name": "Tax Identity"
+        },
+        {
+          "subcategory_id": "tax_certificates",
+          "display_name": "Tax Certificates"
+        }
+      ],
+      "document_types": [
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "Income Tax Department, India",
+          "common_names": [
+            "PAN card",
+            "PAN",
+            "e-PAN"
+          ],
+          "abbreviations": [
+            "PAN",
+            "e-PAN"
+          ],
+          "language_names": {},
+          "primary_purpose": "Tax identification credential carrying the holder's Permanent Account Number.",
+          "secondary_purposes": [
+            "identity verification (stated by secondary sources)"
+          ],
+          "typical_use_cases": [
+            "income tax filing",
+            "financial transactions requiring PAN"
+          ],
+          "subcategory": "tax_identity",
+          "secondary_categories": [
+            "identity"
+          ],
+          "distinguishing_features": [
+            "PAN described as a ten-character alphanumeric number (S03).",
+            "Issued by the Income Tax Department."
+          ],
+          "commonly_confused_with": [
+            "in_aadhaar_card",
+            "in_voter_id_epic"
+          ],
+          "classification_notes": [
+            "Primary category is taxation per project principle; identity is a justified secondary category.",
+            "Do not store the illustrative PAN shown on the official FAQ."
+          ],
+          "variants": [
+            {
+              "variant_id": "pan_physical_card",
+              "name": "PAN card (laminated plastic)",
+              "medium": "card"
+            },
+            {
+              "variant_id": "e_pan",
+              "name": "e-PAN",
+              "medium": "PDF"
+            }
+          ],
+          "detail_verification": "definition and e-PAN from official IT Department FAQs; identity-proof use from secondary sources",
+          "sources": [
+            {
+              "source_id": "S03",
+              "url": "https://www.incometaxindia.gov.in/w/what-is-pan-",
+              "publisher": "Income Tax Department, India (official FAQ)",
+              "supports": "PAN is a ten-character alphanumeric number issued by the Income Tax Department, issued as a laminated plastic card.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S04",
+              "url": "https://www.incometaxindia.gov.in/w/what-is-e-pan-",
+              "publisher": "Income Tax Department, India (official FAQ)",
+              "supports": "e-PAN is the PAN delivered as a PDF instead of a physical card, sent to the applicant's email.",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_pan_card",
+          "canonical_name": "PAN Card (Permanent Account Number)",
+          "primary_category": "taxation",
+          "verification_status": "verified"
+        },
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "Employer (deductor)",
+          "common_names": [
+            "Form 16",
+            "Salary TDS certificate"
+          ],
+          "abbreviations": [],
+          "language_names": {},
+          "primary_purpose": "Employer-issued certificate of tax deducted at source on salary.",
+          "secondary_purposes": [],
+          "typical_use_cases": [
+            "income tax return preparation"
+          ],
+          "subcategory": "tax_certificates",
+          "secondary_categories": [],
+          "distinguishing_features": [],
+          "commonly_confused_with": [
+            "in_form_16a_tds_certificate (not yet researched)",
+            "in_form_26as (not yet researched)"
+          ],
+          "classification_notes": [
+            "One secondary source reports Form 16 has been replaced by 'Form 130' under newer rules; NOT confirmed from an official source. Treat 'Form 130' as an unverified candidate alias.",
+            "Issuing authority is the employer, not the Income Tax Department."
+          ],
+          "variants": [],
+          "detail_verification": "secondary sources only; official Income Tax pages not read",
+          "sources": [
+            {
+              "source_id": "S13",
+              "url": "https://taxguru.in/income-tax/form-no-16.html",
+              "publisher": "TaxGuru (professional tax-information site)",
+              "supports": "Describes Form 16 as the employer-issued certificate of tax deducted at source on salary, issued under section 203 of the Income-tax Act 1961.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S14",
+              "url": "https://www.bankbazaar.com/tax/form-16.html",
+              "publisher": "BankBazaar (commercial site)",
+              "supports": "Claims Form 16 has been replaced by Form 130 under the Income Tax Rules 2026. NOT confirmed from an official source.",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_form_16_tds_certificate",
+          "canonical_name": "Form 16 (TDS Certificate on Salary)",
+          "primary_category": "taxation",
+          "verification_status": "partially_verified"
+        }
+      ],
+      "research_status": "pilot_researched"
+    },
+    {
+      "category_id": "insurance",
+      "display_name": "Insurance",
+      "description": "Policies, claims, coverage certificates.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "vehicle_transport",
+      "display_name": "Vehicle & Transport",
+      "description": "Driving authorisation, vehicle registration, permits.",
+      "subcategories": [
+        {
+          "subcategory_id": "driving_authorisation",
+          "display_name": "Driving Authorisation"
+        },
+        {
+          "subcategory_id": "vehicle_registration",
+          "display_name": "Vehicle Registration"
+        }
+      ],
+      "document_types": [
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "State Road Transport Offices (RTOs)",
+          "common_names": [
+            "Driving license",
+            "DL"
+          ],
+          "abbreviations": [
+            "DL"
+          ],
+          "language_names": {},
+          "primary_purpose": "Authorisation to drive a motor vehicle.",
+          "secondary_purposes": [],
+          "typical_use_cases": [
+            "driving",
+            "vehicle-related checks"
+          ],
+          "subcategory": "driving_authorisation",
+          "secondary_categories": [],
+          "distinguishing_features": [],
+          "commonly_confused_with": [
+            "in_vehicle_registration_certificate",
+            "in_aadhaar_card"
+          ],
+          "classification_notes": [
+            "Whether to add identity as a secondary category is an OPEN decision; no source in this pilot establishes it.",
+            "Digital copies via DigiLocker / mParivahan are the subject of an MoRTH letter (S11); no claim made about format.",
+            "Distinguishing features and layout not established from sources in this pilot."
+          ],
+          "variants": [],
+          "detail_verification": "issuer and validity from government portals; no layout detail researched",
+          "sources": [
+            {
+              "source_id": "S10",
+              "url": "https://panchkula.nic.in/?p=20980",
+              "publisher": "Panchkula District administration (nic.in government portal)",
+              "supports": "States that Road Transport Offices issue Registration Certificates (RC) and Driving Licences (DL), valid across the country subject to provisions; VAHAN and SARATHI are the national software systems.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S11",
+              "url": "https://morth.gov.in/print/2762",
+              "publisher": "Ministry of Road Transport & Highways (official)",
+              "supports": "Lists an MoRTH letter (dated 08/08/2018) on acceptance of driving licences, registration certificates and other documents presented through DigiLocker or mParivahan.",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_driving_licence",
+          "canonical_name": "Driving Licence",
+          "primary_category": "vehicle_transport",
+          "verification_status": "verified"
+        },
+        {
+          "country_codes": [
+            "IN"
+          ],
+          "issuing_authority": "State Road Transport Offices (RTOs)",
+          "common_names": [
+            "RC",
+            "Registration Certificate"
+          ],
+          "abbreviations": [
+            "RC"
+          ],
+          "language_names": {},
+          "primary_purpose": "Official record that a motor vehicle is registered with the transport authority.",
+          "secondary_purposes": [],
+          "typical_use_cases": [
+            "vehicle ownership proof",
+            "transport authority checks"
+          ],
+          "subcategory": "vehicle_registration",
+          "secondary_categories": [],
+          "distinguishing_features": [],
+          "commonly_confused_with": [
+            "in_driving_licence"
+          ],
+          "classification_notes": [
+            "Layout and field labels not established from sources in this pilot."
+          ],
+          "variants": [],
+          "detail_verification": "issuer and national validity from government portal; no layout detail researched",
+          "sources": [
+            {
+              "source_id": "S10",
+              "url": "https://panchkula.nic.in/?p=20980",
+              "publisher": "Panchkula District administration (nic.in government portal)",
+              "supports": "States that Road Transport Offices issue Registration Certificates (RC) and Driving Licences (DL), valid across the country subject to provisions; VAHAN and SARATHI are the national software systems.",
+              "accessed_at": "2026-10-12"
+            },
+            {
+              "source_id": "S11",
+              "url": "https://morth.gov.in/print/2762",
+              "publisher": "Ministry of Road Transport & Highways (official)",
+              "supports": "Lists an MoRTH letter (dated 08/08/2018) on acceptance of driving licences, registration certificates and other documents presented through DigiLocker or mParivahan.",
+              "accessed_at": "2026-10-12"
+            }
+          ],
+          "document_type_id": "in_vehicle_registration_certificate",
+          "canonical_name": "Vehicle Registration Certificate",
+          "primary_category": "vehicle_transport",
+          "verification_status": "verified"
+        }
+      ],
+      "research_status": "pilot_researched"
+    },
+    {
+      "category_id": "property",
+      "display_name": "Property",
+      "description": "Land records, rent agreements, ownership documents.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "medical",
+      "display_name": "Medical & Health",
+      "description": "Prescriptions, reports, health insurance cards.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "legal",
+      "display_name": "Legal",
+      "description": "Court documents, affidavits, notarized documents.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "business",
+      "display_name": "Business",
+      "description": "Registrations, company records, invoices, receipts, contracts.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "utility_address",
+      "display_name": "Utilities & Address Proof",
+      "description": "Utility bills and service statements.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "government_benefits",
+      "display_name": "Government Benefits",
+      "description": "Pensions, subsidies, social-security documents.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "travel_bookings",
+      "display_name": "Travel Bookings",
+      "description": "Tickets, hotel confirmations, itineraries.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    },
+    {
+      "category_id": "personal_family",
+      "display_name": "Personal & Family Records",
+      "description": "Family and miscellaneous personal records.",
+      "subcategories": [],
+      "document_types": [],
+      "research_status": "not_researched"
+    }
+  ],
+  "coverage_summary": {
+    "countries_researched": [
+      "IN"
+    ],
+    "categories_researched": [
+      "identity",
+      "banking",
+      "taxation",
+      "vehicle_transport"
+    ],
+    "categories_not_researched": [
+      "immigration_residency",
+      "education",
+      "employment",
+      "insurance",
+      "property",
+      "medical",
+      "legal",
+      "business",
+      "utility_address",
+      "government_benefits",
+      "travel_bookings",
+      "personal_family"
+    ],
+    "document_type_count": 9,
+    "known_gaps": [
+      "Only 9 India document types researched; all other categories are empty shells that reserve stable IDs.",
+      "No countries other than India researched yet (US, UK, CA, AU, NZ pending).",
+      "Source content was read from search-result excerpts, not full page fetches; source URL liveness was not checked.",
+      "No official Election Commission page read for voter ID; no official Income Tax page read for Form 16.",
+      "No language_names collected; no OCR field labels or layouts researched (needed for Prompt 2).",
+      "Candidates not yet researched: in_form_16a, in_form_26as, in_itr_v_acknowledgement, in_ration_card, in_visa, in_oci_card, in_class_10_marksheet, in_health_insurance_policy, in_electricity_bill."
+    ]
+  }
+}

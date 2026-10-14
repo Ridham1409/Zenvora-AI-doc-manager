@@ -11,10 +11,8 @@ class NavigationRouteTest {
         assertEquals("splash", Screen.Splash.route)
         assertEquals("home", Screen.Home.route)
         assertEquals("documents", Screen.Documents.route)
-        assertEquals("tools", Screen.Tools.route)
+        assertEquals("search", Screen.Search.route)
         assertEquals("settings", Screen.Settings.route)
-        assertEquals("tools/compressor", Screen.Compressor.route)
-        assertEquals("tools/image_to_pdf", Screen.ImageToPdf.route)
     }
 
     @Test
@@ -34,6 +32,9 @@ class NavigationRouteTest {
     @Test
     fun documents_createRoute_withAndWithoutCategory() {
         assertEquals("documents?categoryId=finance", Screen.Documents.createRoute("finance"))
+        assertEquals("documents?folderId=folder-123", Screen.Documents.createRoute(folderId = "folder-123"))
+        assertEquals("documents?categoryId=finance&folderId=folder-123", Screen.Documents.createRoute("finance", "folder-123"))
         assertEquals("documents", Screen.Documents.createRoute(null))
     }
 }
+

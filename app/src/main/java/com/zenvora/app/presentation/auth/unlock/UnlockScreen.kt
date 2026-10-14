@@ -45,20 +45,59 @@ import com.zenvora.app.R
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
+import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import kotlinx.coroutines.delay
+
+import androidx.fragment.app.FragmentActivity
+import com.zenvora.app.core.util.BiometricAuthManager
+
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 @Composable
 fun UnlockScreen(
     onUnlockSuccess: () -> Unit,
     onVerifyPin: (String) -> Boolean,
     isBiometricEnabled: Boolean = true,
+    targetPinLength: Int = 6,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val biometricAuthManager = remember { BiometricAuthManager(context) }
     var enteredPin by remember { mutableStateOf("") }
     var failedAttempts by remember { mutableIntStateOf(0) }
     var lockoutSeconds by remember { mutableIntStateOf(0) }
     var isError by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+
+    fun triggerBiometric() {
+        if (lockoutSeconds > 0) return
+        val activity = context as? FragmentActivity ?: return
+        if (biometricAuthManager.isBiometricEnrolled()) {
+            biometricAuthManager.authenticate(
+                activity = activity,
+                title = "Unlock Zenvora",
+                subtitle = "Confirm fingerprint or biometric credential",
+                negativeButtonText = "Use PIN",
+                onSuccess = {
+                    onUnlockSuccess()
+                },
+                onError = { errorMsg ->
+                    Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
+                },
+                onCancel = {
+                    // User opted for PIN
+                }
+            )
+        }
+    }
+
+    // Auto-prompt biometric on first appearance if enabled
+    LaunchedEffect(Unit) {
+        if (isBiometricEnabled && biometricAuthManager.isBiometricEnrolled()) {
+            triggerBiometric()
+        }
+    }
 
     // Lockout countdown timer
     LaunchedEffect(lockoutSeconds) {
@@ -70,10 +109,10 @@ fun UnlockScreen(
 
     fun handleDigit(digit: String) {
         if (lockoutSeconds > 0) return
-        if (enteredPin.length < 4) {
+        if (enteredPin.length < targetPinLength) {
             enteredPin += digit
             isError = false
-            if (enteredPin.length == 4) {
+            if (enteredPin.length == targetPinLength) {
                 if (onVerifyPin(enteredPin)) {
                     onUnlockSuccess()
                 } else {
@@ -101,28 +140,29 @@ fun UnlockScreen(
     }
 
     fun handleBiometricClick() {
-        if (lockoutSeconds > 0) return
-        // Biometric trigger
-        Toast.makeText(context, "Biometric authentication verified", Toast.LENGTH_SHORT).show()
-        onUnlockSuccess()
+        triggerBiometric()
     }
 
     ZenvoraBackground(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = 24.dp)
+                .padding(top = 24.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Header
+            // Top Section (Logo + Title + Subtitle)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 28.dp)
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.30f)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(88.dp)
+                        .size(68.dp)
                         .clip(CircleShape)
                         .background(PrimaryAccent.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
@@ -130,37 +170,42 @@ fun UnlockScreen(
                     Image(
                         painter = painterResource(id = R.drawable.zenvora_symbol),
                         contentDescription = "Zenvora Emblem",
-                        modifier = Modifier.size(60.dp)
+                        modifier = Modifier.size(46.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Unlock Zenvora",
-                    fontSize = 24.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (lockoutSeconds > 0) {
                         "Locked out. Try again in $lockoutSeconds seconds"
                     } else {
-                        "Enter your 4-digit PIN to access your documents"
+                        "Enter your $targetPinLength-digit master passcode to access your documents"
                     },
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
                     color = if (lockoutSeconds > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // PIN Dots
+            // PIN Dots (Center)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.12f),
+                contentAlignment = Alignment.Center
+            ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(4) { index ->
+                    repeat(targetPinLength) { index ->
                         val isFilled = index < enteredPin.length
                         Box(
                             modifier = Modifier
@@ -187,12 +232,12 @@ fun UnlockScreen(
                 }
             }
 
-            // Keypad
+            // Keypad Section (Bottom 45%)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .weight(0.46f),
+                verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val rows = listOf(
@@ -203,7 +248,7 @@ fun UnlockScreen(
 
                 rows.forEach { row ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -211,7 +256,7 @@ fun UnlockScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(58.dp)
+                                    .height(56.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surface)
                                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), CircleShape)
@@ -231,7 +276,7 @@ fun UnlockScreen(
 
                 // Row with Biometric, 0, Backspace
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -239,7 +284,7 @@ fun UnlockScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(58.dp)
+                            .height(56.dp)
                             .clip(CircleShape)
                             .clickable(enabled = isBiometricEnabled && lockoutSeconds == 0) {
                                 handleBiometricClick()
@@ -258,7 +303,7 @@ fun UnlockScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(58.dp)
+                            .height(56.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface)
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), CircleShape)
@@ -277,7 +322,7 @@ fun UnlockScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(58.dp)
+                            .height(56.dp)
                             .clip(CircleShape)
                             .clickable(enabled = lockoutSeconds == 0) { handleBackspace() },
                         contentAlignment = Alignment.Center
@@ -286,29 +331,41 @@ fun UnlockScreen(
                             imageVector = Icons.AutoMirrored.Filled.Backspace,
                             contentDescription = "Backspace",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
             }
 
-            // Bottom trust label
+            // Bottom Trust Label (Pinned at bottom)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = Color(0xFF007751),
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = "Your files never leave your phone",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = if (ZenvoraTheme.colors.isDark) Color(0xFF6EE7B7) else Color(0xFF007751),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Your files never leave your phone",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }

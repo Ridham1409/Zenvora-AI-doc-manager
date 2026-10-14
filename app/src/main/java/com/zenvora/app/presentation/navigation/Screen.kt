@@ -1,13 +1,14 @@
 package com.zenvora.app.presentation.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -26,20 +27,35 @@ sealed class Screen(
 
     data object Documents : Screen(
         route = "documents",
-        title = "Files",
+        title = "Folders",
         unselectedIcon = Icons.Outlined.Folder,
         selectedIcon = Icons.Filled.Folder
     ) {
-        const val routeWithArgs = "documents?categoryId={categoryId}"
-        fun createRoute(categoryId: String? = null) = if (categoryId != null) "documents?categoryId=$categoryId" else "documents"
+        const val routeWithArgs = "documents?categoryId={categoryId}&folderId={folderId}"
+        fun createRoute(categoryId: String? = null, folderId: String? = null): String {
+            val params = mutableListOf<String>()
+            if (!categoryId.isNullOrBlank()) params.add("categoryId=$categoryId")
+            if (!folderId.isNullOrBlank()) params.add("folderId=$folderId")
+            return if (params.isEmpty()) "documents" else "documents?" + params.joinToString("&")
+        }
     }
 
-    data object Tools : Screen(
-        route = "tools",
-        title = "Tools",
-        unselectedIcon = Icons.Outlined.Build,
-        selectedIcon = Icons.Filled.Build
+    data object ZenAi : Screen(
+        route = "zen_ai",
+        title = "Zen AI",
+        unselectedIcon = Icons.Filled.AutoAwesome,
+        selectedIcon = Icons.Filled.AutoAwesome
     )
+
+    data object Search : Screen(
+        route = "search",
+        title = "Search",
+        unselectedIcon = Icons.Outlined.Search,
+        selectedIcon = Icons.Filled.Search
+    ) {
+        const val routeWithArgs = "search?q={q}"
+        fun createRoute(query: String? = null) = if (!query.isNullOrBlank()) "search?q=${java.net.URLEncoder.encode(query, "UTF-8")}" else "search"
+    }
 
     data object Settings : Screen(
         route = "settings",
@@ -56,36 +72,26 @@ sealed class Screen(
         fun createRoute(documentId: String) = "document_detail/$documentId"
     }
 
-    data object Compressor : Screen(
-        route = "tools/compressor",
-        title = "Target KB Compressor"
-    )
-
-    data object ImageToPdf : Screen(
-        route = "tools/image_to_pdf",
-        title = "Image to PDF"
-    )
-
     data object PdfViewer : Screen(
         route = "pdf_viewer/{documentId}",
         title = "PDF Viewer"
     ) {
-        fun createRoute(documentId: String) = "pdf_viewer/$documentId"
+        fun createRoute(documentId: String) = "pdf_viewer/${java.net.URLEncoder.encode(documentId, "UTF-8")}"
     }
+
+    data object ReviewDocuments : Screen(
+        route = "review_documents",
+        title = "Review Documents"
+    )
+
+    data object ScanPermission : Screen(
+        route = "scan_permission",
+        title = "Scan Permission"
+    )
 
     data object Splash : Screen(
         route = "splash",
         title = "Splash"
-    )
-
-    data object GovernmentUpload : Screen(
-        route = "tools/govt_upload",
-        title = "Government Upload"
-    )
-
-    data object CropResize : Screen(
-        route = "tools/crop_resize",
-        title = "Crop & Resize"
     )
 
     data object Onboarding : Screen(
@@ -126,7 +132,6 @@ sealed class Screen(
     }
 
     companion object {
-        val bottomNavItems = listOf(Home, Documents, Tools, Settings)
+        val bottomNavItems = listOf(Home, Documents, ZenAi, Settings)
     }
 }
-

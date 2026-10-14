@@ -1,0 +1,374 @@
+<!DOCTYPE html><html lang="en"><svg class="inline-defs-container" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"></svg><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Zenvora - Private by design</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #f1f5f9;
+  }
+
+  /* GPU-accelerated Keyframe Animations */
+  @keyframes orb-drift-1 {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(24px, 35px, 0) scale(1.18); }
+    100% { transform: translate3d(-16px, 15px, 0) scale(0.92); }
+  }
+
+  @keyframes orb-drift-2 {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(-28px, -30px, 0) scale(1.15); }
+    100% { transform: translate3d(18px, 18px, 0) scale(0.88); }
+  }
+
+  @keyframes shield-breathe {
+    0% { transform: scale3d(1, 1, 1); }
+    100% { transform: scale3d(1.05, 1.05, 1); }
+  }
+
+  @keyframes doc-float {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, -6px, 0); }
+  }
+
+  @keyframes chip-float-left {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, -5px, 0); }
+  }
+
+  @keyframes chip-float-right {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, -6px, 0); }
+  }
+
+  @keyframes button-shimmer {
+    0% { transform: translate3d(-180%, 0, 0); }
+    35%, 100% { transform: translate3d(180%, 0, 0); }
+  }
+
+  @keyframes entrance-up {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes pop-chip {
+    0% {
+      opacity: 0;
+      transform: scale3d(0.6, 0.6, 1) translate3d(0, 10px, 0);
+    }
+    75% {
+      transform: scale3d(1.06, 1.06, 1) translate3d(0, -2px, 0);
+    }
+    100% {
+      opacity: 1;
+      transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+    }
+  }
+
+  .animate-orb-1 {
+    animation: orb-drift-1 18s ease-in-out infinite alternate;
+  }
+  .animate-orb-2 {
+    animation: orb-drift-2 18s ease-in-out infinite alternate;
+  }
+  .animate-shield-breath {
+    animation: shield-breathe 2.8s ease-in-out infinite alternate;
+  }
+  .animate-doc-float-subtle {
+    animation: doc-float 3s ease-in-out infinite;
+  }
+  .animate-chip-float-l {
+    animation: chip-float-left 3.4s ease-in-out infinite;
+  }
+  .animate-chip-float-r {
+    animation: chip-float-right 3.8s ease-in-out infinite 0.4s;
+  }
+  .animate-btn-shimmer {
+    animation: button-shimmer 4s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body class="min-h-screen bg-[#F6F8FC] text-[#1B2540] flex justify-center items-center antialiased select-none"><svg class="inline-defs-container" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"></svg>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Zenvora - Private by design</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #f1f5f9;
+  }
+
+  /* GPU-accelerated Keyframe Animations */
+  @keyframes orb-drift-1 {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(24px, 35px, 0) scale(1.18); }
+    100% { transform: translate3d(-16px, 15px, 0) scale(0.92); }
+  }
+
+  @keyframes orb-drift-2 {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(-28px, -30px, 0) scale(1.15); }
+    100% { transform: translate3d(18px, 18px, 0) scale(0.88); }
+  }
+
+  @keyframes shield-breathe {
+    0% { transform: scale3d(1, 1, 1); }
+    100% { transform: scale3d(1.05, 1.05, 1); }
+  }
+
+  @keyframes doc-float {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, -6px, 0); }
+  }
+
+  @keyframes chip-float-left {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, -5px, 0); }
+  }
+
+  @keyframes chip-float-right {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, -6px, 0); }
+  }
+
+  @keyframes button-shimmer {
+    0% { transform: translate3d(-180%, 0, 0); }
+    35%, 100% { transform: translate3d(180%, 0, 0); }
+  }
+
+  @keyframes entrance-up {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes pop-chip {
+    0% {
+      opacity: 0;
+      transform: scale3d(0.6, 0.6, 1) translate3d(0, 10px, 0);
+    }
+    75% {
+      transform: scale3d(1.06, 1.06, 1) translate3d(0, -2px, 0);
+    }
+    100% {
+      opacity: 1;
+      transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+    }
+  }
+
+  .animate-orb-1 {
+    animation: orb-drift-1 18s ease-in-out infinite alternate;
+  }
+  .animate-orb-2 {
+    animation: orb-drift-2 18s ease-in-out infinite alternate;
+  }
+  .animate-shield-breath {
+    animation: shield-breathe 2.8s ease-in-out infinite alternate;
+  }
+  .animate-doc-float-subtle {
+    animation: doc-float 3s ease-in-out infinite;
+  }
+  .animate-chip-float-l {
+    animation: chip-float-left 3.4s ease-in-out infinite;
+  }
+  .animate-chip-float-r {
+    animation: chip-float-right 3.8s ease-in-out infinite 0.4s;
+  }
+  .animate-btn-shimmer {
+    animation: button-shimmer 4s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+
+
+<!-- Android Mobile Frame (390 x 844) -->
+<div class="relative w-full max-w-[390px] h-screen max-h-[844px] bg-[#F6F8FC] overflow-hidden flex flex-col justify-between shadow-2xl">
+<!-- Atmospheric Ambient Gradient Orbs (18s Loop) -->
+<div class="absolute -top-20 -left-20 w-80 h-80 rounded-full bg-[#4FC3F0]/25 blur-3xl pointer-events-none animate-orb-1"></div>
+<div class="absolute top-80 -right-24 w-84 h-84 rounded-full bg-[#2D5FD8]/20 blur-3xl pointer-events-none animate-orb-2"></div>
+<div class="absolute -bottom-24 left-1/4 w-72 h-72 rounded-full bg-[#4FC3F0]/15 blur-3xl pointer-events-none"></div>
+<!-- Top Safe Area & Android Status Bar -->
+<div class="relative z-20 w-full px-6 pt-3 pb-1 flex items-center justify-between text-xs font-semibold text-[#1B2540]">
+<span class="font-bold tracking-tight">9:41</span>
+<div class="flex items-center gap-2">
+<!-- Cellular / Signal Icon -->
+<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+<circle cx="12" cy="12" fill="currentColor" r="3.2"></circle>
+<path d="M12 2a10 10 0 0 0-7.07 17.07l1.41-1.41A8 8 0 1 1 12 20v2a10 10 0 0 0 0-20z"></path>
+</svg>
+<!-- Wifi Icon -->
+<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+<path d="M12 4C7.31 4 3.07 5.9 0 8.98L12 21 24 8.98A16.88 16.88 0 0 0 12 4z"></path>
+</svg>
+<!-- Battery Icon -->
+<div class="w-5 h-2.5 border-[1.5px] border-[#1B2540] rounded-[3px] p-[1.5px] flex items-center">
+<div class="w-full h-full bg-[#1B2540] rounded-[1px]"></div>
+</div>
+</div>
+</div>
+<!-- Header: Authentic Horizontal Zenvora Logo + Skip Action -->
+<header class="relative z-20 px-6 pt-2 pb-1 flex items-center justify-between" style="animation: entrance-up 450ms cubic-bezier(0.22, 1, 0.36, 1) both;">
+<div class="flex items-center">
+<img alt="Zenvora Logo" class="h-9 w-auto object-contain -ml-1 drop-shadow-sm" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC1ePSN2qUPqlKBXqS6VxYWLuYL4OrxcGDeC93Ju9D01gGYzQmPirhGQGELedkFN_A1DAbIJDNNwudnU2pcHaUmUrktv8tw56DUPC6dcfyB44AjlNZUTM6KH9PSnq-azhWViHUPydNjid-nJi-QXvmPfN3sSEj7iaHCe8JkiliDyFzQsCJc_EO0i95djbb0R4k6ni6VeDTwqOwX-nYLzeDzlrXW1KsOidTAN7qpTki_e8KIIFmnWFqIQyXkSe7rZqPMuw">
+</div>
+<button class="text-sm font-semibold text-[#64708A] hover:text-[#1B2540] transition-colors py-1.5 px-3 rounded-full hover:bg-black/5 active:scale-95" type="button">
+        Skip
+      </button>
+</header>
+<!-- Center Interactive Illustration Container (~45% Screen Height) -->
+<div class="relative z-10 flex-1 flex flex-col items-center justify-center px-6 min-h-[360px]" style="animation: entrance-up 550ms 100ms cubic-bezier(0.22, 1, 0.36, 1) both;">
+<!-- Frosted Glass Smartphone / Card Frame Container -->
+<div class="relative w-full max-w-[310px] h-[340px] rounded-3xl bg-white/40 backdrop-blur-xl border border-white/70 shadow-[0_20px_50px_-15px_rgba(45,95,216,0.12)] flex items-center justify-center p-4 overflow-visible">
+<!-- Soft Interior Ambient Radial Glow -->
+<div class="absolute inset-8 rounded-full bg-gradient-to-tr from-[#2D5FD8]/20 via-[#4FC3F0]/25 to-transparent blur-2xl pointer-events-none"></div>
+<!-- 3D Frosted Glass Shield (Breathing Pulse: scale 1.0 to 1.05) -->
+<div class="relative w-48 h-56 flex items-center justify-center animate-shield-breath">
+<svg class="w-full h-full drop-shadow-[0_16px_28px_rgba(45,95,216,0.22)]" fill="none" viewBox="0 0 100 115">
+<!-- Outer glowing border gradient & frosted fill -->
+<path d="M50 3L10 20V55C10 82 27 106 50 113C73 106 90 82 90 55V20L50 3Z" fill="url(#shield_glass_fill)" stroke="url(#shield_border_gradient)" stroke-width="2.5"></path>
+<!-- Inner light reflection arc -->
+<path d="M50 8L16 23V54C16 77.5 30.5 99.5 50 105.5C69.5 99.5 84 77.5 84 54V23L50 8Z" fill="url(#shield_inner_specular)" opacity="0.6"></path>
+<defs>
+<!-- Electric cyan to royal blue border gradient -->
+<linearGradient gradientUnits="userSpaceOnUse" id="shield_border_gradient" x1="10" x2="90" y1="3" y2="113">
+<stop stop-color="#4FC3F0"></stop>
+<stop offset="0.55" stop-color="#2D5FD8"></stop>
+<stop offset="1" stop-color="#60A5FA"></stop>
+</linearGradient>
+<!-- Translucent frosted glass fill -->
+<linearGradient gradientUnits="userSpaceOnUse" id="shield_glass_fill" x1="20" x2="80" y1="10" y2="105">
+<stop stop-color="#FFFFFF" stop-opacity="0.88"></stop>
+<stop offset="0.6" stop-color="#E0F2FE" stop-opacity="0.65"></stop>
+<stop offset="1" stop-color="#BAE6FD" stop-opacity="0.45"></stop>
+</linearGradient>
+<!-- Specular interior highlight -->
+<linearGradient gradientUnits="userSpaceOnUse" id="shield_inner_specular" x1="50" x2="50" y1="8" y2="70">
+<stop stop-color="#FFFFFF" stop-opacity="0.7"></stop>
+<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"></stop>
+</linearGradient>
+</defs>
+</svg>
+<!-- Minimalist Floating Document Inside Shield (Gently floating translateY 6px, 3s loop) -->
+<div class="absolute w-24 h-28 bg-white/95 rounded-2xl shadow-[0_12px_24px_-6px_rgba(27,37,64,0.12)] border border-white/90 p-3.5 flex flex-col justify-between animate-doc-float-subtle">
+<!-- Document Header: Icon & Privacy State Dot -->
+<div class="flex items-center justify-between">
+<div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-[#2D5FD8]/15 to-[#4FC3F0]/20 flex items-center justify-center text-[#2D5FD8]">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24">
+<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+<polyline points="14 2 14 8 20 8"></polyline>
+</svg>
+</div>
+<div class="w-2.5 h-2.5 rounded-full bg-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.7)]"></div>
+</div>
+<!-- Minimalist Document Line Previews -->
+<div class="space-y-1.5 pb-1">
+<div class="h-1.5 bg-[#2D5FD8]/35 rounded-full w-4/5"></div>
+<div class="h-1.5 bg-[#94A3B8]/35 rounded-full w-full"></div>
+<div class="h-1.5 bg-[#94A3B8]/25 rounded-full w-3/5"></div>
+</div>
+</div>
+</div>
+<!-- Floating Pill Badge 1: Top Left 'On your phone' -->
+<div class="absolute -left-3 top-9 z-20" style="animation: pop-chip 450ms 250ms cubic-bezier(0.34, 1.56, 0.64, 1) both;">
+<div class="flex items-center gap-2 px-3.5 py-2 bg-white/90 backdrop-blur-md rounded-full shadow-[0_8px_20px_rgba(45,95,216,0.12)] border border-[#2D5FD8]/20 text-xs font-bold text-[#1B2540] animate-chip-float-l">
+<!-- Subtle Phone Icon with Blue Dot -->
+<div class="relative flex items-center justify-center">
+<svg class="w-3.5 h-3.5 text-[#2D5FD8]" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24">
+<rect height="20" rx="2" ry="2" width="14" x="5" y="2"></rect>
+<line x1="12" x2="12.01" y1="18" y2="18"></line>
+</svg>
+</div>
+<span>On your phone</span>
+<span class="w-1.5 h-1.5 rounded-full bg-[#2D5FD8]"></span>
+</div>
+</div>
+<!-- Floating Pill Badge 2: Bottom Right 'No upload' -->
+<div class="absolute -right-3 bottom-9 z-20" style="animation: pop-chip 450ms 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;">
+<div class="flex items-center gap-1.5 px-3.5 py-2 bg-white/90 backdrop-blur-md rounded-full shadow-[0_8px_20px_rgba(16,185,129,0.12)] border border-[#10B981]/25 text-xs font-bold text-[#1B2540] animate-chip-float-r">
+<div class="w-4 h-4 rounded-full bg-[#10B981]/15 flex items-center justify-center">
+<svg class="w-2.5 h-2.5 text-[#10B981]" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" viewBox="0 0 24 24">
+<polyline points="20 6 9 17 4 12"></polyline>
+</svg>
+</div>
+<span>No upload</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Typography Section -->
+<div class="relative z-10 px-8 text-center space-y-2 mt-1 mb-2">
+<h1 class="text-[26px] font-extrabold tracking-tight text-[#1B2540] leading-tight" style="animation: entrance-up 450ms 220ms cubic-bezier(0.22, 1, 0.36, 1) both;">
+        Private by design
+      </h1>
+<p class="text-[14px] text-[#64708A] font-medium leading-relaxed max-w-[280px] mx-auto" style="animation: entrance-up 450ms 300ms cubic-bezier(0.22, 1, 0.36, 1) both;">
+        Every file is saved and processed locally on this device. Nothing leaves your phone.
+      </p>
+</div>
+<!-- Footer Controls: 4-Dot Pager & Primary CTA Button -->
+<footer class="relative z-20 px-6 pb-2 pt-2 flex flex-col gap-6">
+<!-- 4-Dot Pager (Dot 1 Expanded Gradient Pill 30px, Dots 2,3,4 Muted) -->
+<div class="flex items-center justify-center gap-2" style="animation: entrance-up 450ms 360ms cubic-bezier(0.22, 1, 0.36, 1) both;">
+<div class="h-2 w-[30px] rounded-full bg-gradient-to-r from-[#2D5FD8] to-[#4FC3F0] shadow-[0_2px_8px_rgba(45,95,216,0.35)] transition-all duration-300"></div>
+<div class="h-2 w-2 rounded-full bg-[#CBD5E1] transition-all duration-300"></div>
+<div class="h-2 w-2 rounded-full bg-[#CBD5E1] transition-all duration-300"></div>
+<div class="h-2 w-2 rounded-full bg-[#CBD5E1] transition-all duration-300"></div>
+</div>
+<!-- Action CTA: 'Next →' Full-Width Gradient Button -->
+<div style="animation: entrance-up 500ms 420ms cubic-bezier(0.22, 1, 0.36, 1) both;">
+<button class="group relative w-full h-14 rounded-2xl bg-gradient-to-r from-[#2D5FD8] to-[#4FC3F0] text-white font-bold text-base shadow-[0_12px_28px_rgba(45,95,216,0.32)] flex items-center justify-center gap-2 overflow-hidden active:scale-[0.98] transition-transform duration-150" type="button">
+<!-- Subtle Top Inner Light Highlight -->
+<div class="absolute inset-x-0 top-0 h-[1.5px] bg-white/40 pointer-events-none"></div>
+<!-- 4s Periodic Shimmer Sweep -->
+<div class="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/25 to-transparent skew-x-12 pointer-events-none animate-btn-shimmer"></div>
+<span class="relative z-10 tracking-wide font-semibold text-[16px]">Next</span>
+<svg class="relative z-10 w-5 h-5 transition-transform duration-200 group-hover:translate-x-1 group-active:translate-x-1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" viewBox="0 0 24 24">
+<line x1="5" x2="19" y1="12" y2="12"></line>
+<polyline points="12 5 19 12 12 19"></polyline>
+</svg>
+</button>
+</div>
+<!-- Safe Area Bottom Gesture Indicator Bar -->
+<div class="w-full flex items-center justify-center pt-0 pb-1.5">
+<div class="w-32 h-1 bg-[#1B2540]/25 rounded-full"></div>
+</div>
+</footer>
+</div>
+</body></html>

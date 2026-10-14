@@ -23,9 +23,21 @@ class FileStorageManager @Inject constructor(
         File(context.cacheDir, "thumbnails").apply { mkdirs() }
     }
 
+    val outputsDir: File by lazy {
+        File(context.filesDir, "outputs").apply { mkdirs() }
+    }
+
     val derivedDir: File by lazy {
-        val documentsFolder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-        File(documentsFolder, "Zenvora").apply { mkdirs() }
+        outputsDir
+    }
+
+    val renderCacheDir: File by lazy {
+        File(context.cacheDir, "pdf_renders").apply { mkdirs() }
+    }
+
+    fun getToolOutputDir(toolName: String): File {
+        val sanitized = toolName.lowercase().replace(Regex("[^a-z0-9_]"), "_")
+        return File(outputsDir, sanitized).apply { mkdirs() }
     }
 
     fun getCollisionSafeName(dir: File, baseName: String, extension: String): String {
@@ -60,4 +72,76 @@ class FileStorageManager @Inject constructor(
             }
         }
     }
+
+    /**
+     * Checks if a given URI or path points to an app-private internal file.
+     */
+    fun isInternalAppFile(uriString: String?): Boolean {
+        if (uriString.isNullOrBlank()) return false
+        val filesDirPath = context.filesDir.absolutePath
+        val cacheDirPath = context.cacheDir.absolutePath
+        val uri = android.net.Uri.parse(uriString)
+        val path = when (uri.scheme) {
+            "file" -> uri.path
+            "content" -> if (uri.authority == "${context.packageName}.fileprovider") uri.path else null
+            else -> uriString
+        } ?: return false
+        return path.startsWith(filesDirPath) || path.startsWith(cacheDirPath)
+    }
+
+    /**
+     * Cleans up any cached thumbnails or render pages associated with a document ID.
+     */
+    fun deleteAssociatedCache(documentId: String) {
+        try {
+            File(thumbnailDir, "thumb_$documentId.jpg").takeIf { it.exists() }?.delete()
+            File(thumbnailDir, "$documentId.png").takeIf { it.exists() }?.delete()
+        } catch (_: Exception) {
+            // Best-effort cleanup
+        }
+    }
+
+    /**
+     * Safely deletes physical file.
+     * When [onlyInternal] is true (default), external user files referenced via SAF content://
+     * are preserved intact, preventing accidental loss of user's original documents.
+     */
+    fun deleteFile(uriString: String?, onlyInternal: Boolean = true): Boolean {
+        if (uriString.isNullOrBlank()) return false
+        return try {
+            val uri = android.net.Uri.parse(uriString)
+            val isInternal = isInternalAppFile(uriString)
+
+            if (onlyInternal && !isInternal) {
+                // External file is preserved by design (DEC-009)
+                return true
+            }
+
+            when (uri.scheme) {
+                "file" -> {
+                    val path = uri.path ?: return false
+                    val file = File(path)
+                    if (file.exists()) file.delete() else false
+                }
+                "content" -> {
+                    if (uri.authority == "${context.packageName}.fileprovider" || !onlyInternal) {
+                        try {
+                            context.contentResolver.delete(uri, null, null) > 0
+                        } catch (_: Exception) {
+                            false
+                        }
+                    } else {
+                        true
+                    }
+                }
+                else -> {
+                    val file = File(uriString)
+                    if (file.exists()) file.delete() else false
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
 }
+

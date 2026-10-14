@@ -21,7 +21,10 @@ import androidx.room.PrimaryKey
         Index(value = ["is_favorite"]),
         Index(value = ["created_at"]),
         Index(value = ["display_name"]),
-        Index(value = ["processing_status"])
+        Index(value = ["processing_status"]),
+        Index(value = ["content_hash"]),
+        Index(value = ["folder_id"]),
+        Index(value = ["storage_type"])
     ]
 )
 data class DocumentEntity(
@@ -72,5 +75,21 @@ data class DocumentEntity(
     val isDerived: Boolean = false,
 
     @ColumnInfo(name = "derived_source_id")
-    val derivedSourceId: String? = null
+    val derivedSourceId: String? = null,
+
+    @ColumnInfo(name = "content_hash")
+    val contentHash: String? = null,
+
+    @ColumnInfo(name = "folder_id")
+    val folderId: String? = null,
+
+    @ColumnInfo(name = "local_copy_path")
+    val localCopyPath: String? = null,
+
+    @ColumnInfo(name = "storage_type", defaultValue = "'SAF'")
+    val storageType: String = "SAF",
+
+    @ColumnInfo(name = "original_uri_string")
+    val originalUriString: String? = null
 )
+

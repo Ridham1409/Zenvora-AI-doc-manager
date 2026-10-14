@@ -1,0 +1,110 @@
+<!DOCTYPE html><html lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Zenvora - Onboarding 3: Works without internet</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: #f1f5f9;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    /* Ambient Drift Blobs */
+    @keyframes blob-drift-1 {
+      0% { transform: translate(0px, 0px) scale(1); }
+      50% { transform: translate(22px, 30px) scale(1.12); }
+      100% { transform: translate(-16px, 14px) scale(0.96); }
+    }
+    @keyframes blob-drift-2 {
+      0% { transform: translate(0px, 0px) scale(1); }
+      50% { transform: translate(-28px, -20px) scale(1.14); }
+      100% { transform: translate(16px, 18px) scale(0.93); }
+    }
+
+    /* Entrance Fade Up */
+    @keyframes entrance-fade-up {
+      0% {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* SVG Cross-Out Stroke Draw (stroke-dashoffset) */
+    @keyframes draw-cross-stroke {
+      0% {
+        stroke-dashoffset: 120;
+      }
+      100% {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    /* Wifi Fade-out */
+    @keyframes wifi-fade-out {
+      0% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0.15; transform: scale(0.92); }
+    }
+
+    /* Green Checkmark Pop with Overshoot */
+    @keyframes pop-check-overshoot {
+      0% {
+        opacity: 0;
+        transform: scale(0);
+      }
+      70% {
+        transform: scale(1.22);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    /* Gentle Floating Chips */
+    @keyframes chip-float-1 {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    @keyframes chip-float-2 {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    /* Button Shimmer */
+    @keyframes button-shimmer {
+      0% { transform: translateX(-150%); }
+      30%, 100% { transform: translateX(180%); }
+    }
+
+    /* Button Arrow Nudge */
+    @keyframes arrow-nudge {
+      0%, 70%, 100% { transform: translateX(0); }
+      85% { transform: translateX(4px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, ::before, ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="m-0 p-0 w-full min-h-screen bg-[#F6F8FC] text-[#1b2540] flex flex-col justify-between overflow-x-hidden select-none" style="font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; background-color: #F6F8FC;">
+<!-- Mobile Device Chassis (390 x 844 Android Container) -->
+<div class="relative w-full min-h-screen bg-[#F6F8FC] text-[#1b2540] flex flex-col justify-between overflow-hidden"><div class="absolute -top-14 -left-14 w-64 h-64 bg-[#10b981]/15 rounded-full blur-3xl pointer-events-none" style="animation: blob-drift-1 18s alternate infinite ease-in-out;"></div><div class="absolute top-80 -right-20 w-72 h-72 bg-[#2d5fd8]/20 rounded-full blur-3xl pointer-events-none" style="animation: blob-drift-2 22s alternate infinite ease-in-out;"></div><div class="relative z-20 w-full px-6 pt-3 pb-1 flex items-center justify-between text-xs font-semibold text-[#1b2540] select-none"><span class="tracking-tight font-bold text-sm">9:41</span><div class="flex items-center gap-1.5"><svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9 0 2.12.74 4.07 1.97 5.61L12 22l7.03-4.39C20.26 16.07 21 14.12 21 12c0-4.97-4.03-9-9-9z" opacity="0.2"></path><path d="M12 6c-3.31 0-6 2.69-6 6 0 1.41.49 2.71 1.32 3.74L12 19l4.68-3.26C17.51 14.71 18 13.41 18 12c0-3.31-2.69-6-6-6z"></path></svg><svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M2 17h20v2H2v-2zm2-5h16v3H4v-3zm3-5h10v3H7V7zm4-5h2v3h-2V2z"></path></svg><div class="flex items-center gap-0.5 border border-[#1b2540] rounded-sm px-1 py-0.5"><span class="w-4 h-2 bg-[#1b2540] rounded-[1px] block"></span></div></div></div><header class="relative z-10 px-6 pt-2 pb-2 flex items-center justify-between" style="animation: entrance-fade-up 450ms cubic-bezier(0.22, 1, 0.36, 1) both;"><div class="flex items-center gap-2"><img alt="Zenvora" class="h-8 w-auto max-h-9 object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCw93EysGNGaBP1PwatBWxc2HuPo-u5UUbUG6occevtYRhu7Rp_DMw-C6vXb54tVX5EII1x0uI7H4am0lWYXYGYo8mQxcP3KMjMNxWaDD1BMz7WDa29EThZLjKj8_H369m8EGG3oMIsQLnT0FZTJMaxNQy-DAdEx-1MRkpbEuOdduTe1pdaW7rHpuPK2KQBmD_npEn_QlM57k2qrMz1fpAotDLlv2hde0e6fvJ9BQUCOm26h2dT3LQXU2NeL0x7C0unfw"></div><button class="text-sm font-semibold text-[#64748b] hover:text-[#1b2540] transition-colors py-1 px-3 rounded-full hover:bg-black/5 active:scale-95" type="button">Skip</button></header><main class="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-4"><div class="relative w-full max-w-[340px] flex items-center justify-center py-2" style="animation: entrance-fade-up 550ms 100ms cubic-bezier(0.22, 1, 0.36, 1) both;"><div class="relative w-full rounded-3xl bg-white/70 backdrop-blur-xl border border-white/80 shadow-xl p-5 overflow-hidden"><div class="absolute inset-0 opacity-[0.03] pointer-events-none" style="background-image: radial-gradient(#1b2540 1.5px, transparent 1.5px); background-size: 14px 14px;"></div><div class="relative flex flex-col items-center justify-center py-4"><div class="relative w-28 h-28 flex items-center justify-center mb-4"><div class="absolute inset-0 rounded-full bg-gradient-to-tr from-[#ef4444]/10 via-[#2d5fd8]/10 to-[#10b981]/15 blur-lg"></div><div class="relative w-24 h-24 rounded-2xl bg-white/90 shadow-md border border-white flex items-center justify-center p-3"><div class="relative w-16 h-16 flex items-center justify-center"><svg class="w-14 h-14 text-[#64748b]/40" fill="currentColor" viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM19 18H6c-2.21 0-4-1.79-4-4 0-2.05 1.53-3.76 3.56-3.97l1.07-.11.5-.95C8.08 7.14 9.94 6 12 6c2.62 0 4.88 1.86 5.39 4.43l.3 1.5 1.53.11c1.56.1 2.78 1.41 2.78 2.96 0 1.65-1.35 3-3 3z"></path></svg><svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100"><line stroke="#ef4444" stroke-dasharray="120" stroke-dashoffset="120" stroke-linecap="round" stroke-width="6" style="animation: draw-cross-stroke 650ms 600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;" x1="16" x2="84" y1="84" y2="16"></line></svg></div><div class="absolute -bottom-2 -right-2 w-8 h-8 bg-[#10b981] text-white rounded-full shadow-lg border-2 border-white flex items-center justify-center" style="animation: pop-check-overshoot 450ms 1100ms cubic-bezier(0.34, 1.56, 0.64, 1) both;"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg></div></div></div><div class="w-full space-y-2 mt-1"><div class="flex items-center justify-between px-3.5 py-2.5 bg-white/80 rounded-xl border border-white/90 shadow-sm"><div class="flex items-center gap-2.5"><div class="w-7 h-7 rounded-lg bg-[#2d5fd8]/10 text-[#2d5fd8] flex items-center justify-center font-bold text-xs">PDF</div><div class="text-left"><div class="text-xs font-semibold text-[#1b2540]">Compress &amp; Merge</div><div class="text-[10px] text-[#64748b]">Runs 100% on device</div></div></div><span class="text-[10px] font-bold text-[#10b981] bg-[#10b981]/15 px-2 py-0.5 rounded-full">Ready</span></div><div class="flex items-center justify-between px-3.5 py-2.5 bg-white/80 rounded-xl border border-white/90 shadow-sm"><div class="flex items-center gap-2.5"><div class="w-7 h-7 rounded-lg bg-[#10b981]/15 text-[#005c3e] flex items-center justify-center font-bold text-xs"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7V4h3"></path><path d="M20 7V4h-3"></path><path d="M4 17v3h3"></path><path d="M20 17v3h-3"></path></svg></div><div class="text-left"><div class="text-xs font-semibold text-[#1b2540]">Doc Scanner &amp; OCR</div><div class="text-[10px] text-[#64748b]">No network required</div></div></div><span class="text-[10px] font-bold text-[#10b981] bg-[#10b981]/15 px-2 py-0.5 rounded-full">Ready</span></div></div></div><div class="absolute -left-1 top-6" style="animation: entrance-fade-up 400ms 350ms cubic-bezier(0.22, 1, 0.36, 1) both;"><div class="flex items-center gap-1.5 px-3 py-1.5 bg-white/95 rounded-full shadow-md border border-[#2d5fd8]/15 text-[11px] font-bold text-[#1b2540]" style="animation: chip-float-1 3s ease-in-out infinite;"><span class="w-2 h-2 rounded-full bg-[#3b82f6]"></span><span>No cloud</span></div></div><div class="absolute -right-1 top-8" style="animation: entrance-fade-up 400ms 450ms cubic-bezier(0.22, 1, 0.36, 1) both;"><div class="flex items-center gap-1.5 px-3 py-1.5 bg-white/95 rounded-full shadow-md border border-[#10b981]/25 text-[11px] font-bold text-[#1b2540]" style="animation: chip-float-2 3.4s ease-in-out infinite;"><span class="w-2 h-2 rounded-full bg-[#10b981]"></span><span>Works anywhere</span></div></div></div></div><div class="w-full text-center mt-6 space-y-2"><h1 class="text-2xl font-bold tracking-tight text-[#1b2540]" style="animation: entrance-fade-up 500ms 200ms cubic-bezier(0.22, 1, 0.36, 1) both;">Works without internet</h1><p class="text-sm text-[#475569] leading-relaxed max-w-[280px] mx-auto" style="animation: entrance-fade-up 500ms 280ms cubic-bezier(0.22, 1, 0.36, 1) both;">All PDF tools, scanners, and file compressors run seamlessly on airplane mode.</p></div></main><footer class="relative z-10 px-6 pb-8 pt-2 flex flex-col gap-6"><div class="flex items-center justify-center gap-2" style="animation: entrance-fade-up 450ms 360ms cubic-bezier(0.22, 1, 0.36, 1) both;"><div class="h-2 w-2 rounded-full bg-[#cbd5e1] transition-all duration-300"></div><div class="h-2 w-2 rounded-full bg-[#cbd5e1] transition-all duration-300"></div><div class="h-2 w-8 rounded-full bg-gradient-to-r from-[#2d5fd8] to-[#4fc3f0] shadow-sm transition-all duration-300"></div><div class="h-2 w-2 rounded-full bg-[#cbd5e1] transition-all duration-300"></div></div><div style="animation: entrance-fade-up 500ms 440ms cubic-bezier(0.22, 1, 0.36, 1) both;"><button class="relative group w-full h-14 rounded-2xl bg-gradient-to-r from-[#2d5fd8] to-[#1e40af] text-white font-bold text-base shadow-lg shadow-[#2d5fd8]/25 flex items-center justify-center gap-2 overflow-hidden active:scale-[0.97] transition-transform" type="button"><div class="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-12 pointer-events-none" style="animation: button-shimmer 4s infinite linear;"></div><span class="relative z-10">Next</span><svg class="relative z-10 w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" style="animation: arrow-nudge 3s infinite ease-in-out;" viewBox="0 0 24 24"><line x1="5" x2="19" y1="12" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg></button></div><div class="w-32 h-1 bg-black/20 rounded-full mx-auto -mt-2 mb-1"></div></footer></div>
+</body></html>

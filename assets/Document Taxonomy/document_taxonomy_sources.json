@@ -1,0 +1,186 @@
+{
+  "registry_version": "1.0.0",
+  "created_at": "2026-10-12",
+  "note": "All URLs were returned by web searches on the access date. Pages were read as search excerpts; liveness not independently checked.",
+  "sources": [
+    {
+      "source_id": "S01",
+      "url": "https://uidai.gov.in/ml/1024-english-uk/faqs/aadhaar-online-services/order-aadhaar-pvc-card-online/12525-what-are-the-different-forms-of-aadhaar-and-what-are-their-features.html",
+      "publisher": "UIDAI (official FAQ)",
+      "tier": "official_issuer",
+      "supports": "FAQ answer listing Aadhaar Letter, Aadhaar PVC card, eAadhaar and mAadhaar as forms of Aadhaar, all stated to be equally valid.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_aadhaar_card"
+      ]
+    },
+    {
+      "source_id": "S02",
+      "url": "https://en.vikaspedia.in/viewcontent/aadhaar/my-aadhaar/aadhaar-forms,-usage,-and-benefits?lgn=en",
+      "publisher": "Vikaspedia (page attributes content to UIDAI)",
+      "tier": "secondary_reproducing_official",
+      "supports": "Describes four forms (letter, PVC card, e-Aadhaar, Aadhaar App), PVC security features, e-Aadhaar being password-protected and digitally signed.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_aadhaar_card"
+      ]
+    },
+    {
+      "source_id": "S03",
+      "url": "https://www.incometaxindia.gov.in/w/what-is-pan-",
+      "publisher": "Income Tax Department, India (official FAQ)",
+      "tier": "official_issuer",
+      "supports": "PAN is a ten-character alphanumeric number issued by the Income Tax Department, issued as a laminated plastic card.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_pan_card"
+      ]
+    },
+    {
+      "source_id": "S04",
+      "url": "https://www.incometaxindia.gov.in/w/what-is-e-pan-",
+      "publisher": "Income Tax Department, India (official FAQ)",
+      "tier": "official_issuer",
+      "supports": "e-PAN is the PAN delivered as a PDF instead of a physical card, sent to the applicant's email.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_pan_card"
+      ]
+    },
+    {
+      "source_id": "S05",
+      "url": "https://newsonair.gov.in/evolution-of-voter-cards-in-india-from-epic-to-e-epic",
+      "publisher": "News on AIR (public broadcaster website)",
+      "tier": "secondary_news",
+      "supports": "EPIC became nationwide in 1993; e-EPIC introduced in 2021 as a non-editable digital version with a QR code.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_voter_id_epic"
+      ]
+    },
+    {
+      "source_id": "S06",
+      "url": "https://www.tribuneindia.com/news/haryana/india-votes-2024-voters-can-now-download-digital-ids-609804",
+      "publisher": "The Tribune (news)",
+      "tier": "secondary_news",
+      "supports": "Reports the e-EPIC as a non-editable PDF version of the voter ID, downloadable via the voter portal / Voter Helpline app, usable as identity and address proof.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_voter_id_epic"
+      ]
+    },
+    {
+      "source_id": "S07",
+      "url": "https://mea.gov.in/home-psp.htm",
+      "publisher": "Ministry of External Affairs, India (Passport Seva Programme Division)",
+      "tier": "official_issuer",
+      "supports": "PSP Division issues ordinary (blue) passports and administers the Passports Act 1967 and Passports Rules 1980.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_passport"
+      ]
+    },
+    {
+      "source_id": "S08",
+      "url": "https://passportindia.gov.in/AppOnlineProject/online/whoAreWe",
+      "publisher": "Passport Seva (MEA)",
+      "tier": "official_issuer",
+      "supports": "Passport services are delivered through Passport Offices, Passport Seva Kendras and Post Office Passport Seva Kendras under the Passports Act 1967.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_passport"
+      ]
+    },
+    {
+      "source_id": "S09",
+      "url": "https://www.tribuneindia.com/news/india/passport-a-document-to-regulate-departure-of-indian-citizens-from-country-mea/",
+      "publisher": "The Tribune (news)",
+      "tier": "secondary_news",
+      "supports": "Reports an MEA spokesperson describing the passport as a document issued under the Passports Act 1967 to regulate departure of citizens.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_passport"
+      ]
+    },
+    {
+      "source_id": "S10",
+      "url": "https://panchkula.nic.in/?p=20980",
+      "publisher": "Panchkula District administration (nic.in government portal)",
+      "tier": "official_government_portal",
+      "supports": "States that Road Transport Offices issue Registration Certificates (RC) and Driving Licences (DL), valid across the country subject to provisions; VAHAN and SARATHI are the national software systems.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_driving_licence",
+        "in_vehicle_registration_certificate"
+      ]
+    },
+    {
+      "source_id": "S11",
+      "url": "https://morth.gov.in/print/2762",
+      "publisher": "Ministry of Road Transport & Highways (official)",
+      "tier": "official_issuer",
+      "supports": "Lists an MoRTH letter (dated 08/08/2018) on acceptance of driving licences, registration certificates and other documents presented through DigiLocker or mParivahan.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_driving_licence",
+        "in_vehicle_registration_certificate"
+      ]
+    },
+    {
+      "source_id": "S12",
+      "url": "https://rbi.org.in/scripts/BS_CircularIndexDisplay.aspx?Id=3106",
+      "publisher": "Reserve Bank of India (circular RBI/2006-07/139)",
+      "tier": "official_regulator",
+      "supports": "Treats a passbook and a statement of account as two distinct ways banks give savings account holders a record of transactions; mentions monthly statements.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_bank_passbook",
+        "in_bank_account_statement"
+      ]
+    },
+    {
+      "source_id": "S13",
+      "url": "https://taxguru.in/income-tax/form-no-16.html",
+      "publisher": "TaxGuru (professional tax-information site)",
+      "tier": "secondary_professional",
+      "supports": "Describes Form 16 as the employer-issued certificate of tax deducted at source on salary, issued under section 203 of the Income-tax Act 1961.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_form_16_tds_certificate"
+      ]
+    },
+    {
+      "source_id": "S14",
+      "url": "https://www.bankbazaar.com/tax/form-16.html",
+      "publisher": "BankBazaar (commercial site)",
+      "tier": "secondary_commercial",
+      "supports": "Claims Form 16 has been replaced by Form 130 under the Income Tax Rules 2026. NOT confirmed from an official source.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_form_16_tds_certificate"
+      ]
+    },
+    {
+      "source_id": "S15",
+      "url": "https://www.kanakkupillai.com/learn/exploring-the-four-different-types-of-aadhaar-issued-by-uidai/",
+      "publisher": "Kanakkupillai (commercial site)",
+      "tier": "secondary_commercial",
+      "supports": "Describes the Aadhaar number as 12-digit and the Aadhaar PVC card as carrying a digitally signed secure QR code, photograph and demographic details.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_aadhaar_card"
+      ]
+    },
+    {
+      "source_id": "S16",
+      "url": "https://www.khaleejtimes.com/world/asia/indian-officials-stress-passport-is-for-travel-not-citizenship-document",
+      "publisher": "Khaleej Times (news)",
+      "tier": "secondary_news",
+      "supports": "Reports MEA officials describing the passport as a travel document, not one establishing citizenship, and that new passports are chip-based.",
+      "accessed_at": "2026-10-12",
+      "used_by": [
+        "in_passport"
+      ]
+    }
+  ]
+}

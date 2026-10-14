@@ -26,12 +26,12 @@ fun ZenvoraBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val baseBg = MaterialTheme.colorScheme.background
-    val isDark = MaterialTheme.colorScheme.background.red < 0.2f // Check dark theme via background luminance
+    val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
+    val baseBg = colors.canvas
 
-    val glowBlue = if (isDark) Color(0x1F2563EB) else Color(0x0F2563EB)
-    val glowViolet = if (isDark) Color(0x177C3AED) else Color(0x0D7C3AED)
-    val glowCyan = if (isDark) Color(0x1406B6D4) else Color(0x0C0D9488)
+    val glowBlue = if (colors.isDark) Color(0x1F2563EB) else Color(0x0F2563EB)
+    val glowViolet = if (colors.isDark) Color(0x177C3AED) else Color(0x0D7C3AED)
+    val glowCyan = if (colors.isDark) Color(0x1406B6D4) else Color(0x0C0D9488)
 
     Box(
         modifier = modifier

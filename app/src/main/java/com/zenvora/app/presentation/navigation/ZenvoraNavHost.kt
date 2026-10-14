@@ -24,18 +24,24 @@ import com.zenvora.app.presentation.home.HomeScreen
 import com.zenvora.app.presentation.pdfviewer.PdfViewerScreen
 import com.zenvora.app.presentation.settings.SettingsScreen
 import com.zenvora.app.presentation.splash.SplashScreen
-import com.zenvora.app.presentation.tools.ToolsScreen
-import com.zenvora.app.presentation.tools.compressor.CompressorScreen
-import com.zenvora.app.presentation.tools.imagetopdf.ImageToPdfScreen
+import com.zenvora.app.presentation.search.SearchScreen
+import com.zenvora.app.presentation.ai.ZenAiScreen
+import com.zenvora.app.presentation.review.ReviewDocumentsScreen
+import com.zenvora.app.presentation.scan.ScanPermissionScreen
+import com.zenvora.app.data.scan.ScanPreferences
+import com.zenvora.app.data.scan.DocumentScanManager
 
 @Composable
 fun ZenvoraNavHost(
     navController: NavHostController,
     modifier: Modifier = Modifier,
-    authPreferenceManager: AuthPreferenceManager? = null
+    authPreferenceManager: AuthPreferenceManager? = null,
+    scanPreferences: ScanPreferences? = null,
+    documentScanManager: DocumentScanManager? = null
 ) {
     val context = LocalContext.current
     val authManager = authPreferenceManager ?: remember { AuthPreferenceManager(context) }
+    val scanPrefs = scanPreferences ?: remember { ScanPreferences(context) }
 
     NavHost(
         navController = navController,
@@ -48,7 +54,7 @@ fun ZenvoraNavHost(
                     val destination = when {
                         !authManager.isOnboardingDone.value -> Screen.Onboarding.route
                         !authManager.isSignedIn.value -> Screen.SignIn.route
-                        authManager.isPinSet.value -> Screen.Unlock.route
+                        authManager.isAppLockEnabled.value && authManager.isPinSet.value -> Screen.Unlock.route
                         else -> Screen.Home.route
                     }
                     navController.navigate(destination) {
@@ -61,16 +67,41 @@ fun ZenvoraNavHost(
         composable(Screen.Home.route) {
             HomeScreen(
                 onNavigateToDocuments = { categoryId ->
-                    navController.navigate(Screen.Documents.createRoute(categoryId))
+                    navController.navigate(Screen.Documents.createRoute(categoryId = categoryId))
+                },
+                onNavigateToFolder = { folderId ->
+                    navController.navigate(Screen.Documents.createRoute(folderId = folderId))
                 },
                 onNavigateToDetail = { docId ->
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
                 },
-                onNavigateToCompressor = {
-                    navController.navigate(Screen.Compressor.route)
+                onNavigateToReview = {
+                    navController.navigate(Screen.ReviewDocuments.route)
                 },
-                onNavigateToImageToPdf = {
-                    navController.navigate(Screen.ImageToPdf.route)
+                onOpenPdfViewer = { docId ->
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                }
+            )
+        }
+
+        composable(Screen.ZenAi.route) {
+            ZenAiScreen(
+                onNavigateToDetail = { docId ->
+                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                },
+                onOpenPdfViewer = { docId ->
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                }
+            )
+        }
+
+        composable(Screen.Search.route) {
+            SearchScreen(
+                onNavigateToDetail = { docId ->
+                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                },
+                onOpenPdfViewer = { docId ->
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 }
             )
         }
@@ -82,10 +113,16 @@ fun ZenvoraNavHost(
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
+                },
+                navArgument("folderId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 }
             )
         ) { backStackEntry ->
             val categoryId = backStackEntry.arguments?.getString("categoryId")
+            val folderId = backStackEntry.arguments?.getString("folderId")
             DocumentsScreen(
                 onNavigateToDetail = { docId ->
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
@@ -93,49 +130,23 @@ fun ZenvoraNavHost(
                 onOpenPdfViewer = { docId ->
                     navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
-                initialCategoryId = categoryId
-            )
-
-        }
-
-        composable(Screen.Tools.route) {
-            ToolsScreen(
-                onNavigateToCompressor = {
-                    navController.navigate(Screen.Compressor.route)
-                },
-                onNavigateToImageToPdf = {
-                    navController.navigate(Screen.ImageToPdf.route)
-                },
-                onNavigateToGovtUpload = {
-                    navController.navigate(Screen.GovernmentUpload.route)
-                },
-                onNavigateToCropResize = {
-                    navController.navigate(Screen.CropResize.route)
-                }
+                initialCategoryId = categoryId,
+                initialFolderId = folderId
             )
         }
 
-        composable(Screen.GovernmentUpload.route) {
-            CompressorScreen(
-                onNavigateBack = {
-                    navController.popBackStack()
-                },
-                onNavigateToDetail = { docId ->
-                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
-                }
-            )
-        }
-
-        composable(Screen.CropResize.route) {
-            com.zenvora.app.presentation.tools.CropResizeScreen(
-                onNavigateBack = {
-                    navController.popBackStack()
-                }
-            )
-        }
 
         composable(Screen.Settings.route) {
-            SettingsScreen()
+            SettingsScreen(
+                onNavigateToAuth = {
+                    navController.navigate(Screen.SignIn.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onNavigateToSetPassword = {
+                    navController.navigate(Screen.SetPassword.route)
+                }
+            )
         }
 
         composable(
@@ -171,27 +182,10 @@ fun ZenvoraNavHost(
             )
         }
 
-        composable(Screen.Compressor.route) {
-            CompressorScreen(
+        composable(Screen.ReviewDocuments.route) {
+            ReviewDocumentsScreen(
                 onNavigateBack = {
                     navController.popBackStack()
-                },
-                onNavigateToDetail = { docId ->
-                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
-                }
-            )
-        }
-
-        composable(Screen.ImageToPdf.route) {
-            ImageToPdfScreen(
-                onNavigateBack = {
-                    navController.popBackStack()
-                },
-                onNavigateToDetail = { docId ->
-                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
-                },
-                onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 }
             )
         }
@@ -215,10 +209,10 @@ fun ZenvoraNavHost(
                         popUpTo(Screen.SignIn.route) { inclusive = true }
                     }
                 },
-                enablePhoneAuth = AppConfig.ENABLE_PHONE_AUTH,
                 onNavigateToPhoneAuth = {
                     navController.navigate(Screen.EnterMobileNumber.route)
-                }
+                },
+                enablePhoneAuth = true
             )
         }
 
@@ -287,7 +281,20 @@ fun ZenvoraNavHost(
                     }
                 },
                 onVerifyPin = { authManager.verifyPin(it) },
-                isBiometricEnabled = authManager.isBiometricEnabled.value
+                isBiometricEnabled = authManager.isBiometricEnabled.value,
+                targetPinLength = authManager.getStoredPinLength()
+            )
+        }
+
+        composable(Screen.ScanPermission.route) {
+            ScanPermissionScreen(
+                scanPreferences = scanPrefs,
+                documentScanManager = documentScanManager,
+                onNavigateToHome = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.ScanPermission.route) { inclusive = true }
+                    }
+                }
             )
         }
     }

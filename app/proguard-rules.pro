@@ -18,3 +18,7 @@
 # Dagger Hilt
 -keep class * extends dagger.hilt.internal.GeneratedComponentManager
 -keep,allowobfuscation,allowshrinking @dagger.hilt.android.AndroidEntryPoint class *
+
+# Firebase Crashlytics: Retain line numbers and source file names for readable stack traces
+-keepattributes SourceFile,LineNumberTable
+-keepattributes *Annotation*

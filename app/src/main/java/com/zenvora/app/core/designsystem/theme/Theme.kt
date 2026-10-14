@@ -1,6 +1,7 @@
 package com.zenvora.app.core.designsystem.theme
 
 import android.app.Activity
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,16 +10,27 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
+// Accessor object for clean call site ergonomics: ZenvoraTheme.colors
+object ZenvoraTheme {
+    val colors: ZenvoraColorScheme
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalZenvoraColors.current
+}
+
 // ==========================================
 // DARK COLOR SCHEME (DESIGN.md)
 // ==========================================
-private val DarkColorScheme = darkColorScheme(
+internal val DarkColorScheme = darkColorScheme(
     primary = PrimaryAccent,                 // #2D5FD8
     onPrimary = Color.White,
     primaryContainer = DarkSurfaceElevated,  // #1F2947
@@ -39,11 +51,17 @@ private val DarkColorScheme = darkColorScheme(
     onBackground = DarkTextPrimary,          // #F8FAFC
     surface = DarkSurfaceCard,               // #161D33 (Dark Surface Container Level 1)
     onSurface = DarkTextPrimary,
-    surfaceVariant = DarkSurfaceElevated,    // #1F2947
+    surfaceVariant = DarkSurfaceActive,      // #1B2540
     onSurfaceVariant = DarkTextSecondary,    // #94A3B8
 
-    outline = DarkBorderHighlight,           // rgba(255, 255, 255, 0.08)
-    outlineVariant = Color(0x33475569),
+    surfaceContainerLowest = DarkCanvas,     // #0E1424
+    surfaceContainerLow = DarkCanvas,        // #0E1424
+    surfaceContainer = DarkSurfaceCard,      // #161D33
+    surfaceContainerHigh = DarkSurfaceActive,// #1B2540
+    surfaceContainerHighest = DarkSurfaceElevated, // #1F2947
+
+    outline = Color(0x1FFFFFFF),             // Subtle white outline
+    outlineVariant = Color(0x14FFFFFF),
     error = SemanticError,                   // #EF4444
     onError = Color.White,
     errorContainer = Color(0xFF93000A),
@@ -53,7 +71,7 @@ private val DarkColorScheme = darkColorScheme(
 // ==========================================
 // LIGHT COLOR SCHEME (DESIGN.md)
 // ==========================================
-private val LightColorScheme = lightColorScheme(
+internal val LightColorScheme = lightColorScheme(
     primary = PrimaryAccent,                 // #2D5FD8 (Royal Blue)
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE2E6FF),
@@ -72,10 +90,16 @@ private val LightColorScheme = lightColorScheme(
 
     background = LightCanvas,                // #F6F8FC (Cool Off-White Canvas Level 0)
     onBackground = LightTextPrimary,         // #1B2540
-    surface = LightSurfaceCard,              // #FFFFFF (Surface Card Level 1)
-    onSurface = LightTextPrimary,
-    surfaceVariant = Color(0xFFF1F5F9),
+    surface = Color(0xFFFFFFFF),             // #FFFFFF (Crisp White Surface Card Level 1)
+    onSurface = LightTextPrimary,            // #1B2540
+    surfaceVariant = Color(0xFFF1F5F9),      // #F1F5F9 (Level 2 subtle surface)
     onSurfaceVariant = LightTextSecondary,   // #64708A
+
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = LightCanvas,
+    surfaceContainer = Color(0xFFFFFFFF),    // Level 1 Cards
+    surfaceContainerHigh = Color(0xFFF1F5F9),// Level 2
+    surfaceContainerHighest = Color(0xFFE2E8F0),
 
     outline = LightBorder,                   // #E2E8F0
     outlineVariant = Color(0xFFCBD5E1),
@@ -91,6 +115,8 @@ fun ZenvoraTheme(
     dynamicColor: Boolean = false, // Keep calm Zenvora brand palette by default
     content: @Composable () -> Unit
 ) {
+    val zenvoraColors = if (darkTheme) ZenvoraDarkColors else ZenvoraLightColors
+
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
@@ -101,9 +127,17 @@ fun ZenvoraTheme(
     }
 
     val view = LocalView.current
-    if (!view.isInEditMode && view.context is Activity) {
+    val activity = remember(view) {
+        var context = view.context
+        while (context is ContextWrapper) {
+            if (context is Activity) break
+            context = context.baseContext
+        }
+        context as? Activity
+    }
+    if (!view.isInEditMode && activity != null) {
         SideEffect {
-            val window = (view.context as Activity).window
+            val window = activity.window
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme
@@ -111,10 +145,15 @@ fun ZenvoraTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = ZenvoraTypography,
-        shapes = ZenvoraShapes,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalZenvoraColors provides zenvoraColors
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = ZenvoraTypography,
+            shapes = ZenvoraShapes,
+            content = content
+        )
+    }
 }
+

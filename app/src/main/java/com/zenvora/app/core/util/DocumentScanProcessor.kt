@@ -1,0 +1,520 @@
+package com.zenvora.app.core.util
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PointF
+import android.graphics.Rect
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Filter mode applied to scanned documents.
+ * All filters process the actual bitmap off the main thread.
+ */
+enum class ScanFilterMode(val label: String, val description: String) {
+    ORIGINAL("Original", "Preserves source appearance"),
+    PHOTO("Photo", "Maintains natural colors & gentle tones"),
+    DOCS("Docs", "Crisp document text contrast"),
+    DOCUMENT_CLEAN("Clean Doc", "Cleans paper background and lifts text"),
+    BLACK_AND_WHITE("B&W Text", "High contrast monochrome text"),
+    GRAYSCALE("Grayscale", "Smooth 8-bit equivalent grayscale"),
+    MAGIC_COLOR("Magic Color", "Vibrant colors with bright background"),
+    COLOR_ENHANCE("Color Enhancement", "Enhances visibility without washing colors")
+}
+
+/**
+ * Aspect ratio preset for document cropping and frame bounds.
+ */
+enum class ScanCropPreset(
+    val label: String,
+    val aspectRatio: Float?,
+    val isFreeform: Boolean = false
+) {
+    FULL_FRAME("Full Frame", null),
+    FREE_CROP("Free Crop", null, isFreeform = true),
+    A4_PORTRAIT("A4 Document", 1f / 1.4142f),
+    A3_DOCUMENT("A3 Document", 1f / 1.4142f),
+    A2_DOCUMENT("A2 Document", 1f / 1.4142f),
+    A5_DOCUMENT("A5 Document", 1f / 1.4142f),
+    ID_CARD("ID Card / License", 1.586f),
+    PASSPORT("Passport", 35f / 45f),
+    SQUARE("Square (1:1)", 1.0f),
+    LANDSCAPE("Landscape (4:3)", 4f / 3f)
+}
+
+/**
+ * On-device document scanner processing engine.
+ * Handles bounded memory decoding, perspective homography rectification via Matrix.setPolyToPoly,
+ * aspect-preserving and freeform cropping, 90-degree rotations, professional readability filters,
+ * and multi-page PDF generation.
+ */
+object DocumentScanProcessor {
+
+    /**
+     * Decodes a memory-safe preview bitmap from a Uri.
+     */
+    suspend fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = 1800): Bitmap? =
+        withContext(Dispatchers.IO) {
+            try {
+                val options = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, options)
+                }
+
+                if (options.outWidth <= 0 || options.outHeight <= 0) return@withContext null
+
+                var sampleSize = 1
+                val maxDim = max(options.outWidth, options.outHeight)
+                while (maxDim / (sampleSize * 2) >= maxDimension) {
+                    sampleSize *= 2
+                }
+
+                val decodeOptions = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOptions)
+                }
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+    /**
+     * Applies rotation, aspect preset crop, and document filter enhancement.
+     */
+    suspend fun processDocumentImage(
+        source: Bitmap,
+        rotationDegrees: Int = 0,
+        preset: ScanCropPreset = ScanCropPreset.FULL_FRAME,
+        filter: ScanFilterMode = ScanFilterMode.DOCUMENT_CLEAN
+    ): Bitmap = withContext(Dispatchers.Default) {
+        if (source.isRecycled) return@withContext source
+
+        // 1. Rotate if requested
+        var currentBitmap = if (rotationDegrees % 360 != 0) {
+            val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+            Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+        } else {
+            source
+        }
+
+        // 2. Crop to aspect preset if requested and not full frame or freeform
+        if (!preset.isFreeform && preset.aspectRatio != null) {
+            val targetRatio = preset.aspectRatio
+            val srcWidth = currentBitmap.width.toFloat()
+            val srcHeight = currentBitmap.height.toFloat()
+            val currentRatio = srcWidth / srcHeight
+
+            val cropRect: Rect = if (currentRatio > targetRatio) {
+                val newWidth = (srcHeight * targetRatio).toInt().coerceAtMost(currentBitmap.width)
+                val xOffset = (currentBitmap.width - newWidth) / 2
+                Rect(xOffset, 0, xOffset + newWidth, currentBitmap.height)
+            } else {
+                val newHeight = (srcWidth / targetRatio).toInt().coerceAtMost(currentBitmap.height)
+                val yOffset = (currentBitmap.height - newHeight) / 2
+                Rect(0, yOffset, currentBitmap.width, yOffset + newHeight)
+            }
+
+            if (cropRect.width() > 0 && cropRect.height() > 0) {
+                val cropped = Bitmap.createBitmap(
+                    currentBitmap,
+                    cropRect.left,
+                    cropRect.top,
+                    cropRect.width(),
+                    cropRect.height()
+                )
+                if (currentBitmap != source) {
+                    currentBitmap.recycle()
+                }
+                currentBitmap = cropped
+            }
+        }
+
+        // 3. Apply color/contrast filter enhancement
+        val enhanced = when (filter) {
+            ScanFilterMode.ORIGINAL -> currentBitmap
+            ScanFilterMode.PHOTO -> applyPhotoFilter(currentBitmap)
+            ScanFilterMode.DOCS -> applyDocsFilter(currentBitmap)
+            ScanFilterMode.DOCUMENT_CLEAN -> applyDocumentCleanFilter(currentBitmap)
+            ScanFilterMode.BLACK_AND_WHITE -> applyBlackAndWhiteFilter(currentBitmap)
+            ScanFilterMode.GRAYSCALE -> applyGrayscaleFilter(currentBitmap)
+            ScanFilterMode.MAGIC_COLOR -> applyMagicColorFilter(currentBitmap)
+            ScanFilterMode.COLOR_ENHANCE -> applyColorEnhancementFilter(currentBitmap)
+        }
+
+        if (enhanced != currentBitmap && currentBitmap != source) {
+            currentBitmap.recycle()
+        }
+
+        enhanced
+    }
+
+    /**
+     * Performs true 4-corner perspective transformation (quadrilateral to rectangle).
+     * corners array format: [topLeftX, topLeftY, topRightX, topRightY, bottomRightX, bottomRightY, bottomLeftX, bottomLeftY]
+     * Points are normalized (0.0f..1.0f) relative to bitmap width and height.
+     */
+    suspend fun applyPerspectiveCorrection(
+        source: Bitmap,
+        corners: FloatArray,
+        targetAspectRatio: Float? = null
+    ): Bitmap = withContext(Dispatchers.Default) {
+        if (source.isRecycled || corners.size < 8) return@withContext source
+
+        val w = source.width.toFloat()
+        val h = source.height.toFloat()
+
+        val tlX = corners[0] * w
+        val tlY = corners[1] * h
+        val trX = corners[2] * w
+        val trY = corners[3] * h
+        val brX = corners[4] * w
+        val brY = corners[5] * h
+        val blX = corners[6] * w
+        val blY = corners[7] * h
+
+        // Calculate destination dimensions from quadrilateral edge lengths
+        val topWidth = hypot((trX - tlX).toDouble(), (trY - tlY).toDouble()).toFloat()
+        val bottomWidth = hypot((brX - blX).toDouble(), (brY - blY).toDouble()).toFloat()
+        val leftHeight = hypot((blX - tlX).toDouble(), (blY - tlY).toDouble()).toFloat()
+        val rightHeight = hypot((brY - trY).toDouble(), (brR(trX, brX)).toDouble()).toFloat()
+
+        var destWidth = max(topWidth, bottomWidth).toInt().coerceIn(100, 3000)
+        var destHeight = max(leftHeight, rightHeight).toInt().coerceIn(100, 3000)
+
+        // Apply aspect ratio constraint if specified
+        targetAspectRatio?.let { ratio ->
+            destHeight = (destWidth / ratio).toInt().coerceIn(100, 3000)
+        }
+
+        val srcPoints = floatArrayOf(
+            tlX, tlY,
+            trX, trY,
+            brX, brY,
+            blX, blY
+        )
+
+        val dstPoints = floatArrayOf(
+            0f, 0f,
+            destWidth.toFloat(), 0f,
+            destWidth.toFloat(), destHeight.toFloat(),
+            0f, destHeight.toFloat()
+        )
+
+        val matrix = Matrix()
+        val success = matrix.setPolyToPoly(srcPoints, 0, dstPoints, 0, 4)
+
+        if (success) {
+            val result = Bitmap.createBitmap(destWidth, destHeight, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(result)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(source, matrix, paint)
+            result
+        } else {
+            // Fallback to bounding box crop if homography is degenerate
+            val minX = min(min(tlX, trX), min(blX, brX)).toInt().coerceIn(0, source.width - 1)
+            val minY = min(min(tlY, trY), min(blY, brY)).toInt().coerceIn(0, source.height - 1)
+            val maxX = max(max(tlX, trX), max(blX, brX)).toInt().coerceIn(minX + 1, source.width)
+            val maxY = max(max(tlY, trY), max(blY, brY)).toInt().coerceIn(minY + 1, source.height)
+            Bitmap.createBitmap(source, minX, minY, maxX - minX, maxY - minY)
+        }
+    }
+
+    private fun brR(x1: Float, x2: Float): Float = x2 - x1
+
+    /**
+     * Applies freeform rectangular crop based on normalized coordinates (0.0f..1.0f).
+     */
+    suspend fun applyFreeformCrop(
+        source: Bitmap,
+        cropLeft: Float,
+        cropTop: Float,
+        cropRight: Float,
+        cropBottom: Float
+    ): Bitmap = withContext(Dispatchers.Default) {
+        if (source.isRecycled) return@withContext source
+
+        val startX = (cropLeft * source.width).toInt().coerceIn(0, source.width - 1)
+        val startY = (cropTop * source.height).toInt().coerceIn(0, source.height - 1)
+        val endX = (cropRight * source.width).toInt().coerceIn(startX + 1, source.width)
+        val endY = (cropBottom * source.height).toInt().coerceIn(startY + 1, source.height)
+
+        val cropW = (endX - startX).coerceAtLeast(10)
+        val cropH = (endY - startY).coerceAtLeast(10)
+
+        Bitmap.createBitmap(source, startX, startY, cropW, cropH)
+    }
+
+    /**
+     * Document Clean filter: Lifts muddy paper background, sharpens text.
+     */
+    private fun applyDocumentCleanFilter(source: Bitmap): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val cm = ColorMatrix()
+        val contrast = 1.38f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 20f
+        val scale = contrast
+
+        cm.set(floatArrayOf(
+            scale, 0f, 0f, 0f, translate,
+            0f, scale, 0f, 0f, translate,
+            0f, 0f, scale, 0f, translate,
+            0f, 0f, 0f, 1f, 0f
+        ))
+
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Docs filter: High readability text contrast with balanced light gray tones.
+     */
+    private fun applyDocsFilter(source: Bitmap): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val cm = ColorMatrix()
+        cm.setSaturation(0.6f) // De-emphasize color distractions
+
+        val contrast = 1.45f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 16f
+        val contrastMatrix = ColorMatrix(floatArrayOf(
+            contrast, 0f, 0f, 0f, translate,
+            0f, contrast, 0f, 0f, translate,
+            0f, 0f, contrast, 0f, translate,
+            0f, 0f, 0f, 1f, 0f
+        ))
+        cm.postConcat(contrastMatrix)
+
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Photo filter: Natural colors, subtle contrast enhancement, preserves realistic details.
+     */
+    private fun applyPhotoFilter(source: Bitmap): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val cm = ColorMatrix()
+        cm.setSaturation(1.15f) // Natural richness
+
+        val contrast = 1.12f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 4f
+        val contrastMatrix = ColorMatrix(floatArrayOf(
+            contrast, 0f, 0f, 0f, translate,
+            0f, contrast, 0f, 0f, translate,
+            0f, 0f, contrast, 0f, translate,
+            0f, 0f, 0f, 1f, 0f
+        ))
+        cm.postConcat(contrastMatrix)
+
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Black and White filter: Clean high-contrast binarization for receipts, forms, IDs.
+     */
+    private fun applyBlackAndWhiteFilter(source: Bitmap): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val cm = ColorMatrix()
+        cm.setSaturation(0f)
+
+        val contrast = 2.3f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 26f
+        val contrastMatrix = ColorMatrix(floatArrayOf(
+            contrast, 0f, 0f, 0f, translate,
+            0f, contrast, 0f, 0f, translate,
+            0f, 0f, contrast, 0f, translate,
+            0f, 0f, 0f, 1f, 0f
+        ))
+        cm.postConcat(contrastMatrix)
+
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Grayscale filter: Smooth 8-bit equivalent grayscale conversion.
+     */
+    private fun applyGrayscaleFilter(source: Bitmap): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val cm = ColorMatrix()
+        cm.setSaturation(0f)
+
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Magic Color filter: Boosts color vibrance while brightening off-white document paper.
+     */
+    private fun applyMagicColorFilter(source: Bitmap): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val cm = ColorMatrix()
+        cm.setSaturation(1.42f)
+
+        val contrast = 1.30f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 14f
+        val contrastMatrix = ColorMatrix(floatArrayOf(
+            contrast, 0f, 0f, 0f, translate,
+            0f, contrast, 0f, 0f, translate,
+            0f, 0f, contrast, 0f, translate,
+            0f, 0f, 0f, 1f, 0f
+        ))
+        cm.postConcat(contrastMatrix)
+
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Color Enhancement filter: Vivid highlights, crisp edges, maintains realistic tones.
+     */
+    private fun applyColorEnhancementFilter(source: Bitmap): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val cm = ColorMatrix()
+        cm.setSaturation(1.28f)
+
+        val contrast = 1.20f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 8f
+        val contrastMatrix = ColorMatrix(floatArrayOf(
+            contrast, 0f, 0f, 0f, translate,
+            0f, contrast, 0f, 0f, translate,
+            0f, 0f, contrast, 0f, translate,
+            0f, 0f, 0f, 1f, 0f
+        ))
+        cm.postConcat(contrastMatrix)
+
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Saves the processed bitmap as a high-quality JPEG in permanent app files directory.
+     */
+    suspend fun saveProcessedScan(context: Context, bitmap: Bitmap): Uri = withContext(Dispatchers.IO) {
+        val fileName = "scan_${System.currentTimeMillis()}.jpg"
+        val scansDir = File(context.filesDir, "scans").apply { mkdirs() }
+        val outFile = File(scansDir, fileName)
+        FileOutputStream(outFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+        }
+        Uri.fromFile(outFile)
+    }
+
+    /**
+     * Page source descriptor for memory-safe streaming PDF generation.
+     */
+    data class ScanPageSource(
+        val sourceUri: Uri,
+        val rotationDegrees: Int = 0,
+        val preset: ScanCropPreset = ScanCropPreset.FULL_FRAME,
+        val filter: ScanFilterMode = ScanFilterMode.DOCUMENT_CLEAN
+    )
+
+    /**
+     * Memory-safe streaming multi-page PDF generation supporting 50+ pages.
+     * Decodes and processes one page at a time, drawing to the PDF page canvas
+     * and recycling bitmaps immediately to maintain an O(1) memory footprint.
+     */
+    suspend fun createMultiPagePdfFromPageSources(
+        context: Context,
+        pages: List<ScanPageSource>,
+        outputFile: File
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val pdfDocument = android.graphics.pdf.PdfDocument()
+            try {
+                var pageNumber = 1
+                for (pageSource in pages) {
+                    val rawBitmap = decodeSampledBitmap(context, pageSource.sourceUri, maxDimension = 2000)
+                        ?: continue
+
+                    val processedBitmap = processDocumentImage(
+                        source = rawBitmap,
+                        rotationDegrees = pageSource.rotationDegrees,
+                        preset = pageSource.preset,
+                        filter = pageSource.filter
+                    )
+
+                    val targetWidth = 595
+                    val targetHeight = if (processedBitmap.width > 0) {
+                        (targetWidth * (processedBitmap.height.toFloat() / processedBitmap.width.toFloat())).toInt().coerceAtLeast(842)
+                    } else 842
+
+                    val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(targetWidth, targetHeight, pageNumber++).create()
+                    val page = pdfDocument.startPage(pageInfo)
+                    val canvas = page.canvas
+                    canvas.drawColor(Color.WHITE)
+
+                    val srcRect = Rect(0, 0, processedBitmap.width, processedBitmap.height)
+                    val dstRect = Rect(0, 0, targetWidth, targetHeight)
+                    canvas.drawBitmap(processedBitmap, srcRect, dstRect, null)
+
+                    pdfDocument.finishPage(page)
+
+                    // Immediately reclaim native bitmap memory to guarantee flat memory usage on 50+ page batches
+                    if (processedBitmap != rawBitmap && !processedBitmap.isRecycled) {
+                        processedBitmap.recycle()
+                    }
+                    if (!rawBitmap.isRecycled) {
+                        rawBitmap.recycle()
+                    }
+                }
+
+                outputFile.parentFile?.mkdirs()
+                FileOutputStream(outputFile).use { out ->
+                    pdfDocument.writeTo(out)
+                }
+                outputFile
+            } finally {
+                pdfDocument.close()
+            }
+        }
+    }
+}

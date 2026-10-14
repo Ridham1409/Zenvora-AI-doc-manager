@@ -1,0 +1,859 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_name": "Zen AI Retrieval Test Cases",
+  "dataset_version": "1.0.0",
+  "reference_date": "2026-10-09",
+  "disclaimer": "All documents, names and text are fictional and synthetic. Hindi/Gujarati/mixed queries are unverified and need native-speaker review. These cases specify expected behavior; they have NOT been run against the Android app.",
+  "fixture_documents": [
+    {
+      "id": "D01",
+      "filename": "Aadhaar_Rahul_Mehta.pdf",
+      "category": "identity",
+      "subtype": "aadhaar",
+      "folder": "Downloads",
+      "file_type": "pdf",
+      "modified_at": "2026-10-01",
+      "ocr_text": "government of india unique identification authority of india aadhaar rahul mehta",
+      "favorite": true,
+      "needs_review": false,
+      "person_hint": "rahul",
+      "classification_source": "filename"
+    },
+    {
+      "id": "D02",
+      "filename": "PAN_Rahul.jpg",
+      "category": "identity",
+      "subtype": "pan",
+      "folder": "Documents",
+      "file_type": "jpg",
+      "modified_at": "2026-09-15",
+      "ocr_text": "income tax department permanent account number rahul mehta",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": "rahul",
+      "classification_source": "filename"
+    },
+    {
+      "id": "D03",
+      "filename": "DL_Jaimin_Mehta.pdf",
+      "category": "identity",
+      "subtype": "driving_license",
+      "folder": "Downloads",
+      "file_type": "pdf",
+      "modified_at": "2026-08-20",
+      "ocr_text": "driving licence jaimin mehta transport authority",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": "jaimin",
+      "classification_source": "filename"
+    },
+    {
+      "id": "D04",
+      "filename": "SBI_Passbook_Page1.jpg",
+      "category": "finance",
+      "subtype": "passbook",
+      "folder": "Downloads",
+      "file_type": "jpg",
+      "modified_at": "2026-10-05",
+      "ocr_text": "savings passbook account number ifsc rahul mehta address surat linked aadhaar photo",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": "rahul",
+      "classification_source": "filename"
+    },
+    {
+      "id": "D05",
+      "filename": "Bank_Statement_Sep.pdf",
+      "category": "finance",
+      "subtype": "bank_statement",
+      "folder": "Documents",
+      "file_type": "pdf",
+      "modified_at": "2026-10-02",
+      "ocr_text": "statement of account ifsc withdrawals deposits balance",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    },
+    {
+      "id": "D06",
+      "filename": "Marksheet_Sem3.pdf",
+      "category": "education",
+      "subtype": "marksheet",
+      "folder": "Documents/College",
+      "file_type": "pdf",
+      "modified_at": "2026-07-10",
+      "ocr_text": "university semester 3 roll no marks obtained grade",
+      "favorite": true,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    },
+    {
+      "id": "D07",
+      "filename": "Admit_Card_Sem4.pdf",
+      "category": "education",
+      "subtype": "admit_card",
+      "folder": "Documents/College",
+      "file_type": "pdf",
+      "modified_at": "2026-10-08",
+      "ocr_text": "admit card examination hall ticket semester 4",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    },
+    {
+      "id": "D08",
+      "filename": "Invoice_1042.pdf",
+      "category": "finance",
+      "subtype": "invoice",
+      "folder": "Documents/Work",
+      "file_type": "pdf",
+      "modified_at": "2026-10-03",
+      "ocr_text": "tax invoice invoice no 1042 gstin total amount",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    },
+    {
+      "id": "D09",
+      "filename": "ITR_AY2526.pdf",
+      "category": "finance",
+      "subtype": "itr",
+      "folder": "Documents",
+      "file_type": "pdf",
+      "modified_at": "2026-07-31",
+      "ocr_text": "income tax return assessment year 2025 26 acknowledgement",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    },
+    {
+      "id": "D10",
+      "filename": "Form16_2025.pdf",
+      "category": "finance",
+      "subtype": "form_16",
+      "folder": "Documents",
+      "file_type": "pdf",
+      "modified_at": "2026-06-20",
+      "ocr_text": "form 16 tds certificate deductor",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    },
+    {
+      "id": "D11",
+      "filename": "Offer_Letter_Acme.pdf",
+      "category": "business",
+      "subtype": "offer_letter",
+      "folder": "Documents/Work",
+      "file_type": "pdf",
+      "modified_at": "2026-05-12",
+      "ocr_text": "offer letter hereby appointed acme pvt ltd",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    },
+    {
+      "id": "D12",
+      "filename": "Internship_Certificate.pdf",
+      "category": "certificates",
+      "subtype": "internship_certificate",
+      "folder": "Downloads",
+      "file_type": "pdf",
+      "modified_at": "2026-04-02",
+      "ocr_text": "this is to certify internship completed",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    },
+    {
+      "id": "D13",
+      "filename": "Document_1.pdf",
+      "category": "other",
+      "subtype": "unclassified",
+      "folder": "Downloads",
+      "file_type": "pdf",
+      "modified_at": "2026-10-07",
+      "ocr_text": "d0cum3nt ln0 x7",
+      "favorite": false,
+      "needs_review": true,
+      "person_hint": null,
+      "classification_source": "none"
+    },
+    {
+      "id": "D14",
+      "filename": "scan_0007.jpg",
+      "category": "other",
+      "subtype": "unclassified",
+      "folder": "Downloads",
+      "file_type": "jpg",
+      "modified_at": "2026-10-06",
+      "ocr_text": "",
+      "favorite": false,
+      "needs_review": true,
+      "person_hint": null,
+      "classification_source": "none"
+    },
+    {
+      "id": "D15",
+      "filename": "Screenshot_20261004.png",
+      "category": "other",
+      "subtype": "unclassified",
+      "folder": "Downloads",
+      "file_type": "png",
+      "modified_at": "2026-10-04",
+      "ocr_text": "chat screenshot",
+      "favorite": false,
+      "needs_review": false,
+      "person_hint": null,
+      "classification_source": "filename"
+    }
+  ],
+  "test_cases": [
+    {
+      "test_id": "T01",
+      "query": "Show my identity documents",
+      "language": "en",
+      "expected_intent": "find_by_category",
+      "expected_filters": {
+        "categories": [
+          "identity"
+        ]
+      },
+      "expected_result_ids": [
+        "D01",
+        "D02",
+        "D03"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D04",
+        "D05"
+      ],
+      "note": "Core requirement. Passbook D04 contains name, address and 'aadhaar' text but is finance."
+    },
+    {
+      "test_id": "T02",
+      "query": "Give me my ID proofs",
+      "language": "en",
+      "expected_intent": "find_by_category",
+      "expected_filters": {
+        "categories": [
+          "identity"
+        ]
+      },
+      "expected_result_ids": [
+        "D01",
+        "D02",
+        "D03"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D04"
+      ]
+    },
+    {
+      "test_id": "T03",
+      "query": "मेरे identity documents दिखाओ",
+      "language": "hi",
+      "expected_intent": "find_by_category",
+      "expected_filters": {
+        "categories": [
+          "identity"
+        ]
+      },
+      "expected_result_ids": [
+        "D01",
+        "D02",
+        "D03"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D04"
+      ],
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T04",
+      "query": "મારા ઓળખના ડોક્યુમેન્ટ બતાવ",
+      "language": "gu",
+      "expected_intent": "find_by_category",
+      "expected_filters": {
+        "categories": [
+          "identity"
+        ]
+      },
+      "expected_result_ids": [
+        "D01",
+        "D02",
+        "D03"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D04"
+      ],
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T05",
+      "query": "Mara bank na documents batav",
+      "language": "en_gu_mixed",
+      "expected_intent": "find_by_document_group",
+      "expected_filters": {
+        "subtypes": [
+          "finance.passbook",
+          "finance.bank_statement"
+        ]
+      },
+      "expected_result_ids": [
+        "D04",
+        "D05"
+      ],
+      "expected_behavior": "results",
+      "ordered": true,
+      "must_not_include": [
+        "D08",
+        "D09",
+        "D10"
+      ],
+      "note": "Bank group excludes invoice, ITR and Form 16.",
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T06",
+      "query": "mera driving license dikhao",
+      "language": "en_hi_mixed",
+      "expected_intent": "find_by_subtype",
+      "expected_filters": {
+        "subtypes": [
+          "identity.driving_license"
+        ]
+      },
+      "expected_result_ids": [
+        "D03"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "'mera' adds no person filter in v1.",
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T07",
+      "query": "Jaimin nu license batav",
+      "language": "en_gu_mixed",
+      "expected_intent": "find_for_person",
+      "expected_filters": {
+        "subtypes": [
+          "identity.driving_license"
+        ],
+        "person_terms": [
+          "jaimin"
+        ]
+      },
+      "expected_result_ids": [
+        "D03"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [],
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T08",
+      "query": "Show Rahul's driving license",
+      "language": "en",
+      "expected_intent": "find_for_person",
+      "expected_filters": {
+        "subtypes": [
+          "identity.driving_license"
+        ],
+        "person_terms": [
+          "rahul"
+        ]
+      },
+      "expected_result_ids": [],
+      "expected_behavior": "no_result",
+      "ordered": false,
+      "must_not_include": [
+        "D03",
+        "D01",
+        "D02"
+      ],
+      "note": "Only DL belongs to Jaimin. Must not substitute."
+    },
+    {
+      "test_id": "T09",
+      "query": "Show my passport",
+      "language": "en",
+      "expected_intent": "find_by_subtype",
+      "expected_filters": {
+        "subtypes": [
+          "identity.passport"
+        ]
+      },
+      "expected_result_ids": [],
+      "expected_behavior": "no_result",
+      "ordered": false,
+      "must_not_include": [
+        "D01",
+        "D02",
+        "D03"
+      ],
+      "note": "No passport indexed; other identity documents must not be returned as a substitute."
+    },
+    {
+      "test_id": "T10",
+      "query": "Show my insurance documents",
+      "language": "en",
+      "expected_intent": "unsupported_domain_request",
+      "expected_filters": {},
+      "expected_result_ids": null,
+      "expected_behavior": "clarify_unsupported_domain",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "Expected response key: domain_not_supported. No files returned."
+    },
+    {
+      "test_id": "T11",
+      "query": "Show tax documents",
+      "language": "en",
+      "expected_intent": "find_by_document_group",
+      "expected_filters": {
+        "subtypes": [
+          "finance.itr",
+          "finance.form_16",
+          "finance.gst_filing"
+        ]
+      },
+      "expected_result_ids": [
+        "D09",
+        "D10"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D02"
+      ],
+      "note": "PAN is identity and is not added unless the user asks for PAN."
+    },
+    {
+      "test_id": "T12",
+      "query": "Show all my documents",
+      "language": "en",
+      "expected_intent": "find_all_documents",
+      "expected_filters": {},
+      "expected_result_ids": "ALL",
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "Grouped by category; ALL = every fixture document."
+    },
+    {
+      "test_id": "T13",
+      "query": "documents",
+      "language": "en",
+      "expected_intent": "clarify_request",
+      "expected_filters": {},
+      "expected_result_ids": null,
+      "expected_behavior": "clarify",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "Expected response key: which_category. No results shown."
+    },
+    {
+      "test_id": "T14",
+      "query": "Show my favorites",
+      "language": "en",
+      "expected_intent": "find_favorites",
+      "expected_filters": {
+        "favorite": true
+      },
+      "expected_result_ids": [
+        "D01",
+        "D06"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": []
+    },
+    {
+      "test_id": "T15",
+      "query": "Show recent documents",
+      "language": "en",
+      "expected_intent": "find_recent",
+      "expected_filters": {
+        "recent_days": 7
+      },
+      "expected_result_ids": [
+        "D07",
+        "D13",
+        "D14",
+        "D04",
+        "D15",
+        "D08",
+        "D05"
+      ],
+      "expected_behavior": "results",
+      "ordered": true,
+      "must_not_include": [],
+      "note": "Reference date 2026-10-09, window 7 days, newest first."
+    },
+    {
+      "test_id": "T16",
+      "query": "Show PDFs in Downloads",
+      "language": "en",
+      "expected_intent": "multi_constraint",
+      "expected_filters": {
+        "file_type": "pdf",
+        "folder": "Downloads"
+      },
+      "expected_result_ids": [
+        "D13",
+        "D01",
+        "D03",
+        "D12"
+      ],
+      "expected_behavior": "results",
+      "ordered": true,
+      "must_not_include": [
+        "D04",
+        "D14"
+      ]
+    },
+    {
+      "test_id": "T17",
+      "query": "Show education documents from this month",
+      "language": "en",
+      "expected_intent": "multi_constraint",
+      "expected_filters": {
+        "categories": [
+          "education"
+        ],
+        "date_from": "2026-10-01",
+        "date_to": "2026-10-09"
+      },
+      "expected_result_ids": [
+        "D07"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D06"
+      ]
+    },
+    {
+      "test_id": "T18",
+      "query": "Find invoice 1042",
+      "language": "en",
+      "expected_intent": "find_by_name",
+      "expected_filters": {
+        "name_terms": [
+          "invoice",
+          "1042"
+        ]
+      },
+      "expected_result_ids": [
+        "D08"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": []
+    },
+    {
+      "test_id": "T19",
+      "query": "Find documents containing IFSC",
+      "language": "en",
+      "expected_intent": "find_by_text",
+      "expected_filters": {
+        "text_terms": [
+          "ifsc"
+        ]
+      },
+      "expected_result_ids": [
+        "D04",
+        "D05"
+      ],
+      "expected_behavior": "results",
+      "ordered": true,
+      "must_not_include": []
+    },
+    {
+      "test_id": "T20",
+      "query": "Search text Surat",
+      "language": "en",
+      "expected_intent": "find_by_text",
+      "expected_filters": {
+        "text_terms": [
+          "surat"
+        ]
+      },
+      "expected_result_ids": [
+        "D04"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": []
+    },
+    {
+      "test_id": "T21",
+      "query": "Open the file named Document 1",
+      "language": "en",
+      "expected_intent": "find_by_name",
+      "expected_filters": {
+        "name_terms": [
+          "document",
+          "1"
+        ]
+      },
+      "expected_result_ids": [
+        "D13"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "Noisy OCR file is still findable by name."
+    },
+    {
+      "test_id": "T22",
+      "query": "Show documents that need review",
+      "language": "en",
+      "expected_intent": "find_needs_review",
+      "expected_filters": {
+        "needs_review": true
+      },
+      "expected_result_ids": [
+        "D13",
+        "D14"
+      ],
+      "expected_behavior": "results",
+      "ordered": true,
+      "must_not_include": []
+    },
+    {
+      "test_id": "T23",
+      "query": "Find documents containing Aadhaar",
+      "language": "en",
+      "expected_intent": "find_by_text",
+      "expected_filters": {
+        "text_terms": [
+          "aadhaar"
+        ]
+      },
+      "expected_result_ids": [
+        "D01",
+        "D04"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D13",
+        "D14"
+      ],
+      "note": "Text search is explicit: passbook D04 appears because its text says aadhaar, with its real category shown. Empty/noisy OCR files never match."
+    },
+    {
+      "test_id": "T24",
+      "query": "scan 0007 nam ni file batav",
+      "language": "en_gu_mixed",
+      "expected_intent": "find_by_name",
+      "expected_filters": {
+        "name_terms": [
+          "scan",
+          "0007"
+        ]
+      },
+      "expected_result_ids": [
+        "D14"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "Empty OCR: only name search works.",
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T25",
+      "query": "Why is the passbook in finance?",
+      "language": "en",
+      "expected_intent": "explain_category",
+      "expected_filters": {},
+      "expected_result_ids": null,
+      "expected_behavior": "explain",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "Status partial: answer from classification_source and the primary-category rule. Must not display OCR text."
+    },
+    {
+      "test_id": "T26",
+      "query": "Show my identity and education documents",
+      "language": "en",
+      "expected_intent": "multi_constraint",
+      "expected_filters": {
+        "any_of": [
+          {
+            "categories": [
+              "identity"
+            ]
+          },
+          {
+            "categories": [
+              "education"
+            ]
+          }
+        ]
+      },
+      "expected_result_ids": [
+        "D01",
+        "D02",
+        "D03",
+        "D06",
+        "D07"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D04"
+      ]
+    },
+    {
+      "test_id": "T27",
+      "query": "How many documents do I have?",
+      "language": "en",
+      "expected_intent": "count_documents",
+      "expected_filters": {},
+      "expected_result_ids": "ALL",
+      "expected_behavior": "count",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "Expected count equals number of fixture documents (15)."
+    },
+    {
+      "test_id": "T28",
+      "query": "Show my identity documents",
+      "language": "en",
+      "expected_intent": "find_by_category",
+      "expected_filters": {
+        "categories": [
+          "identity"
+        ]
+      },
+      "expected_result_ids": [],
+      "expected_behavior": "no_result",
+      "ordered": false,
+      "must_not_include": [
+        "D04",
+        "D05"
+      ],
+      "fixture_subset": [
+        "D04",
+        "D05"
+      ],
+      "note": "CRITICAL: only a passbook and a statement exist. Must say no identity documents; must not return the passbook."
+    },
+    {
+      "test_id": "T29",
+      "query": "મારું આધાર કાર્ડ બતાવ",
+      "language": "gu",
+      "expected_intent": "find_by_subtype",
+      "expected_filters": {
+        "subtypes": [
+          "identity.aadhaar"
+        ]
+      },
+      "expected_result_ids": [
+        "D01"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D04"
+      ],
+      "note": "Subtype query excludes the passbook even though its text mentions aadhaar.",
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T30",
+      "query": "मेरा पैन कार्ड दिखाओ",
+      "language": "hi",
+      "expected_intent": "find_by_subtype",
+      "expected_filters": {
+        "subtypes": [
+          "identity.pan"
+        ]
+      },
+      "expected_result_ids": [
+        "D02"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [],
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T31",
+      "query": "Mara marksheet batav",
+      "language": "en_gu_mixed",
+      "expected_intent": "find_by_subtype",
+      "expected_filters": {
+        "subtypes": [
+          "education.marksheet"
+        ]
+      },
+      "expected_result_ids": [
+        "D06"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [],
+      "needs_human_review": true
+    },
+    {
+      "test_id": "T32",
+      "query": "Show my aadhar card",
+      "language": "en",
+      "expected_intent": "find_by_subtype",
+      "expected_filters": {
+        "subtypes": [
+          "identity.aadhaar"
+        ]
+      },
+      "expected_result_ids": [
+        "D01"
+      ],
+      "expected_behavior": "results",
+      "ordered": false,
+      "must_not_include": [
+        "D04"
+      ],
+      "note": "Spelling variant."
+    },
+    {
+      "test_id": "T33",
+      "query": "Find documents containing document",
+      "language": "en",
+      "expected_intent": "find_by_text",
+      "expected_filters": {
+        "text_terms": [
+          "document"
+        ]
+      },
+      "expected_result_ids": [],
+      "expected_behavior": "no_result",
+      "ordered": false,
+      "must_not_include": [],
+      "note": "Noisy OCR 'd0cum3nt' does not match; response should suggest name search."
+    }
+  ]
+}

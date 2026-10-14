@@ -35,4 +35,38 @@ class ColorSystemTest {
         assertEquals(CategoryAccentOther, getCategoryAccentColor("unknown_cat"))
         assertEquals(CategoryAccentOther, getCategoryAccentColor(null))
     }
+
+    @Test
+    fun zenvoraColors_lightModeContract() {
+        val light = com.zenvora.app.core.designsystem.theme.ZenvoraLightColors
+        org.junit.Assert.assertFalse(light.isDark)
+        assertEquals(androidx.compose.ui.graphics.Color.White, light.surface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF6F8FC), light.canvas)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF1B2540), light.textPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF64708A), light.textSecondary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFE2E8F0), light.border)
+    }
+
+    @Test
+    fun zenvoraColors_darkModeContract() {
+        val dark = com.zenvora.app.core.designsystem.theme.ZenvoraDarkColors
+        org.junit.Assert.assertTrue(dark.isDark)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF161D33), dark.surface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF0E1424), dark.canvas)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF8FAFC), dark.textPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF94A3B8), dark.textSecondary)
+        assertEquals(androidx.compose.ui.graphics.Color(0x1FFFFFFF), dark.border)
+    }
+
+    @Test
+    fun materialTheme_colorSchemes_alignWithZenvoraSemanticSurfaces() {
+        val lightScheme = com.zenvora.app.core.designsystem.theme.LightColorScheme
+        val darkScheme = com.zenvora.app.core.designsystem.theme.DarkColorScheme
+
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), lightScheme.surface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF6F8FC), lightScheme.background)
+
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF161D33), darkScheme.surface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF0E1424), darkScheme.background)
+    }
 }

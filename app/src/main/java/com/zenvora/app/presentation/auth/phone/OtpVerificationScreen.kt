@@ -1,5 +1,6 @@
 package com.zenvora.app.presentation.auth.phone
 
+import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,26 +15,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,41 +49,40 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
-import com.zenvora.app.core.designsystem.theme.SecondaryAccent
-import kotlinx.coroutines.delay
+import com.zenvora.app.presentation.auth.AuthViewModel
 
+/**
+ * Screen for verifying 6-digit SMS OTP using Firebase Phone Authentication.
+ * Handles countdown, resend token, real code verification, rate limits, and error recovery.
+ */
 @Composable
 fun OtpVerificationScreen(
     phoneNumber: String,
     onNavigateBack: () -> Unit,
     onVerifySuccess: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: AuthViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
     var otp by remember { mutableStateOf("") }
-    var countdownSeconds by remember { mutableIntStateOf(30) }
-
-    LaunchedEffect(countdownSeconds) {
-        if (countdownSeconds > 0) {
-            delay(1000)
-            countdownSeconds -= 1
-        }
-    }
+    val scrollState = rememberScrollState()
 
     fun handleDigit(digit: String) {
-        if (otp.length < 6) {
-            otp += digit
-            if (otp.length == 6) {
-                // Auto verify
-                onVerifySuccess()
+        if (otp.length < 6 && !uiState.isLoading) {
+            val newOtp = otp + digit
+            otp = newOtp
+            if (newOtp.length == 6) {
+                viewModel.verifyOtp(newOtp, onVerifySuccess)
             }
         }
     }
 
     fun handleBackspace() {
-        if (otp.isNotEmpty()) {
+        if (otp.isNotEmpty() && !uiState.isLoading) {
             otp = otp.dropLast(1)
         }
     }
@@ -89,8 +91,9 @@ fun OtpVerificationScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Header: title = "Sign in"
             Row(
@@ -109,7 +112,7 @@ fun OtpVerificationScreen(
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.size(8.dp))
                 Text(
                     text = "Sign in",
                     fontSize = 18.sp,
@@ -117,6 +120,8 @@ fun OtpVerificationScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             // Body Context
             Column(
@@ -199,7 +204,11 @@ fun OtpVerificationScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (countdownSeconds > 0) "Resend in 00:${countdownSeconds.toString().padStart(2, '0')}" else "Code expired",
+                            text = if (uiState.countdownSeconds > 0) {
+                                "Resend in 00:${uiState.countdownSeconds.toString().padStart(2, '0')}"
+                            } else {
+                                "Code expired or not received"
+                            },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -207,29 +216,35 @@ fun OtpVerificationScreen(
 
                     TextButton(
                         onClick = {
-                            if (countdownSeconds == 0) {
-                                countdownSeconds = 30
-                                Toast.makeText(context, "New OTP sent!", Toast.LENGTH_SHORT).show()
+                            if (uiState.countdownSeconds == 0) {
+                                val activity = context as? Activity
+                                if (activity != null) {
+                                    viewModel.resendOtp(phoneNumber, activity)
+                                } else {
+                                    Toast.makeText(context, "Activity context unavailable.", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
-                        enabled = countdownSeconds == 0
+                        enabled = uiState.countdownSeconds == 0 && !uiState.isLoading
                     ) {
                         Text(
                             text = "Resend OTP",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (countdownSeconds == 0) PrimaryAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            color = if (uiState.countdownSeconds == 0) PrimaryAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                         )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             // Keypad
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val rows = listOf(
@@ -240,7 +255,7 @@ fun OtpVerificationScreen(
 
                 rows.forEach { row ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -248,7 +263,7 @@ fun OtpVerificationScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp)
+                                    .height(50.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surface)
                                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), CircleShape)
@@ -267,7 +282,7 @@ fun OtpVerificationScreen(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -275,7 +290,7 @@ fun OtpVerificationScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp)
+                            .height(50.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface)
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), CircleShape)
@@ -292,7 +307,7 @@ fun OtpVerificationScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp)
+                            .height(50.dp)
                             .clip(CircleShape)
                             .clickable { handleBackspace() },
                         contentAlignment = Alignment.Center
@@ -307,6 +322,8 @@ fun OtpVerificationScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(18.dp))
+
             // Bottom verify CTA
             Column(
                 modifier = Modifier
@@ -318,11 +335,12 @@ fun OtpVerificationScreen(
                 Button(
                     onClick = {
                         if (otp.length == 6) {
-                            onVerifySuccess()
+                            viewModel.verifyOtp(otp, onVerifySuccess)
                         } else {
-                            Toast.makeText(context, "Enter all 6 digits", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Please enter all 6 digits of the OTP code.", Toast.LENGTH_SHORT).show()
                         }
                     },
+                    enabled = !uiState.isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
@@ -332,20 +350,28 @@ fun OtpVerificationScreen(
                         contentColor = Color.White
                     )
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Verify & Continue",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
                         )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Verify & Continue",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
@@ -366,6 +392,20 @@ fun OtpVerificationScreen(
                     )
                 }
             }
+        }
+
+        // Error Dialog
+        if (uiState.errorMessage != null) {
+            AlertDialog(
+                onDismissRequest = { viewModel.clearError() },
+                title = { Text("Verification Notice", fontWeight = FontWeight.Bold) },
+                text = { Text(uiState.errorMessage ?: "") },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.clearError() }) {
+                        Text("OK")
+                    }
+                }
+            )
         }
     }
 }

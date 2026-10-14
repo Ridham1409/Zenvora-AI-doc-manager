@@ -243,3 +243,91 @@ object ZenvoraColors {
     val Unsorted = CategoryUnsorted
 }
 
+// ==========================================
+// CENTRALIZED SEMANTIC COLOR PALETTE
+// ==========================================
+@androidx.compose.runtime.Immutable
+data class ZenvoraColorScheme(
+    val isDark: Boolean,
+    val canvas: Color,
+    val surface: Color,
+    val surfaceVariant: Color,
+    val surfaceElevated: Color,
+    val surfaceActive: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    val border: Color,
+    val borderHighlight: Color,
+    val divider: Color,
+    val primary: Color,
+    val secondary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val inputBackground: Color,
+    val inputBorder: Color,
+    val inputPlaceholder: Color,
+    val success: Color,
+    val warning: Color,
+    val error: Color,
+    val info: Color
+) {
+    val textMuted: Color get() = textTertiary
+}
+
+val ZenvoraLightColors = ZenvoraColorScheme(
+    isDark = false,
+    canvas = LightCanvas,                       // #F6F8FC Cool Off-White Canvas (Level 0)
+    surface = Color(0xFFFFFFFF),                // #FFFFFF Surface Card (Level 1)
+    surfaceVariant = Color(0xFFF1F5F9),         // #F1F5F9 Level 2 Secondary Surface
+    surfaceElevated = Color(0xFFFFFFFF),        // #FFFFFF Level 3 Elevated Dialogs & Sheets
+    surfaceActive = Color(0xFFE2E8F0),          // Level 2 Active States
+    textPrimary = LightTextPrimary,             // #1B2540 Deep Crisp Navy
+    textSecondary = LightTextSecondary,         // #64708A Slate
+    textTertiary = LightTextTertiary,           // #94A3B8 Slate 400
+    border = LightBorder,                       // #E2E8F0
+    borderHighlight = Color(0xFFCBD5E1),        // Slightly darker border for contrast
+    divider = Color(0xFFE2E8F0),
+    primary = PrimaryAccent,                    // #2D5FD8 Royal Blue
+    secondary = SecondaryAccent,                // #4FC3F0 Sky Cyan
+    primaryContainer = Color(0xFFE2E6FF),
+    onPrimaryContainer = PrimaryAccent,
+    inputBackground = Color(0xFFFFFFFF),        // #FFFFFF Crisp input background
+    inputBorder = LightBorder,                  // #E2E8F0
+    inputPlaceholder = LightTextSecondary,      // #64708A
+    success = SemanticSuccess,                  // #22C55E
+    warning = SemanticWarning,                  // #F59E0B
+    error = SemanticError,                      // #EF4444
+    info = PrimaryAccent
+)
+
+val ZenvoraDarkColors = ZenvoraColorScheme(
+    isDark = true,
+    canvas = DarkCanvas,                        // #0E1424 Deep Space Navy Level 0
+    surface = DarkSurfaceCard,                  // #161D33 Surface Container Level 1
+    surfaceVariant = DarkSurfaceActive,         // #1B2540 Active Surface Level 2
+    surfaceElevated = DarkSurfaceElevated,      // #1F2947 Elevated Surface Level 3
+    surfaceActive = DarkSurfaceActive,          // #1B2540
+    textPrimary = DarkTextPrimary,              // #F8FAFC Crisp white slate 50
+    textSecondary = DarkTextSecondary,          // #94A3B8 Slate 400
+    textTertiary = DarkTextTertiary,            // #64748B Slate 500
+    border = Color(0x1FFFFFFF),                 // 12% white outline
+    borderHighlight = Color(0x28FFFFFF),        // 16% white top highlight
+    divider = Color(0x14FFFFFF),
+    primary = PrimaryAccent,                    // #2D5FD8
+    secondary = SecondaryAccent,                // #4FC3F0
+    primaryContainer = DarkSurfaceElevated,
+    onPrimaryContainer = Color(0xFFE2E6FF),
+    inputBackground = DarkSurfaceCard,          // #161D33
+    inputBorder = Color(0x28FFFFFF),
+    inputPlaceholder = DarkTextSecondary,
+    success = SemanticSuccess,
+    warning = SemanticWarning,
+    error = SemanticError,
+    info = PrimaryAccent
+)
+
+val LocalZenvoraColors = androidx.compose.runtime.staticCompositionLocalOf<ZenvoraColorScheme> {
+    ZenvoraLightColors
+}
+
