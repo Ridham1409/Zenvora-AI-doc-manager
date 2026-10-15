@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Lock
@@ -50,17 +51,40 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Approval
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import coil3.compose.AsyncImage
@@ -101,6 +125,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -126,6 +151,7 @@ import com.zenvora.app.core.util.DocumentShareManager
 @Composable
 fun PdfViewerScreen(
     onNavigateBack: () -> Unit,
+    onOpenPdfEditor: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: PdfViewerViewModel = hiltViewModel()
 ) {
@@ -187,6 +213,17 @@ fun PdfViewerScreen(
     // Password Prompt State
     var enteredPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+
+    // Signature, Stamp & Watermark Dialog States
+    var showSignatureDialog by remember { mutableStateOf(false) }
+    var showSignaturePlacementDialog by remember { mutableStateOf(false) }
+    var pendingSignatureBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showStampDialog by remember { mutableStateOf(false) }
+    var showWatermarkDialog by remember { mutableStateOf(false) }
+
+    // In-Document Search State
+    var showSearchBar by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     ZenvoraBackground {
         Box(modifier = modifier.fillMaxSize()) {
@@ -303,12 +340,133 @@ fun PdfViewerScreen(
                                     tint = MaterialTheme.colorScheme.onBackground
                                 )
                             }
+
+                            // Open Advanced PDF Editor
+                            IconButton(
+                                onClick = {
+                                    onOpenPdfEditor(doc.id)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit PDF",
+                                    tint = PrimaryAccent
+                                )
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
                     )
                 )
+
+                // In-Document Search Panel
+                AnimatedVisibility(
+                    visible = showSearchBar,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search text in document...") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Search, contentDescription = null, tint = PrimaryAccent)
+                                },
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (searchQuery.isNotEmpty()) {
+                                            IconButton(onClick = { searchQuery = "" }) {
+                                                Icon(Icons.Default.Close, contentDescription = "Clear")
+                                            }
+                                        }
+                                        IconButton(onClick = {
+                                            showSearchBar = false
+                                            searchQuery = ""
+                                        }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Close search")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Search Results Summary
+                            val docText = state.document?.extractedText
+                            if (searchQuery.isNotBlank()) {
+                                if (!docText.isNullOrBlank()) {
+                                    val lines = docText.lines().filter { it.contains(searchQuery, ignoreCase = true) }
+                                    Text(
+                                        text = if (lines.isEmpty()) "No matches found" else "${lines.size} match(es) found",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (lines.isEmpty()) MaterialTheme.colorScheme.error else PrimaryAccent,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
+                                    if (lines.isNotEmpty()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 140.dp)
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(top = 4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            lines.take(5).forEach { matchLine ->
+                                                Text(
+                                                    text = "• ${matchLine.trim()}",
+                                                    fontSize = 12.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (lines.size > 5) {
+                                                Text(
+                                                    text = "+ ${lines.size - 5} more matches",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "OCR text not extracted yet",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        TextButton(
+                                            onClick = { viewModel.extractOcr(context) },
+                                            enabled = !state.isExtractingOcr
+                                        ) {
+                                            if (state.isExtractingOcr) {
+                                                CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
+                                            } else {
+                                                Text("Extract OCR", fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // Main PDF Content
                 Box(
@@ -400,8 +558,7 @@ fun PdfViewerScreen(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(bottom = 16.dp)
+                                .padding(bottom = 12.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(50))
@@ -415,6 +572,209 @@ fun PdfViewerScreen(
                             )
                         }
                     }
+                }
+
+                // Bottom Action Toolbar (Horizontally scrollable with 11 tools)
+                if (!state.isLoading && state.errorMessage == null) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                        shadowElevation = 8.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val hasPages = state.pageCount > 0
+                            val currentPageIdx = (visiblePageIndex - 1).coerceAtLeast(0)
+
+                            // 1. Crop
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.Crop,
+                                label = "Crop",
+                                enabled = hasPages,
+                                onClick = {
+                                    state.document?.id?.let { onOpenPdfEditor(it) }
+                                }
+                            )
+
+                            // 2. Rotate
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.RotateRight,
+                                label = "Rotate",
+                                enabled = hasPages,
+                                onClick = {
+                                    viewModel.rotatePage(currentPageIdx, context)
+                                }
+                            )
+
+                            // 3. Filter
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.AutoFixHigh,
+                                label = "Filter",
+                                enabled = hasPages,
+                                onClick = {
+                                    state.document?.id?.let { onOpenPdfEditor(it) }
+                                }
+                            )
+
+                            // 4. Adjust
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.Tune,
+                                label = "Adjust",
+                                enabled = hasPages,
+                                onClick = {
+                                    state.document?.id?.let { onOpenPdfEditor(it) }
+                                }
+                            )
+
+                            // 5. Annotate
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.Edit,
+                                label = "Annotate",
+                                enabled = hasPages,
+                                onClick = {
+                                    state.document?.id?.let { onOpenPdfEditor(it) }
+                                }
+                            )
+
+                            // 6. Signature
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.Draw,
+                                label = "Signature",
+                                enabled = hasPages,
+                                onClick = { showSignatureDialog = true }
+                            )
+
+                            // 7. Stamp
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.Approval,
+                                label = "Stamp",
+                                enabled = hasPages,
+                                onClick = { showStampDialog = true }
+                            )
+
+                            // 8. Watermark
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.BrandingWatermark,
+                                label = "Watermark",
+                                enabled = hasPages,
+                                onClick = { showWatermarkDialog = true }
+                            )
+
+                            // 9. Cutout
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.ContentCut,
+                                label = "Cutout",
+                                enabled = hasPages,
+                                onClick = {
+                                    state.document?.id?.let { onOpenPdfEditor(it) }
+                                }
+                            )
+
+                            // 10. Background
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.FormatColorFill,
+                                label = "Background",
+                                enabled = hasPages,
+                                onClick = {
+                                    state.document?.id?.let { onOpenPdfEditor(it) }
+                                }
+                            )
+
+                            // 11. Compress
+                            PdfViewerToolbarButton(
+                                icon = Icons.Default.Compress,
+                                label = "Compress",
+                                enabled = hasPages,
+                                onClick = {
+                                    viewModel.compressPdf(context)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1. Signature Capture Dialog
+            if (showSignatureDialog) {
+                SignatureCaptureDialog(
+                    onDismissRequest = { showSignatureDialog = false },
+                    onSaveSignature = { signatureBmp ->
+                        pendingSignatureBitmap = signatureBmp
+                        showSignatureDialog = false
+                        showSignaturePlacementDialog = true
+                    }
+                )
+            }
+
+            // 1b. Interactive Signature Placement Dialog
+            if (showSignaturePlacementDialog && pendingSignatureBitmap != null) {
+                viewModel.getActiveFile()?.let { file ->
+                    val pageIdx = (visiblePageIndex - 1).coerceAtLeast(0)
+                    PdfSignaturePlacementDialog(
+                        pdfFile = file,
+                        targetPageIndices = listOf(pageIdx),
+                        initialSignatureBitmap = pendingSignatureBitmap!!,
+                        pageEngine = viewModel.pageEngine,
+                        onDismissRequest = {
+                            showSignaturePlacementDialog = false
+                            pendingSignatureBitmap = null
+                        },
+                        onSignatureApplied = {
+                            showSignaturePlacementDialog = false
+                            pendingSignatureBitmap = null
+                            viewModel.reloadDocument(context)
+                            Toast.makeText(context, "Signature applied to PDF", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            }
+
+            // 2. Stamp Dialog
+            if (showStampDialog) {
+                viewModel.getActiveFile()?.let { file ->
+                    val pageIdx = (visiblePageIndex - 1).coerceAtLeast(0)
+                    PdfStampDialog(
+                        pdfFile = file,
+                        currentPageIndex = pageIdx,
+                        pageCount = state.pageCount,
+                        pageEngine = viewModel.pageEngine,
+                        onDismissRequest = { showStampDialog = false },
+                        onStampApplied = {
+                            showStampDialog = false
+                            viewModel.reloadDocument(context)
+                            Toast.makeText(context, "Stamp applied to PDF", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            }
+
+            // 3. Watermark Dialog
+            if (showWatermarkDialog) {
+                viewModel.getActiveFile()?.let { file ->
+                    val pageIdx = (visiblePageIndex - 1).coerceAtLeast(0)
+                    PdfWatermarkDialog(
+                        pdfFile = file,
+                        currentPageIndex = pageIdx,
+                        pageCount = state.pageCount,
+                        pageEngine = viewModel.pageEngine,
+                        onDismissRequest = { showWatermarkDialog = false },
+                        onWatermarkApplied = {
+                            showWatermarkDialog = false
+                            viewModel.reloadDocument(context)
+                            Toast.makeText(context, "Watermark applied to PDF", Toast.LENGTH_SHORT).show()
+                        }
+                    )
                 }
             }
 
@@ -943,7 +1303,7 @@ private fun PdfPageCard(
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-            // Discrete double-tap zoom gesture (toggle between 1.0x and 2.5x) without consuming vertical drags
+            // Discrete double-tap zoom gesture (toggle between 1.0x and 2.5x)
             .pointerInput(pageIndex) {
                 detectTapGestures(
                     onDoubleTap = {
@@ -957,60 +1317,24 @@ private fun PdfPageCard(
                     }
                 )
             }
-            // Smooth two-finger pinch-to-zoom from 1.0x and single-finger pan when zoomed in.
-            // When pageScale <= 1.05f and only 1 finger is down, events are unconsumed so LazyColumn scrolls smoothly!
+            // Smooth two-finger pinch-to-zoom and pan when zoomed in
             .pointerInput(pageIndex) {
-                awaitEachGesture {
-                    do {
-                        val event = awaitPointerEvent()
-                        val activePointers = event.changes.filter { it.pressed }
-                        val count = activePointers.size
-
-                        if (count >= 2) {
-                            // Two-finger pinch-to-zoom
-                            val p1 = activePointers[0].position
-                            val p2 = activePointers[1].position
-                            val prev1 = activePointers[0].previousPosition
-                            val prev2 = activePointers[1].previousPosition
-
-                            val currentDist = (p1 - p2).getDistance()
-                            val prevDist = (prev1 - prev2).getDistance()
-
-                            if (prevDist > 0f) {
-                                val zoom = currentDist / prevDist
-                                val newScale = (pageScale * zoom).coerceIn(1f, 4f)
-                                pageScale = newScale
-
-                                val centroid = (p1 + p2) / 2f
-                                val prevCentroid = (prev1 + prev2) / 2f
-                                val pan = centroid - prevCentroid
-
-                                val maxX = (size.width * (pageScale - 1f)) / 2f
-                                val maxY = (size.height * (pageScale - 1f)) / 2f
-                                pageOffsetX = (pageOffsetX + pan.x).coerceIn(-maxX, maxX)
-                                pageOffsetY = (pageOffsetY + pan.y).coerceIn(-maxY, maxY)
-                            }
-                            event.changes.forEach { it.consume() }
-                        } else if (count == 1) {
-                            if (pageScale > 1.05f) {
-                                val pointer = activePointers[0]
-                                val pan = pointer.position - pointer.previousPosition
-                                val maxX = (size.width * (pageScale - 1f)) / 2f
-                                val maxY = (size.height * (pageScale - 1f)) / 2f
-                                pageOffsetX = (pageOffsetX + pan.x).coerceIn(-maxX, maxX)
-                                pageOffsetY = (pageOffsetY + pan.y).coerceIn(-maxY, maxY)
-                                pointer.consume()
-                            }
-                        } else if (count == 0) {
-                            if (pageScale <= 1.05f) {
-                                pageScale = 1f
-                                pageOffsetX = 0f
-                                pageOffsetY = 0f
-                            }
-                        }
-                    } while (event.changes.any { it.pressed })
+                detectTransformGestures(panZoomLock = false) { _, pan, zoom, _ ->
+                    val newScale = (pageScale * zoom).coerceIn(1f, 4f)
+                    pageScale = newScale
+                    if (pageScale > 1.05f) {
+                        val maxX = (size.width * (pageScale - 1f)) / 2f
+                        val maxY = (size.height * (pageScale - 1f)) / 2f
+                        pageOffsetX = (pageOffsetX + pan.x).coerceIn(-maxX, maxX)
+                        pageOffsetY = (pageOffsetY + pan.y).coerceIn(-maxY, maxY)
+                    } else {
+                        pageScale = 1f
+                        pageOffsetX = 0f
+                        pageOffsetY = 0f
+                    }
                 }
             }
+            .clipToBounds()
             .graphicsLayer(
                 scaleX = pageScale,
                 scaleY = pageScale,
@@ -1053,5 +1377,241 @@ private fun PdfPageCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun SignatureCaptureDialog(
+    onDismissRequest: () -> Unit,
+    onSaveSignature: (Bitmap) -> Unit
+) {
+    val paths = remember { mutableStateListOf<List<Offset>>() }
+    var currentPath by remember { mutableStateOf<List<Offset>>(emptyList()) }
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Draw,
+                    contentDescription = null,
+                    tint = PrimaryAccent,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    text = "Sign Document",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Draw your signature below using your finger or stylus.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFFAFAFA))
+                        .border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                ) {
+                    androidx.compose.foundation.Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = { offset ->
+                                        currentPath = listOf(offset)
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        currentPath = currentPath + change.position
+                                    },
+                                    onDragEnd = {
+                                        if (currentPath.isNotEmpty()) {
+                                            paths.add(currentPath)
+                                            currentPath = emptyList()
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        currentPath = emptyList()
+                                    }
+                                )
+                            }
+                    ) {
+                        // Guideline for signing
+                        val lineY = size.height * 0.75f
+                        drawLine(
+                            color = Color.LightGray.copy(alpha = 0.6f),
+                            start = Offset(20f, lineY),
+                            end = Offset(size.width - 20f, lineY),
+                            strokeWidth = 2f
+                        )
+
+                        // Draw completed paths
+                        for (pts in paths) {
+                            if (pts.size > 1) {
+                                val p = androidx.compose.ui.graphics.Path()
+                                p.moveTo(pts.first().x, pts.first().y)
+                                for (i in 1 until pts.size) {
+                                    p.lineTo(pts[i].x, pts[i].y)
+                                }
+                                drawPath(
+                                    path = p,
+                                    color = Color.Black,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        width = 4f,
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round
+                                    )
+                                )
+                            }
+                        }
+
+                        // Draw active path
+                        if (currentPath.size > 1) {
+                            val p = androidx.compose.ui.graphics.Path()
+                            p.moveTo(currentPath.first().x, currentPath.first().y)
+                            for (i in 1 until currentPath.size) {
+                                p.lineTo(currentPath[i].x, currentPath[i].y)
+                            }
+                            drawPath(
+                                path = p,
+                                color = Color.Black,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                    width = 4f,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                        }
+                    }
+
+                    if (paths.isEmpty() && currentPath.isEmpty()) {
+                        Text(
+                            text = "Sign here",
+                            fontSize = 14.sp,
+                            color = Color.Gray.copy(alpha = 0.5f),
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = {
+                            paths.clear()
+                            currentPath = emptyList()
+                        },
+                        enabled = paths.isNotEmpty() || currentPath.isNotEmpty()
+                    ) {
+                        Text("Clear Signature", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val allStrokes = paths.toList()
+                    if (allStrokes.isEmpty()) return@Button
+                    val bmp = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
+                    val canvas = android.graphics.Canvas(bmp)
+                    val paint = android.graphics.Paint().apply {
+                        color = android.graphics.Color.BLACK
+                        strokeWidth = 6f
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                        strokeJoin = android.graphics.Paint.Join.ROUND
+                        isAntiAlias = true
+                    }
+
+                    var minX = Float.MAX_VALUE
+                    var minY = Float.MAX_VALUE
+                    var maxX = Float.MIN_VALUE
+                    var maxY = Float.MIN_VALUE
+                    for (stroke in allStrokes) {
+                        for (pt in stroke) {
+                            if (pt.x < minX) minX = pt.x
+                            if (pt.y < minY) minY = pt.y
+                            if (pt.x > maxX) maxX = pt.x
+                            if (pt.y > maxY) maxY = pt.y
+                        }
+                    }
+
+                    val origW = (maxX - minX).coerceAtLeast(10f)
+                    val origH = (maxY - minY).coerceAtLeast(10f)
+                    val scale = (500f / origW).coerceAtMost(220f / origH).coerceAtLeast(0.1f)
+                    val offsetX = (600f - origW * scale) / 2f - minX * scale
+                    val offsetY = (300f - origH * scale) / 2f - minY * scale
+
+                    for (stroke in allStrokes) {
+                        if (stroke.size > 1) {
+                            val path = android.graphics.Path()
+                            path.moveTo(stroke[0].x * scale + offsetX, stroke[0].y * scale + offsetY)
+                            for (i in 1 until stroke.size) {
+                                path.lineTo(stroke[i].x * scale + offsetX, stroke[i].y * scale + offsetY)
+                            }
+                            canvas.drawPath(path, paint)
+                        }
+                    }
+
+                    onSaveSignature(bmp)
+                    onDismissRequest()
+                },
+                enabled = paths.isNotEmpty(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+            ) {
+                Text("Apply Signature")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun PdfViewerToolbarButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        )
     }
 }

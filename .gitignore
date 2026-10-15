@@ -22,4 +22,9 @@ zen_ai_*.txt
 .gsd/
 repos/
 scratch/
+node_modules/
+.next/
+security-audit/
+*.jks
+*.keystore
 

@@ -14,6 +14,8 @@ import com.zenvora.app.data.local.pdf.PdfPageEngine
 import com.zenvora.app.data.local.pdf.PdfPageInfo
 import com.zenvora.app.data.local.storage.DocumentFileResolution
 import com.zenvora.app.data.local.storage.DocumentStorageManager
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.zenvora.app.data.local.storage.DocumentImporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +24,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
+
+enum class ShareFormat {
+    PDF,
+    JPEG,
+    PNG
+}
 
 data class PdfPageGalleryUiState(
     val document: DocumentEntity? = null,
@@ -35,7 +43,12 @@ data class PdfPageGalleryUiState(
     val previewPageIndex: Int? = null,
     val isExporting: Boolean = false,
     val exportProgress: String? = null,
-    val userFeedbackMessage: String? = null
+    val userFeedbackMessage: String? = null,
+    val showShareFormatSheet: Boolean = false,
+    val showEditorDialog: Boolean = false,
+    val editorSelectedIndices: List<Int> = emptyList(),
+    val editorCurrentPageIndex: Int? = null,
+    val editedPagesMap: Map<Int, Bitmap> = emptyMap()
 )
 
 @HiltViewModel
@@ -44,6 +57,7 @@ class PdfPageGalleryViewModel @Inject constructor(
     private val storageManager: DocumentStorageManager,
     private val pdfPageEngine: PdfPageEngine,
     private val dispatchers: DispatcherProvider,
+    private val documentImporter: DocumentImporter,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -163,11 +177,13 @@ class PdfPageGalleryViewModel @Inject constructor(
     }
 
     suspend fun getPageThumbnail(pageIndex: Int, targetWidth: Int = 480): Bitmap? {
+        _uiState.value.editedPagesMap[pageIndex]?.let { return it }
         val file = resolvedPdfFile ?: return null
         return pdfPageEngine.renderPageBitmap(file, pageIndex, targetWidth)
     }
 
     suspend fun getFullPageBitmap(pageIndex: Int, targetWidth: Int = 1200): Bitmap? {
+        _uiState.value.editedPagesMap[pageIndex]?.let { return it }
         val file = resolvedPdfFile ?: return null
         return pdfPageEngine.renderPageBitmap(file, pageIndex, targetWidth)
     }
@@ -232,114 +248,365 @@ class PdfPageGalleryViewModel @Inject constructor(
         }
     }
 
-    fun exportAndSharePdf(context: Context) {
-        val file = resolvedPdfFile ?: return
-        val doc = _uiState.value.document ?: return
-        val selectedIndices = _uiState.value.selectedPageIndices.sorted()
-        if (selectedIndices.isEmpty()) {
-            _uiState.value = _uiState.value.copy(userFeedbackMessage = "Please select at least one page")
+    fun openShareFormatSheet() {
+        if (_uiState.value.selectedPageIndices.isEmpty()) {
+            _uiState.value = _uiState.value.copy(userFeedbackMessage = "Please select at least one page to share")
             return
         }
+        _uiState.value = _uiState.value.copy(showShareFormatSheet = true)
+    }
 
-        viewModelScope.launch(dispatchers.io) {
+    fun closeShareFormatSheet() {
+        _uiState.value = _uiState.value.copy(showShareFormatSheet = false)
+    }
+
+    fun openEditorForSelection() {
+        val selected = _uiState.value.selectedPageIndices.sorted()
+        if (selected.isEmpty()) {
+            _uiState.value = _uiState.value.copy(userFeedbackMessage = "Select pages first to edit")
+            return
+        }
+        _uiState.value = _uiState.value.copy(
+            showEditorDialog = true,
+            editorSelectedIndices = selected,
+            editorCurrentPageIndex = selected.first()
+        )
+    }
+
+    fun openEditorForSinglePage(pageIndex: Int) {
+        if (pageIndex in 0 until _uiState.value.pageCount) {
             _uiState.value = _uiState.value.copy(
-                isExporting = true,
-                exportProgress = "Generating PDF (${selectedIndices.size} pages)..."
+                showEditorDialog = true,
+                editorSelectedIndices = listOf(pageIndex),
+                editorCurrentPageIndex = pageIndex
             )
-
-            val exportDir = File(context.cacheDir, "exported_pdfs").apply { mkdirs() }
-            val cleanName = doc.displayName.substringBeforeLast(".")
-                .replace(Regex("[/\\\\:*?\"<>|]"), "_")
-                .ifBlank { "Exported" }
-            val pagesSuffix = if (selectedIndices.size == 1) {
-                "page_${selectedIndices.first() + 1}"
-            } else {
-                "${selectedIndices.size}_pages"
-            }
-            val targetPdf = File(exportDir, "${cleanName}_${pagesSuffix}_${System.currentTimeMillis()}.pdf")
-
-            val result = pdfPageEngine.exportSelectedPagesToPdf(file, selectedIndices, targetPdf)
-            if (result.isSuccess) {
-                val exportedFile = result.getOrThrow()
-                withContext(dispatchers.main) {
-                    _uiState.value = _uiState.value.copy(
-                        isExporting = false,
-                        exportProgress = null,
-                        userFeedbackMessage = "PDF generated successfully"
-                    )
-                    DocumentShareManager.shareDocument(
-                        context = context,
-                        uriString = exportedFile.absolutePath,
-                        mimeType = "application/pdf",
-                        displayName = targetPdf.name
-                    )
-                }
-            } else {
-                _uiState.value = _uiState.value.copy(
-                    isExporting = false,
-                    exportProgress = null,
-                    userFeedbackMessage = "Failed to export PDF: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
-                )
-            }
         }
     }
 
-    fun exportAndShareImages(context: Context) {
+    fun closeEditor() {
+        _uiState.value = _uiState.value.copy(
+            showEditorDialog = false,
+            editorCurrentPageIndex = null,
+            editorSelectedIndices = emptyList()
+        )
+    }
+
+    fun setEditorCurrentPage(pageIndex: Int) {
+        if (pageIndex in _uiState.value.editorSelectedIndices) {
+            _uiState.value = _uiState.value.copy(editorCurrentPageIndex = pageIndex)
+        }
+    }
+
+    fun savePageEdit(pageIndex: Int, editedBitmap: Bitmap) {
+        val updatedMap = _uiState.value.editedPagesMap.toMutableMap()
+        updatedMap[pageIndex] = editedBitmap
+        _uiState.value = _uiState.value.copy(
+            editedPagesMap = updatedMap,
+            userFeedbackMessage = "Edits saved for Page ${pageIndex + 1}"
+        )
+    }
+
+    fun resetPageEdit(pageIndex: Int) {
+        val updatedMap = _uiState.value.editedPagesMap.toMutableMap()
+        updatedMap.remove(pageIndex)
+        _uiState.value = _uiState.value.copy(
+            editedPagesMap = updatedMap,
+            userFeedbackMessage = "Edits reset for Page ${pageIndex + 1}"
+        )
+    }
+
+    fun resetAllEdits() {
+        _uiState.value = _uiState.value.copy(
+            editedPagesMap = emptyMap(),
+            userFeedbackMessage = "All page edits reset"
+        )
+    }
+
+    fun exportAndShare(context: Context, format: ShareFormat, specificPageIndices: List<Int>? = null) {
         val file = resolvedPdfFile ?: return
         val doc = _uiState.value.document ?: return
-        val selectedIndices = _uiState.value.selectedPageIndices.sorted()
+        val selectedIndices = (specificPageIndices ?: _uiState.value.selectedPageIndices.toList()).sorted()
         if (selectedIndices.isEmpty()) {
             _uiState.value = _uiState.value.copy(userFeedbackMessage = "Please select at least one page")
             return
         }
 
+        closeShareFormatSheet()
+
         viewModelScope.launch(dispatchers.io) {
-            _uiState.value = _uiState.value.copy(
-                isExporting = true,
-                exportProgress = "Rendering ${selectedIndices.size} page image(s)..."
-            )
-
-            val exportDir = File(context.cacheDir, "exported_images/${System.currentTimeMillis()}").apply { mkdirs() }
-            val result = pdfPageEngine.exportSelectedPagesToImages(
-                sourceFile = file,
-                selectedPageIndices = selectedIndices,
-                outputDir = exportDir,
-                baseName = doc.displayName
-            )
-
-            if (result.isSuccess) {
-                val images = result.getOrThrow()
-                withContext(dispatchers.main) {
+            when (format) {
+                ShareFormat.PDF -> {
                     _uiState.value = _uiState.value.copy(
-                        isExporting = false,
-                        exportProgress = null,
-                        userFeedbackMessage = "${images.size} image(s) prepared for sharing"
+                        isExporting = true,
+                        exportProgress = "Generating PDF (${selectedIndices.size} pages)..."
                     )
-                    if (images.size == 1) {
-                        DocumentShareManager.shareDocument(
-                            context = context,
-                            uriString = images.first().absolutePath,
-                            mimeType = "image/jpeg",
-                            displayName = images.first().name
-                        )
+
+                    val exportDir = File(context.cacheDir, "exported_pdfs").apply { mkdirs() }
+                    val cleanName = doc.displayName.substringBeforeLast(".")
+                        .replace(Regex("[/\\\\:*?\"<>|]"), "_")
+                        .ifBlank { "Exported" }
+                    val pagesSuffix = if (selectedIndices.size == 1) {
+                        "page_${selectedIndices.first() + 1}"
                     } else {
-                        DocumentShareManager.shareMultipleDocuments(
-                            context = context,
-                            uriStrings = images.map { it.absolutePath },
-                            mimeType = "image/jpeg",
-                            title = "Share ${images.size} Pages from ${doc.displayName}"
+                        "${selectedIndices.size}_pages"
+                    }
+                    val targetPdf = File(exportDir, "${cleanName}_${pagesSuffix}_${System.currentTimeMillis()}.pdf")
+
+                    val result = pdfPageEngine.exportSelectedPagesToPdf(
+                        sourceFile = file,
+                        selectedPageIndices = selectedIndices,
+                        outputFile = targetPdf,
+                        editedBitmaps = _uiState.value.editedPagesMap
+                    )
+                    if (result.isSuccess) {
+                        val exportedFile = result.getOrThrow()
+                        withContext(dispatchers.main) {
+                            _uiState.value = _uiState.value.copy(
+                                isExporting = false,
+                                exportProgress = null,
+                                userFeedbackMessage = "PDF generated successfully"
+                            )
+                            DocumentShareManager.shareDocument(
+                                context = context,
+                                uriString = exportedFile.absolutePath,
+                                mimeType = "application/pdf",
+                                displayName = targetPdf.name
+                            )
+                        }
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isExporting = false,
+                            exportProgress = null,
+                            userFeedbackMessage = "Failed to export PDF: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
                         )
                     }
                 }
-            } else {
-                _uiState.value = _uiState.value.copy(
-                    isExporting = false,
-                    exportProgress = null,
-                    userFeedbackMessage = "Failed to export images: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
-                )
+
+                ShareFormat.JPEG -> {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = true,
+                        exportProgress = "Rendering ${selectedIndices.size} JPEG image(s)..."
+                    )
+
+                    val exportDir = File(context.cacheDir, "exported_images/${System.currentTimeMillis()}").apply { mkdirs() }
+                    val result = pdfPageEngine.exportSelectedPagesToImages(
+                        sourceFile = file,
+                        selectedPageIndices = selectedIndices,
+                        outputDir = exportDir,
+                        baseName = doc.displayName,
+                        format = com.zenvora.app.data.local.pdf.ImageExportFormat.JPEG,
+                        editedBitmaps = _uiState.value.editedPagesMap
+                    )
+
+                    if (result.isSuccess) {
+                        val images = result.getOrThrow()
+                        withContext(dispatchers.main) {
+                            _uiState.value = _uiState.value.copy(
+                                isExporting = false,
+                                exportProgress = null,
+                                userFeedbackMessage = "${images.size} JPEG image(s) prepared for sharing"
+                            )
+                            if (images.size == 1) {
+                                DocumentShareManager.shareDocument(
+                                    context = context,
+                                    uriString = images.first().absolutePath,
+                                    mimeType = "image/jpeg",
+                                    displayName = images.first().name
+                                )
+                            } else {
+                                DocumentShareManager.shareMultipleDocuments(
+                                    context = context,
+                                    uriStrings = images.map { it.absolutePath },
+                                    mimeType = "image/jpeg",
+                                    title = "Share ${images.size} Pages from ${doc.displayName}"
+                                )
+                            }
+                        }
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isExporting = false,
+                            exportProgress = null,
+                            userFeedbackMessage = "Failed to export images: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
+                        )
+                    }
+                }
+
+                ShareFormat.PNG -> {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = true,
+                        exportProgress = "Rendering ${selectedIndices.size} PNG image(s)..."
+                    )
+
+                    val exportDir = File(context.cacheDir, "exported_images/${System.currentTimeMillis()}").apply { mkdirs() }
+                    val result = pdfPageEngine.exportSelectedPagesToImages(
+                        sourceFile = file,
+                        selectedPageIndices = selectedIndices,
+                        outputDir = exportDir,
+                        baseName = doc.displayName,
+                        format = com.zenvora.app.data.local.pdf.ImageExportFormat.PNG,
+                        editedBitmaps = _uiState.value.editedPagesMap
+                    )
+
+                    if (result.isSuccess) {
+                        val images = result.getOrThrow()
+                        withContext(dispatchers.main) {
+                            _uiState.value = _uiState.value.copy(
+                                isExporting = false,
+                                exportProgress = null,
+                                userFeedbackMessage = "${images.size} PNG image(s) prepared for sharing"
+                            )
+                            if (images.size == 1) {
+                                DocumentShareManager.shareDocument(
+                                    context = context,
+                                    uriString = images.first().absolutePath,
+                                    mimeType = "image/png",
+                                    displayName = images.first().name
+                                )
+                            } else {
+                                DocumentShareManager.shareMultipleDocuments(
+                                    context = context,
+                                    uriStrings = images.map { it.absolutePath },
+                                    mimeType = "image/png",
+                                    title = "Share ${images.size} Pages from ${doc.displayName}"
+                                )
+                            }
+                        }
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isExporting = false,
+                            exportProgress = null,
+                            userFeedbackMessage = "Failed to export images: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
+                        )
+                    }
+                }
             }
         }
     }
+
+    fun extractSelectedPagesAsDocument(context: Context, customName: String? = null) {
+        val file = resolvedPdfFile ?: return
+        val doc = _uiState.value.document ?: return
+        val selectedIndices = _uiState.value.selectedPageIndices.sorted()
+        if (selectedIndices.isEmpty()) return
+
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(
+                isExporting = true,
+                exportProgress = "Extracting ${selectedIndices.size} pages to new document..."
+            )
+            try {
+                val exportDir = File(context.filesDir, "documents").apply { mkdirs() }
+                val cleanBase = doc.displayName.substringBeforeLast(".")
+                    .replace(Regex("[/\\\\:*?\"<>|]"), "_")
+                    .ifBlank { "Extracted" }
+                val baseName = customName?.takeIf { it.isNotBlank() } ?: "${cleanBase}_extracted"
+                val targetPdf = File(exportDir, "${baseName}_${System.currentTimeMillis()}.pdf")
+
+                val result = pdfPageEngine.exportSelectedPagesToPdf(
+                    sourceFile = file,
+                    selectedPageIndices = selectedIndices,
+                    outputFile = targetPdf,
+                    editedBitmaps = _uiState.value.editedPagesMap
+                )
+                if (result.isSuccess) {
+                    val newPdf = result.getOrThrow()
+                    val importRes = documentImporter.importFromUriResult(
+                        context = context,
+                        uri = Uri.fromFile(newPdf),
+                        customDisplayName = "${baseName}.pdf",
+                        folderId = doc.folderId
+                    )
+                    withContext(dispatchers.main) {
+                        _uiState.value = _uiState.value.copy(
+                            isExporting = false,
+                            exportProgress = null,
+                            isSelectionMode = false,
+                            selectedPageIndices = emptySet(),
+                            userFeedbackMessage = "Saved new document: ${baseName}.pdf"
+                        )
+                    }
+                } else {
+                    withContext(dispatchers.main) {
+                        _uiState.value = _uiState.value.copy(
+                            isExporting = false,
+                            exportProgress = null,
+                            userFeedbackMessage = "Failed to extract: ${result.exceptionOrNull()?.message ?: "Unknown error"}"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        userFeedbackMessage = "Error: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteSelectedPages(context: Context) {
+        val file = resolvedPdfFile ?: return
+        val selectedIndices = _uiState.value.selectedPageIndices.sorted()
+        if (selectedIndices.isEmpty()) return
+        if (selectedIndices.size >= _uiState.value.pageCount) {
+            _uiState.value = _uiState.value.copy(userFeedbackMessage = "Cannot delete all pages. A document must have at least 1 page.")
+            return
+        }
+
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(
+                isExporting = true,
+                exportProgress = "Deleting ${selectedIndices.size} pages..."
+            )
+            try {
+                val pdDoc = PDDocument.load(file)
+                try {
+                    // Remove pages from highest index to lowest so remaining indices don't shift
+                    for (idx in selectedIndices.reversed()) {
+                        if (idx in 0 until pdDoc.numberOfPages) {
+                            pdDoc.removePage(idx)
+                        }
+                    }
+                    pdDoc.save(file)
+                } finally {
+                    pdDoc.close()
+                }
+
+                // Invalidate disk and memory cache
+                pdfPageEngine.evictCache()
+
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        isSelectionMode = false,
+                        selectedPageIndices = emptySet(),
+                        userFeedbackMessage = "Deleted ${selectedIndices.size} page(s)"
+                    )
+                    loadDocumentAndPages()
+                }
+            } catch (e: Exception) {
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        userFeedbackMessage = "Delete failed: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    // Backward-compatible delegates
+    fun exportAndSharePdf(context: Context) = exportAndShare(context, ShareFormat.PDF)
+    fun exportAndShareImages(context: Context) = exportAndShare(context, ShareFormat.JPEG)
+
+    fun getResolvedPdfFile(): File? = resolvedPdfFile
+
+    val pageEngine: PdfPageEngine
+        get() = pdfPageEngine
 
     fun clearFeedback() {
         _uiState.value = _uiState.value.copy(userFeedbackMessage = null)

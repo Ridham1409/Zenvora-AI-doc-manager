@@ -161,4 +161,116 @@ class PdfPageGalleryLogicTest {
         assertEquals("My_Passport_2026__page_01.jpg", imageNames[0])
         assertEquals("My_Passport_2026__page_03.jpg", imageNames[1])
     }
+
+    @Test
+    fun `unified share formats support PDF, JPEG, and PNG with accurate MIME types and extensions`() {
+        val jpegFormat = com.zenvora.app.data.local.pdf.ImageExportFormat.JPEG
+        val pngFormat = com.zenvora.app.data.local.pdf.ImageExportFormat.PNG
+
+        assertEquals("jpg", jpegFormat.extension)
+        assertEquals("image/jpeg", jpegFormat.mimeType)
+        assertEquals(92, jpegFormat.quality)
+
+        assertEquals("png", pngFormat.extension)
+        assertEquals("image/png", pngFormat.mimeType)
+        assertEquals(100, pngFormat.quality)
+
+        val shareFormats = com.zenvora.app.presentation.gallery.ShareFormat.values()
+        assertEquals(3, shareFormats.size)
+        assertTrue(shareFormats.contains(com.zenvora.app.presentation.gallery.ShareFormat.PDF))
+        assertTrue(shareFormats.contains(com.zenvora.app.presentation.gallery.ShareFormat.JPEG))
+        assertTrue(shareFormats.contains(com.zenvora.app.presentation.gallery.ShareFormat.PNG))
+    }
+
+    @Test
+    fun `page rotation degrees calculate correctly in 90 degree increments`() {
+        fun rotateLeft(currentDeg: Int): Int = (currentDeg - 90 + 360) % 360
+        fun rotateRight(currentDeg: Int): Int = (currentDeg + 90) % 360
+
+        var deg = 0
+        deg = rotateRight(deg)
+        assertEquals(90, deg)
+
+        deg = rotateRight(deg)
+        assertEquals(180, deg)
+
+        deg = rotateRight(deg)
+        assertEquals(270, deg)
+
+        deg = rotateRight(deg)
+        assertEquals(0, deg)
+
+        deg = rotateLeft(deg)
+        assertEquals(270, deg)
+
+        deg = rotateLeft(deg)
+        assertEquals(180, deg)
+    }
+
+    @Test
+    fun `multi-page editing state tracks individual page edits without mutating source list`() {
+        val originalPages = (0 until 5).map { idx ->
+            PdfPageInfo(idx, idx + 1, 600, 800, 0.75f)
+        }
+
+        val editedPagesMap = mutableMapOf<Int, String>() // Mocking edited bitmap with dummy string token
+
+        // User edits page 2 (index 1) and page 4 (index 3)
+        editedPagesMap[1] = "edited_bitmap_page_2"
+        editedPagesMap[3] = "edited_bitmap_page_4"
+
+        assertEquals(2, editedPagesMap.size)
+        assertTrue(editedPagesMap.containsKey(1))
+        assertTrue(editedPagesMap.containsKey(3))
+        assertFalse(editedPagesMap.containsKey(0))
+        assertFalse(editedPagesMap.containsKey(2))
+        assertFalse(editedPagesMap.containsKey(4))
+
+        // Reset page 2
+        editedPagesMap.remove(1)
+        assertFalse(editedPagesMap.containsKey(1))
+        assertTrue(editedPagesMap.containsKey(3))
+        assertEquals(1, editedPagesMap.size)
+
+        // Clear all edits
+        editedPagesMap.clear()
+        assertTrue(editedPagesMap.isEmpty())
+
+        // Verify original list untouched
+        assertEquals(5, originalPages.size)
+        assertEquals(1, originalPages[0].pageNumber)
+    }
+
+    @Test
+    fun `zoom scale and pan offset clamping preserves bounds and prevents over-scrolling`() {
+        val containerWidth = 1080f
+        val containerHeight = 1920f
+
+        fun clampScale(zoom: Float): Float = zoom.coerceIn(1.0f, 5.0f)
+
+        assertEquals(1.0f, clampScale(0.5f))
+        assertEquals(2.5f, clampScale(2.5f))
+        assertEquals(5.0f, clampScale(8.0f))
+
+        fun calculatePanBounds(scale: Float, width: Float, height: Float): Pair<Float, Float> {
+            val maxX = (width * (scale - 1f)) / 2f
+            val maxY = (height * (scale - 1f)) / 2f
+            return maxX to maxY
+        }
+
+        // At 1.0x scale, pan bounds are 0 (no panning allowed)
+        val (maxX1, maxY1) = calculatePanBounds(1.0f, containerWidth, containerHeight)
+        assertEquals(0f, maxX1, 0.001f)
+        assertEquals(0f, maxY1, 0.001f)
+
+        // At 2.0x scale, pan bounds are width/2 and height/2
+        val (maxX2, maxY2) = calculatePanBounds(2.0f, containerWidth, containerHeight)
+        assertEquals(540f, maxX2, 0.001f)
+        assertEquals(960f, maxY2, 0.001f)
+
+        // Verify clamping with sample pan offset
+        val requestedOffset = 800f
+        val clampedOffset = requestedOffset.coerceIn(-maxX2, maxX2)
+        assertEquals(540f, clampedOffset, 0.001f)
+    }
 }

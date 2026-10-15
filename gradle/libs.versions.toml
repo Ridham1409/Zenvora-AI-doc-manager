@@ -25,6 +25,7 @@ firebaseCrashlyticsPlugin = "3.0.2"
 firebasePerfPlugin = "2.0.2"
 playServicesAuth = "21.2.0"
 playServicesAds = "23.5.0"
+camerax = "1.4.0"
 
 
 [libraries]
@@ -69,6 +70,12 @@ pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref
 # ML Kit On-Device Text Recognition
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 mlkit-text-recognition-devanagari = { group = "com.google.mlkit", name = "text-recognition-devanagari", version.ref = "mlkitTextRecognition" }
+
+# CameraX
+androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }

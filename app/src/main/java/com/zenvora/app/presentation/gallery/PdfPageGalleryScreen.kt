@@ -9,12 +9,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -37,25 +39,39 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Approval
+import androidx.compose.material.icons.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.Circle
+import com.zenvora.app.presentation.pdfviewer.SignatureCaptureDialog
+import com.zenvora.app.presentation.pdfviewer.PdfSignaturePlacementDialog
+import com.zenvora.app.presentation.pdfviewer.PdfStampDialog
+import com.zenvora.app.presentation.pdfviewer.PdfWatermarkDialog
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -71,10 +87,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,11 +101,23 @@ import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.ZenvoraEmerald
 import com.zenvora.app.data.local.pdf.PdfPageInfo
 
+/**
+ * Zenvora PDF Page Gallery & Selection Screen.
+ *
+ * Implements:
+ * - Two-column aspect-ratio-preserving page thumbnail grid
+ * - Theme-consistent styling (Light & Dark theme aware surfaces)
+ * - Single Unified Share button opening ShareFormatBottomSheet (PDF, JPEG, PNG)
+ * - Multi-page & single-page Image Editing (Crop, 90° Rotate, Reset, Live Preview)
+ * - Individual Page Preview with pinch-to-zoom, double-tap zoom, pan, and page turn gestures
+ * - Zero cloud uploads, non-destructive editing (source PDF untouched)
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PdfPageGalleryScreen(
     onNavigateBack: () -> Unit,
     onOpenFullViewer: (String) -> Unit,
+    onOpenPdfEditor: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: PdfPageGalleryViewModel = hiltViewModel()
 ) {
@@ -101,6 +131,16 @@ fun PdfPageGalleryScreen(
         }
     }
 
+    var showExtractDialog by remember { mutableStateOf(false) }
+    var extractDocumentName by remember { mutableStateOf("") }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showCollageDialog by remember { mutableStateOf(false) }
+    var showSignatureCaptureDialog by remember { mutableStateOf(false) }
+    var pendingSignatureBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showSignaturePlacementDialog by remember { mutableStateOf(false) }
+    var showStampDialog by remember { mutableStateOf(false) }
+    var showWatermarkDialog by remember { mutableStateOf(false) }
+
     // Intercept back button when in single page preview or selection mode
     BackHandler {
         when {
@@ -110,19 +150,105 @@ fun PdfPageGalleryScreen(
         }
     }
 
+    if (showExtractDialog) {
+        val count = state.selectedPageIndices.size
+        AlertDialog(
+            onDismissRequest = { showExtractDialog = false },
+            title = {
+                Text(
+                    text = "Extract as Document",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Extract $count selected page(s) into a separate document in your library.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = extractDocumentName,
+                        onValueChange = { extractDocumentName = it },
+                        label = { Text("Document Name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.extractSelectedPagesAsDocument(context, extractDocumentName)
+                        showExtractDialog = false
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                ) {
+                    Text("Extract & Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExtractDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showDeleteConfirmDialog) {
+        val count = state.selectedPageIndices.size
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            title = {
+                Text(
+                    text = "Delete Selected Pages?",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "Permanently remove $count selected page(s) from this PDF? The remaining pages will be preserved.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteSelectedPages(context)
+                        showDeleteConfirmDialog = false
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0F131D)) // Reference dark gallery background
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top App Bar
+            // 1. Top App Bar (Theme-Aware)
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF131824),
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                    actionIconContentColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 navigationIcon = {
                     IconButton(onClick = {
@@ -149,14 +275,67 @@ fun PdfPageGalleryScreen(
                         if (!state.isSelectionMode && state.pageCount > 0) {
                             Text(
                                 text = "${state.pageCount} Pages",
-                                style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFF94A3B8))
+                                style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                         }
                     }
                 },
                 actions = {
                     if (state.isSelectionMode) {
-                        // Select All / Deselect All
+                        val selectedCount = state.selectedPageIndices.size
+                        if (selectedCount > 0) {
+                            // Signature Action in Header
+                            IconButton(
+                                onClick = { showSignatureCaptureDialog = true }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Draw,
+                                    contentDescription = "Sign Selected Pages",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            // Stamp Action in Header
+                            IconButton(
+                                onClick = { showStampDialog = true }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Approval,
+                                    contentDescription = "Stamp Selected Pages",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            // Watermark Action in Header
+                            IconButton(
+                                onClick = { showWatermarkDialog = true }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.BrandingWatermark,
+                                    contentDescription = "Watermark Selected Pages",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            // Delete Action in Header
+                            IconButton(
+                                onClick = {
+                                    if (selectedCount >= state.pageCount) {
+                                        Toast.makeText(context, "Cannot delete all pages. A document must retain at least 1 page.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        showDeleteConfirmDialog = true
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "Delete Selected Pages",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+
+                        // Select All / Deselect All Action Button
                         val allSelected = state.selectedPageIndices.size == state.pages.size && state.pages.isNotEmpty()
                         OutlinedButton(
                             onClick = {
@@ -164,26 +343,26 @@ fun PdfPageGalleryScreen(
                             },
                             modifier = Modifier.padding(end = 8.dp),
                             shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = if (allSelected) "Deselect" else "Select All",
-                                style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFFE2E8F0))
+                                style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurface)
                             )
                         }
                     } else {
-                        // Selection Mode Toggle Button
+                        // Toggle Selection Mode
                         OutlinedButton(
                             onClick = { viewModel.toggleSelectionMode() },
                             modifier = Modifier.padding(end = 4.dp),
                             shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = "Select",
-                                style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFFE2E8F0))
+                                style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurface)
                             )
                         }
 
@@ -196,14 +375,27 @@ fun PdfPageGalleryScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                 contentDescription = "Full Reader",
-                                tint = Color(0xFF94A3B8)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        // Open Advanced PDF Editor
+                        IconButton(
+                            onClick = {
+                                state.document?.id?.let { onOpenPdfEditor(it) }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit PDF",
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
                 }
             )
 
-            // Gallery Grid / States
+            // 2. Main Gallery Grid / State Display
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -223,7 +415,7 @@ fun PdfPageGalleryScreen(
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
                                 text = "Preparing page gallery...",
-                                style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFF94A3B8))
+                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                         }
                     }
@@ -239,15 +431,15 @@ fun PdfPageGalleryScreen(
                             Text(
                                 text = "Unable to Display Pages",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onBackground,
                                     fontWeight = FontWeight.Bold
                                 )
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = state.errorMessage ?: "",
-                                style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFCBD5E1)),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(20.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -259,9 +451,9 @@ fun PdfPageGalleryScreen(
                                 }
                                 OutlinedButton(
                                     onClick = { state.document?.id?.let { onOpenFullViewer(it) } },
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF475569))
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
-                                    Text("Open in Reader", color = Color.White)
+                                    Text("Open in Reader", color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                         }
@@ -274,7 +466,7 @@ fun PdfPageGalleryScreen(
                         ) {
                             Text(
                                 text = "No pages found in this document.",
-                                style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFF94A3B8))
+                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                         }
                     }
@@ -287,7 +479,7 @@ fun PdfPageGalleryScreen(
                                 start = 14.dp,
                                 end = 14.dp,
                                 top = 14.dp,
-                                bottom = if (state.isSelectionMode && state.selectedPageIndices.isNotEmpty()) 100.dp else 24.dp
+                                bottom = if (state.isSelectionMode && state.selectedPageIndices.isNotEmpty()) 110.dp else 24.dp
                             ),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -297,9 +489,11 @@ fun PdfPageGalleryScreen(
                                 items = state.pages,
                                 key = { it.index }
                             ) { page ->
+                                val isPageEdited = state.editedPagesMap.containsKey(page.index)
                                 PdfPageGridItem(
                                     page = page,
                                     isSelected = state.selectedPageIndices.contains(page.index),
+                                    isEdited = isPageEdited,
                                     isSelectionMode = state.isSelectionMode,
                                     onPageClick = {
                                         if (state.isSelectionMode) {
@@ -320,7 +514,7 @@ fun PdfPageGalleryScreen(
             }
         }
 
-        // Floating Action Dock for Smart Sharing in Selection Mode
+        // 3. Unified Bottom Action Bar in Selection Mode
         AnimatedVisibility(
             visible = state.isSelectionMode && state.selectedPageIndices.isNotEmpty(),
             enter = slideInVertically { it } + fadeIn(),
@@ -331,75 +525,223 @@ fun PdfPageGalleryScreen(
                 .padding(horizontal = 16.dp, vertical = 18.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF1E2433).copy(alpha = 0.96f),
-                shadowElevation = 12.dp,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155))
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val count = state.selectedPageIndices.size
                         Text(
-                            text = "${state.selectedPageIndices.size} page(s)",
+                            text = if (count == 1) "1 page selected" else "$count pages selected",
                             style = MaterialTheme.typography.titleSmall.copy(
-                                color = Color.White,
                                 fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        TextButton(
+                            onClick = { viewModel.clearSelection() },
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.height(20.dp)
+                        ) {
+                            Text(
+                                text = "Clear selection",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             )
-                        )
-                        Text(
-                            text = "Export & Share",
-                            style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF94A3B8))
-                        )
+                        }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Share as PDF
-                        Button(
-                            onClick = { viewModel.exportAndSharePdf(context) },
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 1. Collage Action Button
+                        FilledTonalButton(
+                            onClick = { showCollageDialog = true },
                             enabled = !state.isExporting,
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PictureAsPdf,
+                                imageVector = Icons.Default.GridView,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Share PDF", fontSize = 13.sp)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Collage", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
 
-                        // Share as Images
-                        Button(
-                            onClick = { viewModel.exportAndShareImages(context) },
+                        // 2. Edit Action Button
+                        FilledTonalButton(
+                            onClick = { viewModel.openEditorForSelection() },
                             enabled = !state.isExporting,
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF334155),
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Image,
+                                imageVector = Icons.Default.Edit,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Share Images", fontSize = 13.sp)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+
+                        // 3. Unified Share Action Button
+                        Button(
+                            onClick = { viewModel.openShareFormatSheet() },
+                            enabled = !state.isExporting,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Share", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                 }
             }
         }
 
-        // Export Progress Indicator Overlay
+        // 4. Share Format Selection Bottom Sheet
+        if (state.showShareFormatSheet) {
+            ShareFormatBottomSheet(
+                selectedPageCount = state.selectedPageIndices.size,
+                documentName = state.document?.displayName ?: "Document",
+                onDismissRequest = { viewModel.closeShareFormatSheet() },
+                onFormatSelected = { format ->
+                    viewModel.exportAndShare(context, format)
+                }
+            )
+        }
+
+        // 4b. Collage Editor Dialog
+        if (showCollageDialog) {
+            viewModel.getResolvedPdfFile()?.let { file ->
+                PdfCollageDialog(
+                    pdfFile = file,
+                    initialPageIndices = state.selectedPageIndices.sorted(),
+                    pageEngine = viewModel.pageEngine,
+                    onDismissRequest = { showCollageDialog = false }
+                )
+            }
+        }
+
+        // 4c. Signature Capture & Placement Dialogs
+        if (showSignatureCaptureDialog) {
+            SignatureCaptureDialog(
+                onDismissRequest = { showSignatureCaptureDialog = false },
+                onSaveSignature = { bmp ->
+                    pendingSignatureBitmap = bmp
+                    showSignatureCaptureDialog = false
+                    showSignaturePlacementDialog = true
+                }
+            )
+        }
+
+        if (showSignaturePlacementDialog && pendingSignatureBitmap != null) {
+            viewModel.getResolvedPdfFile()?.let { file ->
+                PdfSignaturePlacementDialog(
+                    pdfFile = file,
+                    targetPageIndices = state.selectedPageIndices.sorted(),
+                    initialSignatureBitmap = pendingSignatureBitmap!!,
+                    pageEngine = viewModel.pageEngine,
+                    onDismissRequest = {
+                        showSignaturePlacementDialog = false
+                        pendingSignatureBitmap = null
+                    },
+                    onSignatureApplied = {
+                        showSignaturePlacementDialog = false
+                        pendingSignatureBitmap = null
+                        viewModel.clearSelection()
+                        viewModel.loadDocumentAndPages()
+                        Toast.makeText(context, "Signature applied to PDF", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+
+        // 4d. Stamp Dialog
+        if (showStampDialog) {
+            viewModel.getResolvedPdfFile()?.let { file ->
+                val firstSelected = state.selectedPageIndices.minOrNull() ?: 0
+                PdfStampDialog(
+                    pdfFile = file,
+                    currentPageIndex = firstSelected,
+                    pageCount = state.pageCount,
+                    pageEngine = viewModel.pageEngine,
+                    onDismissRequest = { showStampDialog = false },
+                    onStampApplied = {
+                        showStampDialog = false
+                        viewModel.clearSelection()
+                        viewModel.loadDocumentAndPages()
+                        Toast.makeText(context, "Stamp applied to PDF", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+
+        // 4e. Watermark Dialog
+        if (showWatermarkDialog) {
+            viewModel.getResolvedPdfFile()?.let { file ->
+                val firstSelected = state.selectedPageIndices.minOrNull() ?: 0
+                PdfWatermarkDialog(
+                    pdfFile = file,
+                    currentPageIndex = firstSelected,
+                    pageCount = state.pageCount,
+                    pageEngine = viewModel.pageEngine,
+                    onDismissRequest = { showWatermarkDialog = false },
+                    onWatermarkApplied = {
+                        showWatermarkDialog = false
+                        viewModel.clearSelection()
+                        viewModel.loadDocumentAndPages()
+                        Toast.makeText(context, "Watermark applied to PDF", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+
+        // 5. Image Editor Dialog
+        if (state.showEditorDialog && state.editorCurrentPageIndex != null) {
+            PdfPageEditorDialog(
+                pageIndices = state.editorSelectedIndices,
+                initialPageIndex = state.editorCurrentPageIndex!!,
+                loadPageBitmap = { idx, w -> viewModel.getFullPageBitmap(idx, w) },
+                initialEditedBitmaps = state.editedPagesMap,
+                onDismiss = { viewModel.closeEditor() },
+                onApplyEdits = { edits ->
+                    edits.forEach { (idx, bmp) ->
+                        viewModel.savePageEdit(idx, bmp)
+                    }
+                    viewModel.closeEditor()
+                }
+            )
+        }
+
+        // 6. Export Progress Indicator Overlay
         if (state.isExporting) {
             Box(
                 modifier = Modifier
@@ -408,9 +750,10 @@ fun PdfPageGalleryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF1E2433),
-                    modifier = Modifier.padding(32.dp)
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.padding(32.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -420,26 +763,33 @@ fun PdfPageGalleryScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = state.exportProgress ?: "Processing...",
-                            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Medium
+                            )
                         )
                     }
                 }
             }
         }
 
-        // Full Screen Single Page Preview Overlay
+        // 7. Full Screen Single Page Preview Overlay
         state.previewPageIndex?.let { previewIndex ->
             FullScreenPagePreview(
                 pageIndex = previewIndex,
                 pageCount = state.pageCount,
                 documentName = state.document?.displayName ?: "Document",
+                isEdited = state.editedPagesMap.containsKey(previewIndex),
                 onClose = { viewModel.closePagePreview() },
                 onPrevious = { viewModel.previousPreviewPage() },
                 onNext = { viewModel.nextPreviewPage() },
+                onEditPage = {
+                    viewModel.openEditorForSinglePage(previewIndex)
+                },
                 onSharePage = {
-                    // Export and share only this single page as PDF
+                    // Open share format bottom sheet for this single previewed page
                     viewModel.togglePageSelection(previewIndex)
-                    viewModel.exportAndSharePdf(context)
+                    viewModel.openShareFormatSheet()
                 },
                 loadFullPage = { w -> viewModel.getFullPageBitmap(previewIndex, w) }
             )
@@ -452,15 +802,16 @@ fun PdfPageGalleryScreen(
 private fun PdfPageGridItem(
     page: PdfPageInfo,
     isSelected: Boolean,
+    isEdited: Boolean,
     isSelectionMode: Boolean,
     onPageClick: () -> Unit,
     onPageLongClick: () -> Unit,
     loadThumbnail: suspend (Int) -> Bitmap?
 ) {
-    var thumbnailBitmap by remember(page.index) { mutableStateOf<Bitmap?>(null) }
-    var isLoadingThumbnail by remember(page.index) { mutableStateOf(true) }
+    var thumbnailBitmap by remember(page.index, isEdited) { mutableStateOf<Bitmap?>(null) }
+    var isLoadingThumbnail by remember(page.index, isEdited) { mutableStateOf(true) }
 
-    LaunchedEffect(page.index) {
+    LaunchedEffect(page.index, isEdited) {
         isLoadingThumbnail = true
         thumbnailBitmap = loadThumbnail(480)
         isLoadingThumbnail = false
@@ -478,10 +829,10 @@ private fun PdfPageGridItem(
                 .fillMaxWidth()
                 .aspectRatio(clampedRatio)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF181C26))
+                .background(MaterialTheme.colorScheme.surface)
                 .border(
                     width = if (isSelected) 2.5.dp else 1.dp,
-                    color = if (isSelected) ZenvoraEmerald else Color(0xFF2B3242),
+                    color = if (isSelected) ZenvoraEmerald else MaterialTheme.colorScheme.outlineVariant,
                     shape = RoundedCornerShape(14.dp)
                 )
                 .combinedClickable(
@@ -518,7 +869,7 @@ private fun PdfPageGridItem(
                 ) {
                     Text(
                         text = "Page ${page.pageNumber}",
-                        style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF64748B))
+                        style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                     )
                 }
             }
@@ -528,25 +879,56 @@ private fun PdfPageGridItem(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(ZenvoraEmerald.copy(alpha = 0.15f))
+                        .background(ZenvoraEmerald.copy(alpha = 0.12f))
                 )
             }
 
             // Page Number Badge (e.g. "01", "02") - Bottom Left
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = Color.Black.copy(alpha = 0.75f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp)
             ) {
                 Text(
                     text = page.formattedPageNumber,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
+            }
+
+            // "Edited" Badge indicator - Bottom Right
+            if (isEdited) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = PrimaryAccent.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "Edited",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
             // Selection Checkbox / Badge - Top Right
@@ -557,8 +939,8 @@ private fun PdfPageGridItem(
                         .padding(8.dp)
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) ZenvoraEmerald else Color.Black.copy(alpha = 0.6f))
-                        .border(1.5.dp, if (isSelected) Color.White else Color(0xFF94A3B8), CircleShape),
+                        .background(if (isSelected) ZenvoraEmerald else MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
+                        .border(1.5.dp, if (isSelected) Color.White else MaterialTheme.colorScheme.outline, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isSelected) {
@@ -575,22 +957,33 @@ private fun PdfPageGridItem(
     }
 }
 
+/**
+ * High-Resolution Individual Page Preview Overlay with Pinch-to-Zoom,
+ * Double-Tap Zoom, Pan, Swipe Navigation, and Direct Edit & Share Actions.
+ */
 @Composable
 private fun FullScreenPagePreview(
     pageIndex: Int,
     pageCount: Int,
     documentName: String,
+    isEdited: Boolean,
     onClose: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onEditPage: () -> Unit,
     onSharePage: () -> Unit,
     loadFullPage: suspend (Int) -> Bitmap?
 ) {
-    var fullBitmap by remember(pageIndex) { mutableStateOf<Bitmap?>(null) }
-    var isLoading by remember(pageIndex) { mutableStateOf(true) }
-    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var fullBitmap by remember(pageIndex, isEdited) { mutableStateOf<Bitmap?>(null) }
+    var isLoading by remember(pageIndex, isEdited) { mutableStateOf(true) }
 
-    LaunchedEffect(pageIndex) {
+    // Zoom & Pan State
+    var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
+    var offsetX by remember(pageIndex) { mutableFloatStateOf(0f) }
+    var offsetY by remember(pageIndex) { mutableFloatStateOf(0f) }
+    var dragSwipeOffsetX by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(pageIndex, isEdited) {
         isLoading = true
         fullBitmap = loadFullPage(1440)
         isLoading = false
@@ -599,29 +992,14 @@ private fun FullScreenPagePreview(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF090C10)) // Pure dark immersive preview
-            .pointerInput(pageIndex) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        if (dragOffsetX < -80f && pageIndex < pageCount - 1) {
-                            onNext()
-                        } else if (dragOffsetX > 80f && pageIndex > 0) {
-                            onPrevious()
-                        }
-                        dragOffsetX = 0f
-                    },
-                    onHorizontalDrag = { _, dragAmount ->
-                        dragOffsetX += dragAmount
-                    }
-                )
-            }
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Preview Top Bar
+            // Preview Top Bar (Theme-Aware)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF131824))
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -630,7 +1008,7 @@ private fun FullScreenPagePreview(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close Preview",
-                        tint = Color.White
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -638,33 +1016,124 @@ private fun FullScreenPagePreview(
                     Text(
                         text = "Page ${pageIndex + 1} of $pageCount",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            color = Color.White,
                             fontWeight = FontWeight.Bold
-                        )
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = documentName,
-                        style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF94A3B8)),
+                        text = if (isEdited) "$documentName • Edited" else documentName,
+                        style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                IconButton(onClick = onSharePage) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "Share Page",
-                        tint = Color.White
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Edit Page Action
+                    IconButton(onClick = onEditPage) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Page Image",
+                            tint = PrimaryAccent
+                        )
+                    }
+
+                    // Share Page Action
+                    IconButton(onClick = onSharePage) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share Page",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
-            // High-Res Rendered Page
+            // Interactive High-Res Rendered Page with Pinch-to-Zoom, Pan, and Page Turning
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(12.dp)
+                    // Discrete double-tap zoom gesture (toggles between 1.0x and 2.5x)
+                    .pointerInput(pageIndex) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1.2f) {
+                                    scale = 1f
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                } else {
+                                    scale = 2.5f
+                                }
+                            }
+                        )
+                    }
+                    // Pinch-to-zoom and pan / page turn gesture handler
+                    .pointerInput(pageIndex) {
+                        awaitEachGesture {
+                            do {
+                                val event = awaitPointerEvent()
+                                val activePointers = event.changes.filter { it.pressed }
+                                val count = activePointers.size
+
+                                if (count >= 2) {
+                                    // Multi-finger pinch to zoom
+                                    val p1 = activePointers[0].position
+                                    val p2 = activePointers[1].position
+                                    val prev1 = activePointers[0].previousPosition
+                                    val prev2 = activePointers[1].previousPosition
+
+                                    val currentDist = (p1 - p2).getDistance()
+                                    val prevDist = (prev1 - prev2).getDistance()
+
+                                    if (prevDist > 0f) {
+                                        val zoom = currentDist / prevDist
+                                        scale = (scale * zoom).coerceIn(1f, 5f)
+
+                                        val centroid = (p1 + p2) / 2f
+                                        val prevCentroid = (prev1 + prev2) / 2f
+                                        val pan = centroid - prevCentroid
+
+                                        val maxX = (size.width * (scale - 1f)) / 2f
+                                        val maxY = (size.height * (scale - 1f)) / 2f
+                                        offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                                        offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                } else if (count == 1) {
+                                    if (scale > 1.05f) {
+                                        // Pan within zoomed image boundaries
+                                        val pointer = activePointers[0]
+                                        val pan = pointer.position - pointer.previousPosition
+                                        val maxX = (size.width * (scale - 1f)) / 2f
+                                        val maxY = (size.height * (scale - 1f)) / 2f
+                                        offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                                        offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+                                        pointer.consume()
+                                    } else {
+                                        // Track horizontal page-swipe when not zoomed in
+                                        val pointer = activePointers[0]
+                                        val deltaX = pointer.position.x - pointer.previousPosition.x
+                                        dragSwipeOffsetX += deltaX
+                                    }
+                                } else if (count == 0) {
+                                    if (scale <= 1.05f) {
+                                        scale = 1f
+                                        offsetX = 0f
+                                        offsetY = 0f
+                                        // Execute page transition on swipe end
+                                        if (dragSwipeOffsetX < -80f && pageIndex < pageCount - 1) {
+                                            onNext()
+                                        } else if (dragSwipeOffsetX > 80f && pageIndex > 0) {
+                                            onPrevious()
+                                        }
+                                        dragSwipeOffsetX = 0f
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 if (fullBitmap != null) {
@@ -674,7 +1143,13 @@ private fun FullScreenPagePreview(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(8.dp))
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offsetX,
+                                translationY = offsetY
+                            )
+                            .clip(RoundedCornerShape(10.dp))
                     )
                 } else if (isLoading) {
                     CircularProgressIndicator(
@@ -684,8 +1159,67 @@ private fun FullScreenPagePreview(
                 } else {
                     Text(
                         text = "Unable to render page ${pageIndex + 1}",
-                        color = Color(0xFF94A3B8)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+
+                // Quick Zoom Controls Overlay Pill
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                scale = (scale - 0.5f).coerceAtLeast(1f)
+                                if (scale <= 1.05f) {
+                                    scale = 1f
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                }
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Default.Remove, contentDescription = "Zoom Out", modifier = Modifier.size(16.dp))
+                        }
+
+                        Text(
+                            text = "${(scale * 100).toInt()}%",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+
+                        IconButton(
+                            onClick = {
+                                scale = (scale + 0.5f).coerceAtMost(5f)
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Zoom In", modifier = Modifier.size(16.dp))
+                        }
+
+                        if (scale > 1.05f) {
+                            IconButton(
+                                onClick = {
+                                    scale = 1f
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Default.RestartAlt, contentDescription = "Reset Zoom", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -693,7 +1227,8 @@ private fun FullScreenPagePreview(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -701,32 +1236,38 @@ private fun FullScreenPagePreview(
                     onClick = onPrevious,
                     enabled = pageIndex > 0,
                     modifier = Modifier
-                        .size(48.dp)
-                        .background(if (pageIndex > 0) Color(0xFF1E2433) else Color.Transparent, CircleShape)
+                        .size(44.dp)
+                        .background(
+                            if (pageIndex > 0) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                            CircleShape
+                        )
                 ) {
                     Icon(
                         imageVector = Icons.Default.ChevronLeft,
                         contentDescription = "Previous Page",
-                        tint = if (pageIndex > 0) Color.White else Color(0xFF475569)
+                        tint = if (pageIndex > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
                     )
                 }
 
                 Text(
-                    text = "Swipe left / right to turn pages",
-                    style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF64748B))
+                    text = if (scale > 1.05f) "Pan with 1 finger • Double-tap to reset" else "Swipe left / right to turn pages",
+                    style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                 )
 
                 IconButton(
                     onClick = onNext,
                     enabled = pageIndex < pageCount - 1,
                     modifier = Modifier
-                        .size(48.dp)
-                        .background(if (pageIndex < pageCount - 1) Color(0xFF1E2433) else Color.Transparent, CircleShape)
+                        .size(44.dp)
+                        .background(
+                            if (pageIndex < pageCount - 1) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                            CircleShape
+                        )
                 ) {
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = "Next Page",
-                        tint = if (pageIndex < pageCount - 1) Color.White else Color(0xFF475569)
+                        tint = if (pageIndex < pageCount - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
                     )
                 }
             }

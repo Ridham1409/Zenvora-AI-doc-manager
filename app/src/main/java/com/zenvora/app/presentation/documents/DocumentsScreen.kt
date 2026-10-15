@@ -121,6 +121,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zenvora.app.core.designsystem.component.DocumentThumbnailView
+import com.zenvora.app.core.designsystem.component.FolderThumbnailView
+import com.zenvora.app.core.designsystem.component.FolderThumbnailHelper
 import com.zenvora.app.core.designsystem.component.EmptyState
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
@@ -955,41 +957,12 @@ fun DocumentsScreen(
                                                 )
                                             }
 
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(
-                                                        try {
-                                                            Color(android.graphics.Color.parseColor(activeFolder?.colorHex ?: "#3B82F6")).copy(alpha = 0.12f)
-                                                        } catch (e: Exception) {
-                                                            RoyalBlue.copy(alpha = 0.12f)
-                                                        }
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                if (activeFolder?.coverUri != null) {
-                                                    AsyncImage(
-                                                        model = activeFolder.coverUri,
-                                                        contentDescription = "Folder Cover",
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .clip(RoundedCornerShape(10.dp)),
-                                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                                    )
-                                                } else {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Folder,
-                                                        contentDescription = null,
-                                                        tint = try {
-                                                            Color(android.graphics.Color.parseColor(activeFolder?.colorHex ?: "#3B82F6"))
-                                                        } catch (e: Exception) {
-                                                            RoyalBlue
-                                                        },
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
-                                                }
-                                            }
+                                            FolderThumbnailView(
+                                                folderName = activeFolder?.name ?: "Folder",
+                                                colorHex = activeFolder?.colorHex,
+                                                coverUri = activeFolder?.coverUri,
+                                                size = 40.dp
+                                            )
 
                                             Column {
                                                 Text(
@@ -2167,31 +2140,13 @@ private fun FolderCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(folderColor.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (folderWithCount.coverUri != null) {
-                    AsyncImage(
-                        model = folderWithCount.coverUri,
-                        contentDescription = "Folder Cover",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = null,
-                        tint = folderColor,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            }
+            FolderThumbnailView(
+                folderName = folderWithCount.name,
+                colorHex = folderWithCount.colorHex,
+                coverUri = folderWithCount.coverUri,
+                size = 48.dp,
+                shape = RoundedCornerShape(12.dp)
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2883,7 +2838,7 @@ private fun HierarchicalFolderPickerDialog(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Folder,
+                                    imageVector = FolderThumbnailHelper.resolveDefaultFolderIcon(folder.name),
                                     contentDescription = null,
                                     tint = fColor,
                                     modifier = Modifier.size(22.dp)

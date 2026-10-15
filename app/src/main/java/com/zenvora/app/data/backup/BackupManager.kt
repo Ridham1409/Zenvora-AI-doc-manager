@@ -170,6 +170,32 @@ class BackupManager @Inject constructor(
                     )
                 }
 
+                // Archive folder covers
+                val backupFolderItems = mutableListOf<BackupFolderItem>()
+                for (folder in folders) {
+                    var coverEntryPath: String? = null
+                    if (!folder.coverUri.isNullOrBlank()) {
+                        val extension = if (folder.coverUri.endsWith(".png", ignoreCase = true)) "png" else "jpg"
+                        val coverEntryName = "covers/${folder.id}.$extension"
+                        val copied = copyFileToZip(null, folder.coverUri, coverEntryName, zipOut)
+                        if (copied) {
+                            coverEntryPath = coverEntryName
+                        }
+                    }
+                    backupFolderItems.add(
+                        BackupFolderItem(
+                            id = folder.id,
+                            name = folder.name,
+                            colorHex = folder.colorHex,
+                            createdAt = folder.createdAt,
+                            updatedAt = folder.updatedAt,
+                            parentFolderId = folder.parentFolderId,
+                            coverUri = folder.coverUri,
+                            coverArchiveEntryPath = coverEntryPath
+                        )
+                    )
+                }
+
                 // Write backup manifest
                 emit(BackupProgress.InProgress(0.92f, "Writing backup manifest..."))
                 val manifest = BackupManifest(
@@ -182,7 +208,7 @@ class BackupManager @Inject constructor(
                     totalCategories = categories.size,
                     totalSizeBytes = tempBackupFile.length(),
                     documents = backupDocItems,
-                    folders = folders.map { BackupFolderItem(it.id, it.name, it.colorHex, it.createdAt, it.updatedAt, it.parentFolderId, it.coverUri) },
+                    folders = backupFolderItems,
                     categories = categories.map { BackupCategoryItem(it.id, it.name, it.iconResName, it.sortOrder) }
                 )
 
@@ -271,7 +297,7 @@ class BackupManager @Inject constructor(
                             val jsonStr = baos.toString(Charsets.UTF_8.name())
                             manifest = BackupManifestSerializer.fromJson(jsonStr)
                             formatVersion = manifest!!.formatVersion
-                        } else if (name.startsWith("files/")) {
+                        } else if (name.startsWith("files/") || name.startsWith("covers/")) {
                             fileEntriesCount++
                         }
 
@@ -355,6 +381,21 @@ class BackupManager @Inject constructor(
                                 }
                                 extractedFilesMap[name] = targetFile
                             }
+                        } else if (name.startsWith("covers/")) {
+                            val coversDir = File(context.filesDir, "folder_covers").apply { mkdirs() }
+                            val fileName = name.substringAfter("covers/")
+                            if (fileName.isNotBlank()) {
+                                val targetFile = File(coversDir, fileName)
+                                FileOutputStream(targetFile).use { fileOut ->
+                                    val buffer = ByteArray(8192)
+                                    var count: Int
+                                    while (zipIn.read(buffer).also { count = it } != -1) {
+                                        fileOut.write(buffer, 0, count)
+                                    }
+                                    fileOut.flush()
+                                }
+                                extractedFilesMap[name] = targetFile
+                            }
                         }
 
                         zipIn.closeEntry()
@@ -380,13 +421,36 @@ class BackupManager @Inject constructor(
                 for (folderItem in manifest.folders) {
                     val existing = folderDao.getFolderById(folderItem.id)
                     if (existing == null) {
+                        val restoredCoverFile = folderItem.coverArchiveEntryPath?.let { extractedFilesMap[it] }
+                        val sanitizedCoverUri = when {
+                            restoredCoverFile != null && restoredCoverFile.exists() -> {
+                                Uri.fromFile(restoredCoverFile).toString()
+                            }
+                            !folderItem.coverUri.isNullOrBlank() -> {
+                                val uri = Uri.parse(folderItem.coverUri)
+                                val exists = when (uri.scheme) {
+                                    "file" -> File(uri.path ?: "").exists()
+                                    "content" -> {
+                                        try {
+                                            context.contentResolver.openInputStream(uri)?.use { true } ?: false
+                                        } catch (_: Exception) {
+                                            false
+                                        }
+                                    }
+                                    else -> File(folderItem.coverUri).exists()
+                                }
+                                if (exists) folderItem.coverUri else null
+                            }
+                            else -> null
+                        }
+
                         folderDao.insertFolder(
                             FolderEntity(
                                 id = folderItem.id,
                                 name = folderItem.name,
                                 colorHex = folderItem.colorHex,
                                 parentFolderId = folderItem.parentFolderId,
-                                coverUri = folderItem.coverUri,
+                                coverUri = sanitizedCoverUri,
                                 createdAt = folderItem.createdAt,
                                 updatedAt = folderItem.updatedAt
                             )

@@ -86,6 +86,29 @@ sealed class Screen(
         fun createRoute(documentId: String) = "pdf_page_gallery/${java.net.URLEncoder.encode(documentId, "UTF-8")}"
     }
 
+    data object PdfEditor : Screen(
+        route = "pdf_editor/{documentId}",
+        title = "PDF Editor"
+    ) {
+        fun createRoute(documentId: String) = "pdf_editor/${java.net.URLEncoder.encode(documentId, "UTF-8")}"
+    }
+
+    data object SmartScanner : Screen(
+        route = "smart_scanner?folderId={folderId}",
+        title = "Smart Scanner"
+    ) {
+        fun createRoute(folderId: String? = null) =
+            if (folderId != null) "smart_scanner?folderId=${java.net.URLEncoder.encode(folderId, "UTF-8")}"
+            else "smart_scanner"
+    }
+
+    data object ScanReview : Screen(
+        route = "scan_review",
+        title = "Review Scan"
+    ) {
+        fun createRoute() = "scan_review"
+    }
+
     data object ReviewDocuments : Screen(
         route = "review_documents",
         title = "Review Documents"

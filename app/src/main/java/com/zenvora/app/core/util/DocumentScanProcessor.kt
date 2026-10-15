@@ -64,37 +64,11 @@ enum class ScanCropPreset(
 object DocumentScanProcessor {
 
     /**
-     * Decodes a memory-safe preview bitmap from a Uri.
+     * Decodes a memory-safe preview bitmap from a Uri, applying EXIF orientation normalization.
      */
     suspend fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = 1800): Bitmap? =
         withContext(Dispatchers.IO) {
-            try {
-                val options = BitmapFactory.Options().apply {
-                    inJustDecodeBounds = true
-                }
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, options)
-                }
-
-                if (options.outWidth <= 0 || options.outHeight <= 0) return@withContext null
-
-                var sampleSize = 1
-                val maxDim = max(options.outWidth, options.outHeight)
-                while (maxDim / (sampleSize * 2) >= maxDimension) {
-                    sampleSize *= 2
-                }
-
-                val decodeOptions = BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, decodeOptions)
-                }
-            } catch (e: Exception) {
-                null
-            }
+            ImageOrientationHelper.decodeOrientedBitmap(context, uri, maxDimension)
         }
 
     /**
@@ -482,10 +456,11 @@ object DocumentScanProcessor {
                         filter = pageSource.filter
                     )
 
-                    val targetWidth = 595
+                    val isLandscape = processedBitmap.width > processedBitmap.height
+                    val targetWidth = if (isLandscape) 842 else 595
                     val targetHeight = if (processedBitmap.width > 0) {
-                        (targetWidth * (processedBitmap.height.toFloat() / processedBitmap.width.toFloat())).toInt().coerceAtLeast(842)
-                    } else 842
+                        (targetWidth * (processedBitmap.height.toFloat() / processedBitmap.width.toFloat())).toInt().coerceIn(100, 3000)
+                    } else if (isLandscape) 595 else 842
 
                     val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(targetWidth, targetHeight, pageNumber++).create()
                     val page = pdfDocument.startPage(pageInfo)

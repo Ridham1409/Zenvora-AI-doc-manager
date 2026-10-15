@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +40,8 @@ import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import com.zenvora.app.core.designsystem.theme.getCategoryAccentColor
 import com.zenvora.app.core.util.DocumentThumbnailHelper
+import com.zenvora.app.core.util.DocumentTypeHelper
+import com.zenvora.app.core.util.DocumentKind
 import com.zenvora.app.data.local.db.entity.DocumentEntity
 
 /**
@@ -62,7 +65,8 @@ fun DocumentThumbnailView(
         modifier = modifier,
         width = width,
         height = height,
-        shape = shape
+        shape = shape,
+        localCopyPath = document.localCopyPath
     )
 }
 
@@ -75,29 +79,29 @@ fun DocumentThumbnailView(
     modifier: Modifier = Modifier,
     width: Dp = 48.dp,
     height: Dp = 56.dp,
-    shape: RoundedCornerShape = RoundedCornerShape(10.dp)
+    shape: RoundedCornerShape = RoundedCornerShape(10.dp),
+    localCopyPath: String? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val colors = ZenvoraTheme.colors
     val categoryColor = getCategoryAccentColor(categoryId)
 
-    val isPdf = mimeType.contains("pdf", ignoreCase = true) || displayName.endsWith(".pdf", ignoreCase = true)
-    val isImage = mimeType.startsWith("image/", ignoreCase = true) ||
-            displayName.endsWith(".jpg", ignoreCase = true) ||
-            displayName.endsWith(".jpeg", ignoreCase = true) ||
-            displayName.endsWith(".png", ignoreCase = true) ||
-            displayName.endsWith(".webp", ignoreCase = true)
+    val kind = remember(mimeType, displayName) { DocumentTypeHelper.resolveKind(mimeType, displayName) }
+    val docStyle = remember(kind) { DocumentTypeHelper.getStyle(kind) }
+    val isPdf = kind == DocumentKind.PDF
+    val isImage = kind == DocumentKind.IMAGE
 
     val targetWidthPx = with(density) { width.roundToPx() } * 2
 
-    val thumbnailState = produceState<Bitmap?>(initialValue = null, key1 = uriString) {
+    val thumbnailState = produceState<Bitmap?>(initialValue = null, key1 = uriString, key2 = localCopyPath) {
         if (isPdf || isImage) {
             value = DocumentThumbnailHelper.getThumbnail(
                 context = context,
                 uriString = uriString,
                 mimeType = mimeType,
-                targetWidth = targetWidthPx.coerceAtLeast(120)
+                targetWidth = targetWidthPx.coerceAtLeast(120),
+                localCopyPath = localCopyPath
             )
         }
     }
@@ -108,7 +112,13 @@ fun DocumentThumbnailView(
         modifier = modifier
             .size(width = width, height = height)
             .clip(shape)
-            .background(if (colors.isDark) colors.surfaceElevated else Color(0xFFF1F4F9))
+            .background(
+                if (thumbnailBitmap != null) {
+                    if (colors.isDark) colors.surfaceElevated else Color(0xFFF1F4F9)
+                } else {
+                    if (colors.isDark) docStyle.darkContainerColor else docStyle.lightContainerColor
+                }
+            )
             .border(
                 1.dp,
                 if (colors.isDark) colors.borderHighlight else Color(0xFFDCE2ED),
@@ -136,11 +146,7 @@ fun DocumentThumbnailView(
                             .padding(horizontal = 3.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = when {
-                                isPdf -> "PDF"
-                                isImage -> "IMG"
-                                else -> "DOC"
-                            },
+                            text = docStyle.badgeText,
                             color = Color.White,
                             fontSize = 7.sp,
                             fontWeight = FontWeight.Bold
@@ -148,7 +154,7 @@ fun DocumentThumbnailView(
                     }
                 }
             } else {
-                // Tactile Folded-Corner Fallback Badge
+                // Tactile Folded-Corner Fallback Badge with document-specific icon and theme-aware colors
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -157,17 +163,9 @@ fun DocumentThumbnailView(
                     horizontalAlignment = Alignment.Start
                 ) {
                     Icon(
-                        imageVector = when {
-                            isPdf -> Icons.Default.PictureAsPdf
-                            isImage -> Icons.Default.Image
-                            else -> Icons.Default.Description
-                        },
+                        imageVector = docStyle.icon,
                         contentDescription = null,
-                        tint = when {
-                            isPdf -> DocAccentPdf
-                            isImage -> Color(0xFF0D9488)
-                            else -> categoryColor
-                        },
+                        tint = docStyle.accentColor,
                         modifier = Modifier.size(16.dp)
                     )
 
@@ -177,14 +175,14 @@ fun DocumentThumbnailView(
                                 .fillMaxWidth(0.85f)
                                 .height(2.5.dp)
                                 .clip(RoundedCornerShape(1.dp))
-                                .background(categoryColor.copy(alpha = 0.4f))
+                                .background(docStyle.accentColor.copy(alpha = 0.4f))
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.55f)
                                 .height(2.5.dp)
                                 .clip(RoundedCornerShape(1.dp))
-                                .background(categoryColor.copy(alpha = 0.25f))
+                                .background(docStyle.accentColor.copy(alpha = 0.25f))
                         )
                     }
                 }

@@ -76,6 +76,7 @@ import com.zenvora.app.data.local.db.dao.FolderWithCount
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import coil3.compose.AsyncImage
+import com.zenvora.app.core.designsystem.component.FolderThumbnailView
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -131,6 +132,7 @@ fun HomeScreen(
     onNavigateToDetail: (String) -> Unit,
     onNavigateToReview: () -> Unit = {},
     onOpenPdfViewer: (String) -> Unit = {},
+    onOpenSmartScanner: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -410,7 +412,7 @@ fun HomeScreen(
                                             if (colors.isDark) Color(0xFF1F2E4D) else Color(0xFFDBE1FF)
                                         )
                                         .clickable {
-                                            showScannerSheet = true
+                                            onOpenSmartScanner()
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -1045,31 +1047,12 @@ private fun HomeFolderCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(folderColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!folder.coverUri.isNullOrBlank()) {
-                    AsyncImage(
-                        model = folder.coverUri,
-                        contentDescription = "Folder Cover",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(10.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = null,
-                        tint = folderColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
+            FolderThumbnailView(
+                folderName = folder.name,
+                colorHex = folder.colorHex,
+                coverUri = folder.coverUri,
+                size = 44.dp
+            )
 
             Column(
                 modifier = Modifier.weight(1f)

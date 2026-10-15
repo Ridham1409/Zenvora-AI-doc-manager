@@ -74,7 +74,8 @@ fun AddDocumentActionSheet(
     onDismissRequest: () -> Unit,
     onImportUri: (Uri) -> Unit,
     onImportMultipleUris: (List<Uri>) -> Unit = { uris -> uris.forEach { onImportUri(it) } },
-    onImportFolder: ((Uri) -> Unit)? = null
+    onImportFolder: ((Uri) -> Unit)? = null,
+    onOpenScanner: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -253,7 +254,12 @@ fun AddDocumentActionSheet(
                             )
                         )
                         .clickable {
-                            launchCamera()
+                            if (onOpenScanner != null) {
+                                onDismissRequest()
+                                onOpenScanner()
+                            } else {
+                                launchCamera()
+                            }
                         }
                         .padding(16.dp)
                 ) {

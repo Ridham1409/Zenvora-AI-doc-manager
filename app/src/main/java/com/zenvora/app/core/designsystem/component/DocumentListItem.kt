@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,10 +38,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import com.zenvora.app.core.designsystem.theme.DocAccentImage
 import com.zenvora.app.core.designsystem.theme.DocAccentPdf
 import com.zenvora.app.core.designsystem.theme.getCategoryAccentColor
+import com.zenvora.app.core.util.DocumentTypeHelper
+import com.zenvora.app.core.util.DocumentKind
 import com.zenvora.app.core.util.Formatters
 import com.zenvora.app.data.local.db.entity.DocumentEntity
 
@@ -59,13 +63,9 @@ fun DocumentListItem(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(14.dp)
-    val isPdf = mimeType.contains("pdf", ignoreCase = true)
-    val isImage = mimeType.contains("image", ignoreCase = true)
-    val typeColor = when {
-        isPdf -> DocAccentPdf
-        isImage -> DocAccentImage
-        else -> getCategoryAccentColor(categoryName)
-    }
+    val kind = remember(mimeType, title) { DocumentTypeHelper.resolveKind(mimeType, title) }
+    val docStyle = remember(kind) { DocumentTypeHelper.getStyle(kind) }
+    val typeColor = docStyle.accentColor
 
     Box(
         modifier = modifier
@@ -88,18 +88,28 @@ fun DocumentListItem(
                     .border(1.dp, typeColor.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                if (isImage && uriString.isNotEmpty()) {
-                    AsyncImage(
+                if (kind == DocumentKind.IMAGE && uriString.isNotEmpty()) {
+                    SubcomposeAsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
                             .data(Uri.parse(uriString))
                             .build(),
                         contentDescription = "Thumbnail for $title",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        error = {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = docStyle.icon,
+                                    contentDescription = null,
+                                    tint = typeColor,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
                     )
                 } else {
                     Icon(
-                        imageVector = if (isPdf) Icons.Default.PictureAsPdf else Icons.Default.Description,
+                        imageVector = docStyle.icon,
                         contentDescription = null,
                         tint = typeColor,
                         modifier = Modifier.size(24.dp)

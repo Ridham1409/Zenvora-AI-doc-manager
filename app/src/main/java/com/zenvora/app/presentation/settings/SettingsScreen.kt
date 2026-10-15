@@ -194,6 +194,8 @@ fun SettingsScreen(
     }
 
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf("") }
     var editPhone by remember { mutableStateOf("") }
     var editDob by remember { mutableStateOf("") }
@@ -1134,14 +1136,14 @@ fun SettingsScreen(
                             icon = Icons.Default.Policy,
                             title = "Privacy Policy",
                             onClick = {
-                                Toast.makeText(context, "Privacy Policy: 100% on-device", Toast.LENGTH_SHORT).show()
+                                showPrivacyDialog = true
                             }
                         )
                         SettingsLinkRow(
                             icon = Icons.Default.Gavel,
                             title = "Terms of Service",
                             onClick = {
-                                Toast.makeText(context, "Terms of Service: Standard software license", Toast.LENGTH_SHORT).show()
+                                showTermsDialog = true
                             }
                         )
                     }
@@ -1639,6 +1641,75 @@ fun SettingsScreen(
                 dismissButton = {
                     TextButton(onClick = { showEditProfileDialog = false }) {
                         Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Privacy Policy Dialog
+        if (showPrivacyDialog) {
+            AlertDialog(
+                onDismissRequest = { showPrivacyDialog = false },
+                title = { Text("Privacy Policy", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Privacy is at the core of Zenvora.\n\n" +
+                                "1. Zero Cloud Uploads: Your documents, photos, scanned pages, and extracted text never leave your phone. They are stored strictly in your device's private app storage or Android Storage Access Framework.\n\n" +
+                                "2. Local AI & OCR: All text recognition and intelligent categorization execute 100% on-device using offline Google ML Kit models. No scan data or PII is transmitted to external AI servers.\n\n" +
+                                "3. Authentication: Google Sign-In is used purely for identity verification and profile customization. No document contents are shared with Google or third parties.\n\n" +
+                                "4. Data Deletion: When you delete documents or folders within Zenvora, they are permanently removed from local storage. Account deletion is available under Account Settings.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 18.sp
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { showPrivacyDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                    ) {
+                        Text("Close")
+                    }
+                }
+            )
+        }
+
+        // Terms of Service Dialog
+        if (showTermsDialog) {
+            AlertDialog(
+                onDismissRequest = { showTermsDialog = false },
+                title = { Text("Terms of Service", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "1. Acceptance: By using Zenvora, you agree to these Terms of Service.\n\n" +
+                                "2. Sovereign Ownership: You retain 100% ownership and intellectual property rights over all documents, images, and content you process with Zenvora.\n\n" +
+                                "3. Local Security: You are responsible for maintaining backups of your sensitive documents using Zenvora's local backup and restore feature.\n\n" +
+                                "4. Disclaimer: The software is provided as-is without warranty of any kind.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 18.sp
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { showTermsDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                    ) {
+                        Text("Close")
                     }
                 }
             )

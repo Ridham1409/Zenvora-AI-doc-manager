@@ -38,6 +38,16 @@ data class PdfDocumentOverview(
     val isEncrypted: Boolean
 )
 
+enum class ImageExportFormat(
+    val extension: String,
+    val mimeType: String,
+    val compressFormat: Bitmap.CompressFormat,
+    val quality: Int
+) {
+    JPEG("jpg", "image/jpeg", Bitmap.CompressFormat.JPEG, 92),
+    PNG("png", "image/png", Bitmap.CompressFormat.PNG, 100)
+}
+
 @Singleton
 class PdfPageEngine @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -55,6 +65,13 @@ class PdfPageEngine @Inject constructor(
     }
 
     private val renderLock = Mutex()
+
+    fun evictCache() {
+        memoryCache.evictAll()
+        try {
+            diskCacheDir.listFiles()?.forEach { it.delete() }
+        } catch (_: Exception) {}
+    }
 
     /**
      * Inspects a PDF file and extracts document-level and page-level metadata.
@@ -190,12 +207,14 @@ class PdfPageEngine @Inject constructor(
 
     /**
      * Exports selected pages to a newly synthesized PDF file.
-     * Preserves original page vector data, dimensions, orientation, and content without recompression.
+     * If any pages have in-memory edits, those edited bitmaps are rendered into the new PDF.
+     * Otherwise preserves original page vector data, dimensions, orientation, and content.
      */
     suspend fun exportSelectedPagesToPdf(
         sourceFile: File,
         selectedPageIndices: List<Int>,
-        outputFile: File
+        outputFile: File,
+        editedBitmaps: Map<Int, Bitmap> = emptyMap()
     ): Result<File> = withContext(dispatchers.io) {
         runCatching {
             require(sourceFile.exists()) { "Source file does not exist" }
@@ -204,36 +223,95 @@ class PdfPageEngine @Inject constructor(
             outputFile.parentFile?.mkdirs()
             if (outputFile.exists()) outputFile.delete()
 
-            val srcDoc = PDDocument.load(sourceFile)
-            val destDoc = PDDocument()
-            try {
-                val totalPages = srcDoc.numberOfPages
-                val sortedIndices = selectedPageIndices.filter { it in 0 until totalPages }
-                require(sortedIndices.isNotEmpty()) { "Selected pages are out of bounds" }
+            val hasEdits = selectedPageIndices.any { editedBitmaps.containsKey(it) }
 
-                for (idx in sortedIndices) {
-                    val page = srcDoc.getPage(idx)
-                    destDoc.importPage(page)
+            if (!hasEdits) {
+                // Pure vector/lossless PDFBox fast path when no pages were cropped/rotated
+                val srcDoc = PDDocument.load(sourceFile)
+                val destDoc = PDDocument()
+                try {
+                    val totalPages = srcDoc.numberOfPages
+                    val sortedIndices = selectedPageIndices.filter { it in 0 until totalPages }
+                    require(sortedIndices.isNotEmpty()) { "Selected pages are out of bounds" }
+
+                    for (idx in sortedIndices) {
+                        val page = srcDoc.getPage(idx)
+                        destDoc.importPage(page)
+                    }
+
+                    destDoc.save(outputFile)
+                    require(outputFile.exists() && outputFile.length() > 0L) { "Generated PDF is empty" }
+                    return@runCatching outputFile
+                } finally {
+                    try { destDoc.close() } catch (_: Exception) {}
+                    try { srcDoc.close() } catch (_: Exception) {}
                 }
+            } else {
+                // Hybrid/Edited PDF synthesis: render edited bitmaps and untouched pages into a crisp new PDF
+                val pfd = ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                pfd.use { descriptor ->
+                    val renderer = PdfRenderer(descriptor)
+                    renderer.use { pdfRenderer ->
+                        val totalPages = pdfRenderer.pageCount
+                        val sortedIndices = selectedPageIndices.filter { it in 0 until totalPages }
+                        require(sortedIndices.isNotEmpty()) { "Selected pages are out of bounds" }
 
-                destDoc.save(outputFile)
-                require(outputFile.exists() && outputFile.length() > 0L) { "Generated PDF is empty" }
-                outputFile
-            } finally {
-                try { destDoc.close() } catch (_: Exception) {}
-                try { srcDoc.close() } catch (_: Exception) {}
+                        val pdfDocument = android.graphics.pdf.PdfDocument()
+                        try {
+                            var pdfPageNum = 1
+                            for (idx in sortedIndices) {
+                                val pageBitmap: Bitmap = editedBitmaps[idx] ?: run {
+                                    val openedPage = pdfRenderer.openPage(idx)
+                                    try {
+                                        val scale = 2.0f
+                                        val w = (openedPage.width * scale).toInt().coerceIn(720, 2400)
+                                        val h = (openedPage.height * scale).toInt().coerceIn(720, 3600)
+                                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                        val canvas = Canvas(bmp)
+                                        canvas.drawColor(Color.WHITE)
+                                        openedPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                        bmp
+                                    } finally {
+                                        openedPage.close()
+                                    }
+                                }
+
+                                val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(
+                                    pageBitmap.width,
+                                    pageBitmap.height,
+                                    pdfPageNum++
+                                ).create()
+
+                                val page = pdfDocument.startPage(pageInfo)
+                                page.canvas.drawBitmap(pageBitmap, 0f, 0f, null)
+                                pdfDocument.finishPage(page)
+                            }
+
+                            FileOutputStream(outputFile).use { out ->
+                                pdfDocument.writeTo(out)
+                            }
+                            require(outputFile.exists() && outputFile.length() > 0L) { "Generated PDF is empty" }
+                            return@runCatching outputFile
+                        } finally {
+                            pdfDocument.close()
+                        }
+                    }
+                }
             }
         }
     }
 
     /**
-     * Exports selected pages as high-resolution individual image files (JPEG).
+     * Exports selected pages as high-resolution individual image files (JPEG or PNG).
+     * Incorporates any edited page bitmaps.
      */
     suspend fun exportSelectedPagesToImages(
         sourceFile: File,
         selectedPageIndices: List<Int>,
         outputDir: File,
-        baseName: String
+        baseName: String,
+        format: ImageExportFormat = ImageExportFormat.JPEG,
+        editedBitmaps: Map<Int, Bitmap> = emptyMap()
     ): Result<List<File>> = withContext(dispatchers.io) {
         runCatching {
             require(sourceFile.exists()) { "Source file does not exist" }
@@ -253,26 +331,29 @@ class PdfPageEngine @Inject constructor(
 
                     for (idx in selectedPageIndices) {
                         if (idx in 0 until total) {
-                            val page = pdfRenderer.openPage(idx)
-                            try {
-                                val scale = 2.0f
-                                val width = (page.width * scale).toInt().coerceIn(720, 2400)
-                                val height = (page.height * scale).toInt().coerceIn(720, 3600)
+                            val targetBitmap: Bitmap = editedBitmaps[idx] ?: run {
+                                val page = pdfRenderer.openPage(idx)
+                                try {
+                                    val scale = 2.0f
+                                    val width = (page.width * scale).toInt().coerceIn(720, 2400)
+                                    val height = (page.height * scale).toInt().coerceIn(720, 3600)
 
-                                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                                val canvas = Canvas(bitmap)
-                                canvas.drawColor(Color.WHITE)
-                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-
-                                val pageNumStr = "%02d".format(idx + 1)
-                                val imgFile = File(outputDir, "${cleanBaseName}_page_${pageNumStr}.jpg")
-                                FileOutputStream(imgFile).use { out ->
-                                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                                    val canvas = Canvas(bitmap)
+                                    canvas.drawColor(Color.WHITE)
+                                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                    bitmap
+                                } finally {
+                                    page.close()
                                 }
-                                generatedFiles.add(imgFile)
-                            } finally {
-                                page.close()
                             }
+
+                            val pageNumStr = "%02d".format(idx + 1)
+                            val imgFile = File(outputDir, "${cleanBaseName}_page_${pageNumStr}.${format.extension}")
+                            FileOutputStream(imgFile).use { out ->
+                                targetBitmap.compress(format.compressFormat, format.quality, out)
+                            }
+                            generatedFiles.add(imgFile)
                         }
                     }
                 }

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — Zenvora | On-Device AI Document Manager</title>
+  <meta name="description" content="Privacy Policy for Zenvora AI Document Manager for Android. 100% local-first document processing with zero cloud document uploads.">
+  <meta name="author" content="Xpeartz">
+  <meta name="theme-color" content="#2D5FD8">
+  <link rel="icon" type="image/png" href="assets/logo-symbol.png">
+  <link rel="apple-touch-icon" href="assets/logo-symbol.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .legal-container {
+      max-width: 860px;
+      margin: 120px auto 80px;
+      padding: 0 24px;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      color: #1e293b;
+      line-height: 1.75;
+    }
+    .legal-header {
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 24px;
+      margin-bottom: 40px;
+    }
+    .legal-title {
+      font-size: 2.25rem;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 8px;
+    }
+    .legal-meta {
+      font-size: 0.95rem;
+      color: #64748b;
+    }
+    .legal-badge {
+      display: inline-block;
+      background: #eff6ff;
+      color: #2563eb;
+      font-weight: 600;
+      font-size: 0.85rem;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      margin-bottom: 16px;
+      border: 1px solid #bfdbfe;
+    }
+    .legal-section {
+      margin-bottom: 36px;
+    }
+    .legal-section h2 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 28px;
+      margin-bottom: 12px;
+    }
+    .legal-section p, .legal-section li {
+      font-size: 1rem;
+      color: #334155;
+      margin-bottom: 12px;
+    }
+    .legal-section ul {
+      padding-left: 24px;
+      margin-bottom: 16px;
+    }
+    .highlight-card {
+      background: #f8fafc;
+      border-left: 4px solid #2563eb;
+      padding: 16px 20px;
+      border-radius: 0 8px 8px 0;
+      margin: 20px 0;
+    }
+    .highlight-card strong {
+      color: #1e3a8a;
+    }
+    .back-home {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #2563eb;
+      text-decoration: none;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    .back-home:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+
+  <main class="legal-container">
+    <a href="index.html" class="back-home">&larr; Back to Zenvora Home</a>
+    
+    <header class="legal-header">
+      <div class="legal-badge">Google Play Data Safety Compliant</div>
+      <h1 class="legal-title">Privacy Policy</h1>
+      <div class="legal-meta">
+        <span>Application: <strong>Zenvora — AI Document Manager</strong></span> &bull; 
+        <span>Package: <code>com.zenvora.app</code></span> &bull; 
+        <span>Effective Date: October 15, 2026</span>
+      </div>
+    </header>
+
+    <div class="highlight-card">
+      <strong>Core Privacy Guarantee:</strong> Zenvora is built on a <em>Local-First, Zero-Cloud Document Architecture</em>. 
+      Your documents, scanned camera pages, extracted text (OCR), signatures, stamps, collages, and notes are processed and stored <strong>100% on your device</strong>. 
+      We never upload, transmit, analyze, or sell your documents to any remote server or cloud AI provider.
+    </div>
+
+    <section class="legal-section">
+      <h2>1. Information We Do NOT Collect</h2>
+      <p>Because privacy is our primary engineering requirement, the following data never leaves your smartphone:</p>
+      <ul>
+        <li><strong>Document Contents & Files:</strong> PDFs, images, scanned pages, signatures, annotations, and collages.</li>
+        <li><strong>OCR & Extracted Text:</strong> Text recognized from documents using on-device ML Kit remains in your local device SQLite database.</li>
+        <li><strong>Search Queries & Filters:</strong> When you search or categorize documents, all indexing is performed entirely offline.</li>
+        <li><strong>Biometric Data:</strong> If you enable Fingerprint or Face Lock, authentication is handled natively by the Android OS BiometricPrompt hardware security module. Zenvora never accesses or stores your raw biometric records.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>2. Information We Collect or Process</h2>
+      <p>To provide essential services like sign-in, stability monitoring, and app sustainability, we use select third-party SDKs:</p>
+      <ul>
+        <li><strong>Authentication (Optional):</strong> If you sign in via Google, Firebase Authentication processes your basic public profile (display name, email address, profile picture) solely for account identity and cross-device preferences.</li>
+        <li><strong>Crash Reporting & Performance:</strong> We use Firebase Crashlytics and Firebase Performance Monitoring to detect crashes, ANRs, and app performance bottlenecks. This collects anonymous diagnostic data, device model, operating system version, and stack traces (stripped of personal document data).</li>
+        <li><strong>Advertisements (AdMob):</strong> Zenvora displays privacy-safe ads powered by Google AdMob. Google may use your device's advertising identifier (GAID) and coarse IP-derived location to serve relevant or non-personalized advertisements according to your consent choices.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>3. Device Permissions and How They Are Used</h2>
+      <ul>
+        <li><strong>Camera (<code>android.permission.CAMERA</code>):</strong> Used exclusively to capture document pages in the scanner. Images are saved directly to your local sandbox.</li>
+        <li><strong>Storage & Media (<code>READ_MEDIA_IMAGES</code>, <code>READ_EXTERNAL_STORAGE</code>):</strong> Used solely to allow you to import photos or PDFs from your device into Zenvora.</li>
+        <li><strong>Biometrics (<code>USE_BIOMETRIC</code>):</strong> Used to unlock the app when you turn on App Lock.</li>
+        <li><strong>Notifications (<code>POST_NOTIFICATIONS</code>):</strong> Used to notify you when multi-page document scans or backups complete.</li>
+        <li><strong>Internet (<code>INTERNET</code>):</strong> Used strictly for Firebase Auth, Crashlytics diagnostics, and AdMob banner/interstitial ads. Document processing does not use network connections.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>4. Data Retention and Deletion</h2>
+      <p>You have full sovereign ownership over your data:</p>
+      <ul>
+        <li><strong>Local Documents:</strong> Deleting a file or folder inside Zenvora immediately and permanently removes it from your device storage.</li>
+        <li><strong>Uninstalling the App:</strong> Because data is stored in your private Android sandbox, uninstalling the app permanently purges all local app data unless you created an external backup.</li>
+        <li><strong>Account Deletion:</strong> You can delete your Firebase Authentication account at any time via Settings &gt; Account &gt; Delete Account, or by emailing <a href="mailto:support@xpeartz.com">support@xpeartz.com</a>.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>5. Children's Privacy</h2>
+      <p>Zenvora is not directed to children under 13 years of age, and we do not knowingly collect personal data from children.</p>
+    </section>
+
+    <section class="legal-section">
+      <h2>6. Changes to this Policy</h2>
+      <p>We may update this Privacy Policy from time to time. We will notify you of any changes by updating the "Effective Date" at the top of this policy and updating the in-app notice.</p>
+    </section>
+
+    <section class="legal-section">
+      <h2>7. Contact Us</h2>
+      <p>If you have any questions or feedback regarding this Privacy Policy, please contact our privacy team:</p>
+      <p>
+        <strong>Xpeartz Support Team</strong><br>
+        Email: <a href="mailto:support@xpeartz.com">support@xpeartz.com</a><br>
+        Website: <a href="https://xpeartz.com">https://xpeartz.com</a>
+      </p>
+    </section>
+  </main>
+
+</body>
+</html>

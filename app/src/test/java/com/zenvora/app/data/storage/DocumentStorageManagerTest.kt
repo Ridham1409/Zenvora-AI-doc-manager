@@ -37,7 +37,9 @@ class DocumentStorageManagerTest {
 
     // Helper functions mimicking DocumentStorageManager atomic write
     private fun sanitizeFileName(name: String): String {
-        val cleaned = name.replace(Regex("[/\\\\:*?\"<>|]"), "_").trim()
+        val cleaned = name.replace(Regex("[/\\\\:*?\"<>|]"), "_")
+            .replace("..", "")
+            .trim()
         return if (cleaned.isBlank()) "document.pdf" else cleaned
     }
 

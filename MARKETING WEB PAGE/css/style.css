@@ -1,0 +1,1019 @@
+/* ==========================================================================
+   ZENVORA MARKETING WEBSITE — CORE STYLESHEET
+   Design Tokens, Base, Nav, Footer, Loader, Motif, & Accessibility
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. DESIGN TOKENS (LIGHT & DARK THEMES)
+   -------------------------------------------------------------------------- */
+:root {
+  /* Brand Primary & Accents */
+  --color-primary: #2D5FD8;
+  --color-primary-dark: #1E46B0;
+  --color-primary-light: #5282F0;
+  --color-cyan: #4FC3F0;
+  --color-cyan-glow: rgba(79, 195, 240, 0.35);
+  --color-navy: #1B2540;
+  --color-slate: #64708A;
+  --color-slate-light: #8E9BB5;
+
+  /* Strict Semantic Brand Gradients */
+  --grad-primary: linear-gradient(135deg, #2D5FD8 0%, #4FC3F0 100%);
+  --grad-primary-hover: linear-gradient(135deg, #234EBA 0%, #38BDF8 100%);
+  --grad-primary-reverse: linear-gradient(135deg, #4FC3F0 0%, #2D5FD8 100%);
+  --grad-navy-dark: linear-gradient(180deg, #1B2540 0%, #0F1626 100%);
+  --grad-glow: radial-gradient(circle at 50% 50%, rgba(79, 195, 240, 0.18) 0%, rgba(45, 95, 216, 0.08) 45%, transparent 70%);
+
+  /* Strict Constraint: Green ONLY for "on-device/safe" indicators */
+  --color-safe-green: #22C55E;
+  --color-safe-green-soft: rgba(34, 197, 94, 0.12);
+  --color-safe-green-border: rgba(34, 197, 94, 0.28);
+
+  /* Light Theme Surface & Base Colors */
+  --color-bg: #F6F8FC;
+  --color-bg-alt: #EDF2FA;
+  --color-surface: #FFFFFF;
+  --color-surface-hover: #FAFBFF;
+  --color-border: #E2E8F4;
+  --color-border-subtle: rgba(45, 95, 216, 0.08);
+  --color-border-focus: #2D5FD8;
+
+  /* Typography Colors */
+  --color-text-title: #1B2540;
+  --color-text-body: #3B4863;
+  --color-text-muted: #64708A;
+  --color-text-inverted: #FFFFFF;
+
+  /* Header & Navigation */
+  --header-height: 76px;
+  --header-bg: rgba(246, 248, 252, 0.82);
+  --header-bg-scrolled: rgba(255, 255, 255, 0.88);
+  --header-border-scrolled: rgba(226, 232, 244, 0.85);
+
+  /* Elevation Shadows (Soft Blue-Tinted) */
+  --shadow-xs: 0 1px 3px rgba(27, 37, 64, 0.04), 0 1px 2px rgba(45, 95, 216, 0.04);
+  --shadow-sm: 0 4px 14px -2px rgba(45, 95, 216, 0.08), 0 2px 6px rgba(27, 37, 64, 0.03);
+  --shadow-card: 0 12px 32px -8px rgba(45, 95, 216, 0.10), 0 4px 12px -2px rgba(27, 37, 64, 0.04);
+  --shadow-card-hover: 0 20px 48px -10px rgba(45, 95, 216, 0.18), 0 8px 20px -4px rgba(27, 37, 64, 0.08);
+  --shadow-floating: 0 32px 64px -16px rgba(45, 95, 216, 0.22), 0 16px 32px -8px rgba(27, 37, 64, 0.12);
+  --shadow-glow: 0 0 40px rgba(79, 195, 240, 0.35);
+
+  /* Border Radii */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-card: 24px;
+  --radius-xl: 32px;
+  --radius-pill: 9999px;
+
+  /* Folded Paper Signature Motif Tokens */
+  --fold-size: 28px;
+  --fold-color: #E2E8F4;
+  --fold-shadow: rgba(27, 37, 64, 0.14);
+
+  /* Transitions */
+  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --ease-smooth: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 0.2s;
+  --duration-normal: 0.35s;
+}
+
+/* --------------------------------------------------------------------------
+   DARK THEME OVERRIDES
+   -------------------------------------------------------------------------- */
+[data-theme="dark"] {
+  --color-bg: #0B111E;
+  --color-bg-alt: #10192A;
+  --color-surface: #141E34;
+  --color-surface-hover: #1A2642;
+  --color-border: #1E2D4A;
+  --color-border-subtle: rgba(79, 195, 240, 0.12);
+
+  --color-text-title: #F3F6FD;
+  --color-text-body: #C2CEE5;
+  --color-text-muted: #8E9BB5;
+
+  --header-bg: rgba(11, 17, 30, 0.82);
+  --header-bg-scrolled: rgba(20, 30, 52, 0.90);
+  --header-border-scrolled: rgba(30, 45, 74, 0.85);
+
+  --shadow-card: 0 12px 32px -8px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(45, 95, 216, 0.12);
+  --shadow-card-hover: 0 20px 48px -10px rgba(0, 0, 0, 0.7), 0 8px 24px rgba(79, 195, 240, 0.18);
+  --fold-color: #1E2D4A;
+  --fold-shadow: rgba(0, 0, 0, 0.45);
+}
+
+/* --------------------------------------------------------------------------
+   2. RESET & BASE
+   -------------------------------------------------------------------------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: auto; /* Handled smoothly by Lenis */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-weight: 400;
+  color: var(--color-text-body);
+  background-color: var(--color-bg);
+  line-height: 1.6;
+  overflow-x: hidden;
+  transition: background-color var(--duration-normal) var(--ease-smooth), color var(--duration-normal) var(--ease-smooth);
+}
+
+/* Accessible Skip Link */
+.skip-to-content {
+  position: absolute;
+  top: -100px;
+  left: 20px;
+  z-index: 10001;
+  background: var(--color-primary);
+  color: #fff;
+  padding: 12px 24px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  transition: top var(--duration-fast) ease;
+  text-decoration: none;
+}
+.skip-to-content:focus {
+  top: 20px;
+  outline: 3px solid var(--color-cyan);
+}
+
+/* Container */
+.container {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* Typography Base */
+h1, h2, h3, h4, h5, h6 {
+  color: var(--color-text-title);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+p {
+  margin-bottom: 1rem;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+/* --------------------------------------------------------------------------
+   3. TOP SCROLL PROGRESS BAR
+   -------------------------------------------------------------------------- */
+.scroll-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0%;
+  background: var(--grad-primary);
+  z-index: 9999;
+  transition: width 0.08s ease-out;
+  box-shadow: 0 0 10px rgba(79, 195, 240, 0.7);
+}
+
+/* --------------------------------------------------------------------------
+   4. CUSTOM CURSOR (DESKTOP ONLY)
+   -------------------------------------------------------------------------- */
+.custom-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--color-primary);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 10000;
+  transform: translate(-50%, -50%);
+  transition: width 0.2s ease, height 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+  opacity: 0;
+}
+
+.custom-cursor-follower {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 36px;
+  height: 36px;
+  border: 1.5px solid var(--color-cyan);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  transform: translate(-50%, -50%);
+  transition: width 0.25s var(--ease-smooth), height 0.25s var(--ease-smooth), border-color 0.25s ease, background 0.25s ease, opacity 0.2s ease;
+  opacity: 0;
+}
+
+body.cursor-active .custom-cursor,
+body.cursor-active .custom-cursor-follower {
+  opacity: 1;
+}
+
+.cursor-hover .custom-cursor {
+  width: 14px;
+  height: 14px;
+  background: var(--color-cyan);
+}
+
+.cursor-hover .custom-cursor-follower {
+  width: 54px;
+  height: 54px;
+  border-color: var(--color-primary);
+  background: rgba(45, 95, 216, 0.06);
+}
+
+@media (hover: none) or (pointer: coarse) {
+  .custom-cursor,
+  .custom-cursor-follower {
+    display: none !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. SIGNATURE MOTIF: FOLDED PAPER CORNER
+   -------------------------------------------------------------------------- */
+.folded-corner-card {
+  position: relative;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  transition: transform var(--duration-normal) var(--ease-smooth),
+              box-shadow var(--duration-normal) var(--ease-smooth),
+              border-color var(--duration-normal) ease;
+}
+
+/* Top-right folded corner accent */
+.folded-corner-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 var(--fold-size) var(--fold-size) 0;
+  border-color: transparent var(--color-bg) transparent transparent;
+  transition: border-width var(--duration-normal) var(--ease-smooth), border-color var(--duration-normal) ease;
+  z-index: 3;
+}
+
+.folded-corner-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--fold-size);
+  height: var(--fold-size);
+  background: linear-gradient(135deg, transparent 50%, var(--fold-color) 50%);
+  box-shadow: -2px 2px 6px var(--fold-shadow);
+  border-bottom-left-radius: 4px;
+  z-index: 4;
+  transition: transform var(--duration-normal) var(--ease-smooth);
+}
+
+.folded-corner-card:hover {
+  transform: translateY(-6px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: rgba(45, 95, 216, 0.28);
+}
+
+.folded-corner-card:hover::before {
+  transform: scale(1.15) translate(-1px, 1px);
+}
+
+/* --------------------------------------------------------------------------
+   6. SITE LOADER (MAX 1.2S, SKIPPABLE, FIRST VISIT ONLY)
+   -------------------------------------------------------------------------- */
+.site-loader {
+  position: fixed;
+  inset: 0;
+  background: var(--color-navy);
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: #fff;
+  transition: opacity 0.4s var(--ease-smooth), visibility 0.4s ease;
+}
+
+.site-loader.loader-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.loader-logo-wrap {
+  width: 96px;
+  height: 96px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+}
+
+.loader-symbol-img {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 24px rgba(79, 195, 240, 0.4));
+  animation: loaderPulse 1.2s ease-in-out infinite alternate;
+}
+
+/* Stylized Animated Paper Fold Accent */
+.loader-corner-fold {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  background: var(--grad-primary);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  transform-origin: top right;
+  animation: loaderFoldCurl 1.2s var(--ease-spring) infinite;
+  box-shadow: -2px 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.loader-brand-name {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  background: var(--grad-primary);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 8px;
+}
+
+.loader-tagline {
+  font-size: 14px;
+  color: var(--color-slate-light);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+/* Skippable button */
+.loader-skip-btn {
+  position: absolute;
+  bottom: 32px;
+  right: 32px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: all var(--duration-fast) ease;
+}
+.loader-skip-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+@keyframes loaderPulse {
+  0% { transform: scale(0.96); filter: drop-shadow(0 8px 16px rgba(45, 95, 216, 0.3)); }
+  100% { transform: scale(1.04); filter: drop-shadow(0 16px 36px rgba(79, 195, 240, 0.6)); }
+}
+
+@keyframes loaderFoldCurl {
+  0%, 20% { transform: scale(1) rotate(0deg); }
+  60% { transform: scale(0.6) rotate(-25deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* --------------------------------------------------------------------------
+   7. STICKY NAVIGATION (HEADER)
+   -------------------------------------------------------------------------- */
+.site-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--header-height);
+  z-index: 1000;
+  background: transparent;
+  transition: transform 0.35s var(--ease-smooth),
+              background-color 0.35s ease,
+              backdrop-filter 0.35s ease,
+              border-color 0.35s ease,
+              height 0.3s ease,
+              box-shadow 0.3s ease;
+  border-bottom: 1px solid transparent;
+}
+
+/* Header scrolled state: shrink + glass blur */
+.site-header.header-scrolled {
+  height: 64px;
+  background: var(--header-bg-scrolled);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom-color: var(--header-border-scrolled);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Smart Hide on Scroll Down, Reveal on Scroll Up */
+.site-header.header-hidden {
+  transform: translateY(-100%);
+}
+
+.nav-container {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Brand Logo */
+.brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  position: relative;
+  z-index: 1002;
+}
+
+.brand-logo img {
+  height: 38px;
+  width: auto;
+  object-fit: contain;
+  transition: height 0.3s ease;
+}
+
+.site-header.header-scrolled .brand-logo img {
+  height: 32px;
+}
+
+/* Dynamic Logo Switching: Light mode vs Dark mode */
+.logo-dark-mode {
+  display: none;
+}
+[data-theme="dark"] .logo-light-mode {
+  display: none;
+}
+[data-theme="dark"] .logo-dark-mode {
+  display: block;
+}
+
+/* Desktop Navigation Menu */
+.desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  list-style: none;
+}
+
+.nav-link {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-title);
+  position: relative;
+  padding: 6px 0;
+  transition: color var(--duration-fast) ease;
+}
+
+/* Animated Underline */
+.nav-link::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 2.5px;
+  background: var(--grad-primary);
+  border-radius: var(--radius-pill);
+  transition: width 0.28s var(--ease-spring);
+}
+
+.nav-link:hover {
+  color: var(--color-primary);
+}
+
+.nav-link:hover::after {
+  width: 100%;
+}
+
+/* Nav Actions Container */
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  position: relative;
+  z-index: 1002;
+}
+
+/* Theme Toggle Button */
+.theme-toggle-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-title);
+  box-shadow: var(--shadow-xs);
+  transition: transform var(--duration-fast) ease, background var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+.theme-toggle-btn:hover {
+  transform: scale(1.08) rotate(15deg);
+  border-color: var(--color-primary);
+}
+.theme-toggle-btn svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.theme-toggle-btn .moon-icon {
+  display: none;
+}
+[data-theme="dark"] .theme-toggle-btn .sun-icon {
+  display: none;
+}
+[data-theme="dark"] .theme-toggle-btn .moon-icon {
+  display: block;
+}
+
+/* "Get it on Google Play" Magnetic Button */
+.btn-play-store {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--grad-primary);
+  color: #FFFFFF !important;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 16px rgba(45, 95, 216, 0.28);
+  position: relative;
+  overflow: hidden;
+  min-height: 44px;
+  transition: transform var(--duration-normal) var(--ease-spring),
+              box-shadow var(--duration-normal) ease;
+}
+
+/* Button Shine Sweep Effect */
+.btn-play-store::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -60%;
+  width: 40%;
+  height: 200%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  transform: rotate(25deg);
+  pointer-events: none;
+  transition: none;
+}
+
+.btn-play-store:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 24px rgba(45, 95, 216, 0.42);
+}
+
+.btn-play-store:hover::after {
+  animation: buttonShineSweep 0.85s ease forwards;
+}
+
+@keyframes buttonShineSweep {
+  0% { left: -60%; }
+  100% { left: 140%; }
+}
+
+.btn-play-store .play-icon {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+.btn-play-store .btn-arrow {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-fast) ease;
+}
+
+.btn-play-store:hover .btn-arrow {
+  transform: translateX(4px);
+}
+
+/* Mobile Hamburger Menu Toggle */
+.menu-toggle-btn {
+  display: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-title);
+  position: relative;
+  z-index: 1003;
+}
+
+.menu-toggle-btn span {
+  display: block;
+  width: 22px;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+  position: absolute;
+  transition: transform 0.3s var(--ease-spring), opacity 0.2s ease;
+}
+
+.menu-toggle-btn span:nth-child(1) { transform: translateY(-7px); }
+.menu-toggle-btn span:nth-child(2) { transform: translateY(0); }
+.menu-toggle-btn span:nth-child(3) { transform: translateY(7px); }
+
+/* Hamburger Active State (X) */
+.menu-toggle-btn.is-active span:nth-child(1) {
+  transform: rotate(45deg);
+}
+.menu-toggle-btn.is-active span:nth-child(2) {
+  opacity: 0;
+  transform: scaleX(0);
+}
+.menu-toggle-btn.is-active span:nth-child(3) {
+  transform: rotate(-45deg);
+}
+
+/* --------------------------------------------------------------------------
+   8. MOBILE FULL-SCREEN ANIMATED MENU DRAWER
+   -------------------------------------------------------------------------- */
+.mobile-nav-drawer {
+  position: fixed;
+  inset: 0;
+  background: var(--color-bg);
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 100px 32px 48px;
+  transform: translateY(-100%);
+  opacity: 0;
+  visibility: hidden;
+  transition: transform 0.45s var(--ease-smooth), opacity 0.4s ease, visibility 0.45s;
+}
+
+.mobile-nav-drawer.drawer-open {
+  transform: translateY(0);
+  opacity: 1;
+  visibility: visible;
+}
+
+.mobile-menu-links {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.mobile-nav-item {
+  transform: translateY(24px);
+  opacity: 0;
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+
+.mobile-nav-drawer.drawer-open .mobile-nav-item {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.mobile-nav-drawer.drawer-open .mobile-nav-item:nth-child(1) { transition-delay: 0.1s; }
+.mobile-nav-drawer.drawer-open .mobile-nav-item:nth-child(2) { transition-delay: 0.15s; }
+.mobile-nav-drawer.drawer-open .mobile-nav-item:nth-child(3) { transition-delay: 0.2s; }
+.mobile-nav-drawer.drawer-open .mobile-nav-item:nth-child(4) { transition-delay: 0.25s; }
+
+.mobile-nav-link {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--color-text-title);
+  display: block;
+  padding: 8px 0;
+}
+
+.mobile-nav-link:hover,
+.mobile-nav-link:active {
+  color: var(--color-primary);
+}
+
+.mobile-drawer-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border);
+}
+
+/* --------------------------------------------------------------------------
+   9. FOOTER SECTION
+   -------------------------------------------------------------------------- */
+.site-footer {
+  background: var(--color-navy);
+  color: #C2CEE5;
+  padding: 80px 0 40px;
+  position: relative;
+  overflow: hidden;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Decorative background gradient orb */
+.site-footer::before {
+  content: "";
+  position: absolute;
+  top: -120px;
+  right: -80px;
+  width: 480px;
+  height: 480px;
+  background: radial-gradient(circle, rgba(79, 195, 240, 0.12) 0%, rgba(45, 95, 216, 0.04) 60%, transparent 70%);
+  pointer-events: none;
+}
+
+.footer-top-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1.2fr;
+  gap: 48px;
+  margin-bottom: 64px;
+}
+
+.footer-brand-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.footer-logo {
+  display: inline-block;
+  width: 170px;
+}
+
+.footer-logo img {
+  width: 100%;
+  height: auto;
+}
+
+.footer-brand-desc {
+  font-size: 15px;
+  line-height: 1.65;
+  color: #94A3B8;
+  max-width: 340px;
+}
+
+/* Sovereign On-Device Safe Badge */
+.footer-safe-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid var(--color-safe-green-border);
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  color: #4ADE80;
+  width: fit-content;
+}
+
+.footer-safe-badge .badge-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--color-safe-green);
+  border-radius: 50%;
+  box-shadow: 0 0 8px #22C55E;
+}
+
+.footer-col-title {
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 20px;
+  letter-spacing: -0.01em;
+}
+
+.footer-link-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.footer-link-list a {
+  font-size: 14px;
+  color: #94A3B8;
+  transition: color var(--duration-fast) ease, transform var(--duration-fast) ease;
+  display: inline-block;
+}
+
+.footer-link-list a:hover {
+  color: #FFFFFF;
+  transform: translateX(3px);
+}
+
+/* Footer Bottom Bar */
+.footer-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 32px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  color: #64708A;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.footer-bottom-bar a {
+  color: #94A3B8;
+}
+.footer-bottom-bar a:hover {
+  color: #FFFFFF;
+}
+
+.footer-credits {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* --------------------------------------------------------------------------
+   10. MODAL DIALOG (COMING SOON / NOTICE)
+   -------------------------------------------------------------------------- */
+.site-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 17, 30, 0.7);
+  backdrop-filter: blur(8px);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.site-modal-overlay.modal-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.site-modal-card {
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  max-width: 440px;
+  width: 100%;
+  padding: 32px;
+  box-shadow: var(--shadow-floating);
+  border: 1px solid var(--color-border);
+  position: relative;
+  transform: scale(0.92);
+  transition: transform 0.3s var(--ease-spring);
+}
+
+.site-modal-overlay.modal-visible .site-modal-card {
+  transform: scale(1);
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  background: var(--color-bg-alt);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.modal-close-btn:hover {
+  background: var(--color-border);
+  color: var(--color-text-title);
+}
+
+.modal-title {
+  font-size: 20px;
+  margin-bottom: 12px;
+}
+
+.modal-body {
+  font-size: 15px;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
+
+/* --------------------------------------------------------------------------
+   11. ACCESSIBILITY & RESPONSIVE BREAKPOINTS
+   -------------------------------------------------------------------------- */
+@media (max-width: 991px) {
+  .desktop-nav {
+    display: none;
+  }
+  .menu-toggle-btn {
+    display: flex;
+  }
+  .footer-top-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+  }
+  .footer-brand-col {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 18px;
+  }
+  .site-header {
+    height: 68px;
+  }
+  .btn-play-store {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+  .btn-play-store span.btn-text {
+    display: none;
+  }
+  .footer-top-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .footer-brand-col {
+    grid-column: span 1;
+  }
+  .footer-bottom-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Reduced Motion Preference Compliance */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .site-loader {
+    display: none !important;
+  }
+}

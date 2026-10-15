@@ -74,10 +74,10 @@
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-1239078847658553~2534374939" />
 
-        <!-- Firebase Performance Monitoring Logcat Output (Real-time tracking verification) -->
+        <!-- Firebase Performance Monitoring Logcat Output (Disabled for production release) -->
         <meta-data
             android:name="firebase_performance_logcat_enabled"
-            android:value="true" />
+            android:value="false" />
 
         <!-- Resolve AD_SERVICES_CONFIG conflict between Google Mobile Ads and Firebase Analytics -->
         <property

@@ -47,7 +47,8 @@ data class BackupFolderItem(
     val createdAt: Long,
     val updatedAt: Long,
     val parentFolderId: String? = null,
-    val coverUri: String? = null
+    val coverUri: String? = null,
+    val coverArchiveEntryPath: String? = null
 )
 
 data class BackupCategoryItem(
@@ -120,6 +121,7 @@ object BackupManifestSerializer {
                 put("updated_at", folder.updatedAt)
                 if (folder.parentFolderId != null) put("parent_folder_id", folder.parentFolderId)
                 if (folder.coverUri != null) put("cover_uri", folder.coverUri)
+                if (folder.coverArchiveEntryPath != null) put("cover_archive_entry_path", folder.coverArchiveEntryPath)
             }
             foldersArray.put(obj)
         }
@@ -194,7 +196,8 @@ object BackupManifestSerializer {
                         createdAt = obj.optLong("created_at", 0L),
                         updatedAt = obj.optLong("updated_at", 0L),
                         parentFolderId = obj.optString("parent_folder_id").ifBlank { null },
-                        coverUri = obj.optString("cover_uri").ifBlank { null }
+                        coverUri = obj.optString("cover_uri").ifBlank { null },
+                        coverArchiveEntryPath = if (obj.isNull("cover_archive_entry_path")) null else obj.optString("cover_archive_entry_path").ifBlank { null }
                     )
                 )
             }

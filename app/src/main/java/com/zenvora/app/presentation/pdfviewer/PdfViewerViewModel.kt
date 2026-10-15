@@ -50,6 +50,7 @@ class PdfViewerViewModel @Inject constructor(
     private val documentDao: DocumentDao,
     private val ocrEngine: com.zenvora.app.core.util.OcrEngine,
     private val storageManager: com.zenvora.app.data.local.storage.DocumentStorageManager,
+    private val pdfPageEngine: com.zenvora.app.data.local.pdf.PdfPageEngine,
     private val dispatchers: DispatcherProvider,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -384,6 +385,59 @@ class PdfViewerViewModel @Inject constructor(
 
     fun getActiveFile(): File? = activeWorkingFile
 
+    val pageEngine: com.zenvora.app.data.local.pdf.PdfPageEngine
+        get() = pdfPageEngine
+
+    fun reloadDocument(context: Context) {
+        viewModelScope.launch(dispatchers.io) {
+            pdfPageEngine.evictCache()
+            renderMutex.withLock {
+                closeRendererInternal()
+            }
+            withContext(dispatchers.main) {
+                initializeRenderer(context)
+            }
+        }
+    }
+
+    fun compressPdf(context: Context) {
+        val file = activeWorkingFile ?: return
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            try {
+                val initialSize = file.length()
+                val tempCompressed = File(context.cacheDir, "comp_${System.currentTimeMillis()}.pdf")
+                renderMutex.withLock {
+                    closeRendererInternal()
+                    val pdDoc = PDDocument.load(file)
+                    try {
+                        pdDoc.save(tempCompressed)
+                    } finally {
+                        pdDoc.close()
+                    }
+                }
+                if (tempCompressed.exists() && tempCompressed.length() > 0) {
+                    tempCompressed.copyTo(file, overwrite = true)
+                    tempCompressed.delete()
+                }
+                pdfPageEngine.evictCache()
+                withContext(dispatchers.main) {
+                    initializeRenderer(context)
+                    val newSize = file.length()
+                    val savedKb = ((initialSize - newSize) / 1024).coerceAtLeast(0)
+                    _uiState.value = _uiState.value.copy(
+                        operationSuccessMessage = "PDF optimized successfully" + if (savedKb > 0) " (saved ${savedKb} KB)" else ""
+                    )
+                }
+            } catch (e: Exception) {
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(errorMessage = "Compression failed: ${e.message}")
+                    initializeRenderer(context)
+                }
+            }
+        }
+    }
+
     private fun closeRendererInternal() {
         try {
             pdfRenderer?.close()
@@ -480,6 +534,77 @@ class PdfViewerViewModel @Inject constructor(
                     isExtractingOcr = false,
                     errorMessage = "OCR extraction failed: ${e.message}"
                 )
+            }
+        }
+    }
+
+    fun rotatePage(pageIndex: Int, context: Context) {
+        viewModelScope.launch(dispatchers.io) {
+            val file = activeWorkingFile ?: return@launch
+            try {
+                renderMutex.withLock {
+                    closeRendererInternal()
+                    val pdDoc = PDDocument.load(file)
+                    try {
+                        if (pageIndex in 0 until pdDoc.numberOfPages) {
+                            val page = pdDoc.getPage(pageIndex)
+                            page.rotation = (page.rotation + 90) % 360
+                            pdDoc.save(file)
+                        }
+                    } finally {
+                        pdDoc.close()
+                    }
+                }
+                withContext(dispatchers.main) {
+                    initializeRenderer(context)
+                    _uiState.value = _uiState.value.copy(operationSuccessMessage = "Page ${pageIndex + 1} rotated 90°")
+                }
+            } catch (e: Exception) {
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(errorMessage = "Failed to rotate page: ${e.message}")
+                    initializeRenderer(context)
+                }
+            }
+        }
+    }
+
+    fun addSignatureToPage(pageIndex: Int, signatureBitmap: Bitmap, context: Context) {
+        viewModelScope.launch(dispatchers.io) {
+            val file = activeWorkingFile ?: return@launch
+            try {
+                renderMutex.withLock {
+                    closeRendererInternal()
+                    val pdDoc = PDDocument.load(file)
+                    try {
+                        if (pageIndex in 0 until pdDoc.numberOfPages) {
+                            val page = pdDoc.getPage(pageIndex)
+                            val pdImage = com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(pdDoc, signatureBitmap)
+                            val mediaBox = page.mediaBox
+
+                            // Place signature in lower right quadrant
+                            val sigWidth = (mediaBox.width * 0.35f).coerceIn(120f, 320f)
+                            val sigHeight = sigWidth * (signatureBitmap.height.toFloat() / signatureBitmap.width.toFloat())
+                            val x = (mediaBox.width * 0.58f).coerceAtMost(mediaBox.width - sigWidth - 20f)
+                            val y = 40f
+
+                            val cs = com.tom_roush.pdfbox.pdmodel.PDPageContentStream(pdDoc, page, com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode.APPEND, true, true)
+                            cs.drawImage(pdImage, x, y, sigWidth, sigHeight)
+                            cs.close()
+                            pdDoc.save(file)
+                        }
+                    } finally {
+                        pdDoc.close()
+                    }
+                }
+                withContext(dispatchers.main) {
+                    initializeRenderer(context)
+                    _uiState.value = _uiState.value.copy(operationSuccessMessage = "Signature placed on page ${pageIndex + 1}")
+                }
+            } catch (e: Exception) {
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(errorMessage = "Failed to add signature: ${e.message}")
+                    initializeRenderer(context)
+                }
             }
         }
     }

@@ -133,7 +133,12 @@ class ZenAiIntentResolver @Inject constructor(
         val personMatcher = personPossessivePattern.matcher(norm)
         if (personMatcher.find()) {
             val candidate = personMatcher.group(1)?.lowercase()?.trim()
-            if (candidate != null && candidate !in personStopwords) {
+            if (candidate != null &&
+                candidate !in personStopwords &&
+                candidate !in dataLoader.groupWords &&
+                candidate !in dataLoader.categoryWords &&
+                candidate !in dataLoader.subtypeWords
+            ) {
                 matchedPerson = candidate
             }
         }
@@ -152,12 +157,8 @@ class ZenAiIntentResolver @Inject constructor(
             }
         }
 
-        val isMyQuery = norm.split(" ").any {
-            it in setOf("my", "mine", "maru", "mari", "mara", "mera", "meri", "mere", "self")
-        }
-        if (matchedPerson == null && isMyQuery) {
-            matchedPerson = "my"
-        }
+        // Note: First-person possessives ('my', 'mara', etc.) refer to the user themselves,
+        // not a third-party person filter. Third-party persons are resolved via relation/name patterns.
 
         // 9. Subtypes Detection
         val matchedSubtypes = mutableListOf<String>()

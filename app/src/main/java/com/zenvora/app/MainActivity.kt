@@ -100,6 +100,9 @@ class MainActivity : FragmentActivity() {
                     if (showAddSheet) {
                         AddDocumentActionSheet(
                             onDismissRequest = { showAddSheet = false },
+                            onOpenScanner = {
+                                navController.navigate(Screen.SmartScanner.createRoute())
+                            },
                             onImportUri = { uri ->
                                 scope.launch(Dispatchers.IO) {
                                     val result = documentImporter.importFromUriResult(context, uri)

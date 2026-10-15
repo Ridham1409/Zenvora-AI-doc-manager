@@ -27,25 +27,27 @@ object FolderCountHelper {
             .filter { !it.parentFolderId.isNullOrBlank() }
             .groupBy({ it.parentFolderId!! }, { it.id })
 
-        val memo = mutableMapOf<String, Int>()
-        val visiting = mutableSetOf<String>()
+        fun getReachableFolderIds(rootId: String): Set<String> {
+            val reachable = mutableSetOf<String>()
+            val queue = ArrayDeque<String>()
+            queue.add(rootId)
+            reachable.add(rootId)
 
-        fun getSubtreeCount(folderId: String): Int {
-            memo[folderId]?.let { return it }
-            if (folderId in visiting) return directCounts[folderId] ?: 0 // Cycle prevention
-
-            visiting.add(folderId)
-            val direct = directCounts[folderId] ?: 0
-            val children = childrenMap[folderId] ?: emptyList()
-            val total = direct + children.sumOf { childId -> getSubtreeCount(childId) }
-
-            visiting.remove(folderId)
-            memo[folderId] = total
-            return total
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                val children = childrenMap[current] ?: emptyList()
+                for (child in children) {
+                    if (reachable.add(child)) {
+                        queue.add(child)
+                    }
+                }
+            }
+            return reachable
         }
 
         return folders.map { folder ->
-            val recursiveDocCount = getSubtreeCount(folder.id)
+            val reachableIds = getReachableFolderIds(folder.id)
+            val recursiveDocCount = reachableIds.sumOf { directCounts[it] ?: 0 }
             folder.copy(documentCount = recursiveDocCount)
         }
     }

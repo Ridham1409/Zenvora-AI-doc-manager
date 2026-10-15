@@ -22,3 +22,7 @@
 # Firebase Crashlytics: Retain line numbers and source file names for readable stack traces
 -keepattributes SourceFile,LineNumberTable
 -keepattributes *Annotation*
+
+# PDFBox Android (Optional JPX/JPEG 2000 filter dependencies)
+-dontwarn com.gemalto.jp2.**
+-dontwarn com.tom_roush.pdfbox.filter.JPXFilter

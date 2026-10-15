@@ -103,12 +103,12 @@ class ZenAiDocumentRetriever @Inject constructor(
             }
         }
 
-        // OCR Text Terms (checked in OCR text or filename for resilient retrieval)
+        // OCR Text Terms (checked in OCR text)
         val normOcr = doc.ocrText.lowercase()
         if (!filter.textTerms.isNullOrEmpty()) {
             val hasHit = filter.textTerms.any { term ->
                 val t = term.lowercase()
-                normOcr.contains(t) || normName.contains(t)
+                normOcr.contains(t)
             }
             if (!hasHit) return false
         }

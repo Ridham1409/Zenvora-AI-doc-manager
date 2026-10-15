@@ -67,6 +67,9 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.all {
+            it.jvmArgs("-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8")
+        }
     }
 }
 
@@ -111,6 +114,12 @@ dependencies {
 
     // AndroidX Biometric (Hardware biometric prompt & app lock)
     implementation(libs.androidx.biometric)
+
+    // CameraX (Smart In-App Document & Object Scanner)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
     // Firebase (Authentication, Crashlytics, Analytics breadcrumbs, Performance Monitoring)
     implementation(platform(libs.firebase.bom))

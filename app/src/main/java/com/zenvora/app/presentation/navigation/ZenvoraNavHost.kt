@@ -28,8 +28,18 @@ import com.zenvora.app.presentation.search.SearchScreen
 import com.zenvora.app.presentation.ai.ZenAiScreen
 import com.zenvora.app.presentation.review.ReviewDocumentsScreen
 import com.zenvora.app.presentation.scan.ScanPermissionScreen
+import com.zenvora.app.presentation.scan.scanner.SmartScannerScreen
+import com.zenvora.app.presentation.scan.review.ScanReviewScreen
+import com.zenvora.app.presentation.editor.PdfEditorScreen
 import com.zenvora.app.data.scan.ScanPreferences
 import com.zenvora.app.data.scan.DocumentScanManager
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 
 @Composable
 fun ZenvoraNavHost(
@@ -46,7 +56,31 @@ fun ZenvoraNavHost(
     NavHost(
         navController = navController,
         startDestination = Screen.Splash.route,
-        modifier = modifier
+        modifier = modifier,
+        enterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { (it * 0.12f).toInt() },
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = 280))
+        },
+        exitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { (-it * 0.12f).toInt() },
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = 220))
+        },
+        popEnterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { (-it * 0.12f).toInt() },
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = 280))
+        },
+        popExitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { (it * 0.12f).toInt() },
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = 220))
+        }
     ) {
         composable(Screen.Splash.route) {
             SplashScreen(
@@ -80,6 +114,9 @@ fun ZenvoraNavHost(
                 },
                 onOpenPdfViewer = { docId ->
                     navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                },
+                onOpenSmartScanner = {
+                    navController.navigate(Screen.SmartScanner.createRoute())
                 }
             )
         }
@@ -181,6 +218,9 @@ fun ZenvoraNavHost(
                 },
                 onOpenFullViewer = { docId ->
                     navController.navigate(Screen.PdfViewer.createRoute(docId))
+                },
+                onOpenPdfEditor = { docId ->
+                    navController.navigate(Screen.PdfEditor.createRoute(docId))
                 }
             )
         }
@@ -195,6 +235,50 @@ fun ZenvoraNavHost(
         ) {
             PdfViewerScreen(
                 onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onOpenPdfEditor = { docId ->
+                    navController.navigate(Screen.PdfEditor.createRoute(docId))
+                }
+            )
+        }
+
+        composable(Screen.SmartScanner.route) {
+            SmartScannerScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToReview = {
+                    navController.navigate(Screen.ScanReview.createRoute())
+                }
+            )
+        }
+
+        composable(Screen.ScanReview.route) {
+            ScanReviewScreen(
+                onNavigateBackToScanner = { navController.popBackStack() },
+                onSaveCompleted = { docId ->
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.Home.route) { inclusive = false }
+                    }
+                },
+                onDiscardSession = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(
+            route = Screen.PdfEditor.route,
+            arguments = listOf(
+                navArgument("documentId") {
+                    type = NavType.StringType
+                }
+            )
+        ) {
+            PdfEditorScreen(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onSaveSuccess = {
                     navController.popBackStack()
                 }
             )
