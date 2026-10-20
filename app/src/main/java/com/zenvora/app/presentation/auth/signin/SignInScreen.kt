@@ -86,6 +86,7 @@ import com.google.android.gms.common.api.ApiException
 import com.zenvora.app.R
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
+import com.zenvora.app.core.util.WebLinkHelper
 import com.zenvora.app.presentation.auth.AuthViewModel
 
 /**
@@ -487,6 +488,30 @@ fun SignInScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
+
+                // Subtle Xpeartz Technologies attribution
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable {
+                            WebLinkHelper.openXpeartzWebsite(context)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.xpeartz_symbol),
+                        contentDescription = "Xpeartz Technologies",
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Made by Xpeartz Technologies",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                }
             }
         }
 
@@ -629,6 +654,15 @@ fun SignInScreen(
                     ) {
                         Text("Close")
                     }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            WebLinkHelper.openTermsOfService(context)
+                        }
+                    ) {
+                        Text("View Online")
+                    }
                 }
             )
         }
@@ -663,6 +697,15 @@ fun SignInScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
                     ) {
                         Text("Close")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            WebLinkHelper.openPrivacyPolicy(context)
+                        }
+                    ) {
+                        Text("View Online")
                     }
                 }
             )

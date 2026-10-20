@@ -112,6 +112,7 @@ import com.zenvora.app.core.designsystem.theme.AppThemeMode
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 import com.zenvora.app.core.util.Formatters
+import com.zenvora.app.core.util.WebLinkHelper
 
 enum class PostBackupAction {
     NONE,
@@ -1136,14 +1137,14 @@ fun SettingsScreen(
                             icon = Icons.Default.Policy,
                             title = "Privacy Policy",
                             onClick = {
-                                showPrivacyDialog = true
+                                WebLinkHelper.openPrivacyPolicy(context)
                             }
                         )
                         SettingsLinkRow(
                             icon = Icons.Default.Gavel,
                             title = "Terms of Service",
                             onClick = {
-                                showTermsDialog = true
+                                WebLinkHelper.openTermsOfService(context)
                             }
                         )
                     }
@@ -1188,12 +1189,40 @@ fun SettingsScreen(
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = "Designed with care by Xpeartz",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SecondaryAccent
-                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // Official Xpeartz Technologies attribution badge
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
+                            .clickable {
+                                WebLinkHelper.openXpeartzWebsite(context)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.xpeartz_symbol),
+                            contentDescription = "Xpeartz Technologies",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Made by Xpeartz Technologies",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = SecondaryAccent
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = SecondaryAccent.copy(alpha = 0.8f),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1677,6 +1706,15 @@ fun SettingsScreen(
                     ) {
                         Text("Close")
                     }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            WebLinkHelper.openPrivacyPolicy(context)
+                        }
+                    ) {
+                        Text("View Online")
+                    }
                 }
             )
         }
@@ -1710,6 +1748,15 @@ fun SettingsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
                     ) {
                         Text("Close")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            WebLinkHelper.openTermsOfService(context)
+                        }
+                    ) {
+                        Text("View Online")
                     }
                 }
             )

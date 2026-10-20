@@ -228,7 +228,7 @@ fun DocumentsScreen(
                 viewModel.importDocuments(context, uris)
             }
             val activity = context as? Activity
-            AdMobInterstitialManager.showInterstitialAd(activity)
+            AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "document_imported")
         }
     }
 
@@ -1724,7 +1724,7 @@ fun DocumentsScreen(
                             showCreateFolderDialog = false
                             newFolderCoverUri = null
                             val activity = context as? Activity
-                            AdMobInterstitialManager.showInterstitialAd(activity)
+                            AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_created")
                         }
                     ) {
                         Text("Create", color = RoyalBlue, fontWeight = FontWeight.Bold)

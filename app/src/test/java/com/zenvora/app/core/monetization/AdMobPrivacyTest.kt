@@ -34,6 +34,9 @@ class AdMobPrivacyTest {
     @Test
     fun testAdPlacementPolicyAllowsNeutralContext() {
         assertTrue("Neutral list screen can display safe ad", AdPlacementPolicy.isAdAllowed("settings_bottom"))
+        assertTrue("Zen AI banner placement is allowed", AdPlacementPolicy.isAdAllowed("zen_ai_banner"))
+        assertTrue("Folder created interstitial context is allowed", AdPlacementPolicy.isAdAllowed("folder_created"))
+        assertTrue("Document imported interstitial context is allowed", AdPlacementPolicy.isAdAllowed("document_imported"))
     }
 
     @Test
@@ -70,5 +73,44 @@ class AdMobPrivacyTest {
         } catch (e: SecurityException) {
             assertTrue(e.message!!.contains("document-related key"))
         }
+    }
+
+    @Test
+    fun testInterstitialFrequencyManagerEnforces120sCooldown() {
+        AdMobInterstitialManager.resetForTesting()
+        AdMobConfig.isAdsEnabled = true
+
+        // First opportunity: allowed
+        assertTrue("First impression must be allowed", AdMobInterstitialManager.canShowInterstitial("document_imported"))
+
+        // Record impression right now
+        AdMobInterstitialManager.recordImpressionForTesting(System.currentTimeMillis())
+
+        // Immediate next attempt: rejected due to 120s cooldown
+        assertFalse("Attempt within 120s must be rejected", AdMobInterstitialManager.canShowInterstitial("document_imported"))
+
+        // Forced attempt: bypasses cooldown
+        assertTrue("Forced attempt should bypass cooldown", AdMobInterstitialManager.canShowInterstitial("document_imported", force = true))
+
+        AdMobInterstitialManager.resetForTesting()
+    }
+
+    @Test
+    fun testInterstitialFrequencyManagerEnforcesSessionCap() {
+        AdMobInterstitialManager.resetForTesting()
+        AdMobConfig.isAdsEnabled = true
+
+        val now = System.currentTimeMillis()
+
+        // Simulate 4 impressions spread across the last 15 minutes (well spaced past 120s)
+        AdMobInterstitialManager.recordImpressionForTesting(now - 14 * 60 * 1000L)
+        AdMobInterstitialManager.recordImpressionForTesting(now - 10 * 60 * 1000L)
+        AdMobInterstitialManager.recordImpressionForTesting(now - 6 * 60 * 1000L)
+        AdMobInterstitialManager.recordImpressionForTesting(now - 2 * 60 * 1000L - 1000L) // 121 seconds ago
+
+        // 4 impressions already in 30 minutes window -> 5th must be rejected
+        assertFalse("5th ad within 30-min rolling window must be rejected", AdMobInterstitialManager.canShowInterstitial("folder_created"))
+
+        AdMobInterstitialManager.resetForTesting()
     }
 }

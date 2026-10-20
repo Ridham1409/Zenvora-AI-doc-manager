@@ -27,6 +27,7 @@ import com.zenvora.app.data.local.storage.DocumentStorageManager
 import com.zenvora.app.presentation.navigation.Screen
 import com.zenvora.app.presentation.navigation.ZenvoraBottomBar
 import com.zenvora.app.presentation.navigation.ZenvoraNavHost
+import com.zenvora.app.core.monetization.AdMobInterstitialManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,6 +110,7 @@ class MainActivity : FragmentActivity() {
                                     val message = when (result) {
                                         is com.zenvora.app.data.local.storage.ImportResult.Success -> {
                                             val folder = result.document.categoryId.replaceFirstChar { it.uppercase() }
+                                            AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
                                             "\"${result.document.displayName}\"\nSaved in: $folder"
                                         }
                                         is com.zenvora.app.data.local.storage.ImportResult.Duplicate -> "This document is already in your library"
@@ -124,6 +126,9 @@ class MainActivity : FragmentActivity() {
                                     val summary = documentImporter.importFromUrisSummary(context, uris)
                                     val imported = summary.imported.size
                                     val duplicates = summary.duplicates.size
+                                    if (imported > 0) {
+                                        AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
+                                    }
                                     val message = when {
                                         duplicates > 0 && imported > 0 -> {
                                             val folders = summary.imported.map { it.categoryId.replaceFirstChar { c -> c.uppercase() } }.distinct().joinToString(", ")
@@ -145,6 +150,9 @@ class MainActivity : FragmentActivity() {
                             onImportFolder = { treeUri ->
                                 scope.launch(Dispatchers.IO) {
                                     val summary = documentImporter.importDocumentTree(context, treeUri)
+                                    if (summary.documentsImported > 0) {
+                                        AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
+                                    }
                                     val msg = "Folder import complete: ${summary.documentsImported} imported, ${summary.foldersCreated} subfolders created (${summary.duplicatesSkipped} duplicates skipped)"
                                     kotlinx.coroutines.withContext(Dispatchers.Main) {
                                         android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()

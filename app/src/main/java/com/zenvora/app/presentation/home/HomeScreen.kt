@@ -158,7 +158,7 @@ fun HomeScreen(
         if (uris.isNotEmpty()) {
             viewModel.importMultipleDocuments(context, uris) { count ->
                 val activity = context as? Activity
-                AdMobInterstitialManager.showInterstitialAd(activity)
+                AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "document_imported")
             }
         }
     }
@@ -170,7 +170,7 @@ fun HomeScreen(
         uri?.let {
             viewModel.importDocument(context, it)
             val activity = context as? Activity
-            AdMobInterstitialManager.showInterstitialAd(activity)
+            AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "document_imported")
         }
     }
 
@@ -181,7 +181,7 @@ fun HomeScreen(
         treeUri?.let {
             viewModel.importFromFolderTree(context, it) { count ->
                 val activity = context as? Activity
-                AdMobInterstitialManager.showInterstitialAd(activity)
+                AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "document_imported")
             }
         }
     }
@@ -991,7 +991,7 @@ fun HomeScreen(
                                 showCreateFolderDialog = false
                                 newFolderCoverUri = null
                                 val activity = context as? Activity
-                                AdMobInterstitialManager.showInterstitialAd(activity)
+                                AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_created")
                             }
                         },
                         enabled = folderName.isNotBlank()

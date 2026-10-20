@@ -7,6 +7,7 @@ object AdPlacementPolicy {
 
     /**
      * Set of screen tags and contexts where advertisements are STRICTLY PROHIBITED.
+     * Ads must never interfere with critical user workflows, camera capture, reading, or security.
      */
     val FORBIDDEN_CONTEXTS: Set<String> = setOf(
         "pdf_viewer",             // Never obstruct document reading/viewing
@@ -16,15 +17,15 @@ object AdPlacementPolicy {
         "auth_signin",           // Never display ads on sign-in
         "auth_phone",            // Never display ads on mobile entry
         "auth_otp",              // Never display ads on OTP verification
-        "zen_ai_chat",           // Never interrupt private local AI conversation
+        "zen_ai_chat",          // Never display full-screen ads during active Zen AI chat
         "document_scanner",      // Never interrupt camera/document scanning
         "ocr_processing",        // Never disrupt on-device indexing
         "rename_dialog",         // Never disrupt confirmation dialogs
         "backup_restore",        // Never display ads during backup or restore operations
-        "document_import",       // Never display ads during file import
-        "document_save",         // Never display ads during file saving
+        "document_save",         // Never display ads during file saving/export in-progress
         "sign_out",              // Never display ads during sign-out
-        "account_deletion"       // Never display ads during account deletion
+        "account_deletion",      // Never display ads during account deletion
+        "error_recovery"         // Never display ads during error recovery
     )
 
     /**

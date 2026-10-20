@@ -7,6 +7,35 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:199365697765:android:45ad2750c013ffd0ad340c",
+        "android_client_info": {
+          "package_name": "com.xpeartz.zenvora"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "199365697765-bj5dp6upmagspver2v801r46seuqrq5u.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDyfCYfWKAc5MFSBu6hDh1v2kZAwFv6F-s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "199365697765-bj5dp6upmagspver2v801r46seuqrq5u.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:199365697765:android:e0c1c7145f3c19d0ad340c",
         "android_client_info": {
           "package_name": "com.zenvora.app"

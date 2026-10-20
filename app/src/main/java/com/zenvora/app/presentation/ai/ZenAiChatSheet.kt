@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.zenvora.app.core.monetization.ZenvoraAdBanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -222,6 +223,14 @@ fun ZenAiChatSheet(
                     }
                 }
             }
+
+            // Non-intrusive Zen AI Ad Banner (with contextTag)
+            ZenvoraAdBanner(
+                contextTag = "zen_ai_banner",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            )
 
             // Message Stream
             LazyColumn(

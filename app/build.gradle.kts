@@ -115,6 +115,9 @@ dependencies {
     // AndroidX Biometric (Hardware biometric prompt & app lock)
     implementation(libs.androidx.biometric)
 
+    // AndroidX Browser (Custom Tabs for verified legal and website links)
+    implementation(libs.androidx.browser)
+
     // CameraX (Smart In-App Document & Object Scanner)
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
