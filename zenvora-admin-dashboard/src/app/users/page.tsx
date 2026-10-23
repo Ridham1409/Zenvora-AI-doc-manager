@@ -10,19 +10,18 @@ import { StateView } from "../../components/ui/StateView";
 import {
   Users,
   FileText,
+  Clock,
+  Hourglass,
+  Phone,
+  Mail,
+  Smartphone,
   Folder,
-  Eye,
   Camera,
   Download,
-  Cpu,
-  Smartphone,
-  Globe,
   Search,
   RefreshCw,
   ShieldCheck,
   Star,
-  Clock,
-  HardDrive,
   Sparkles,
   Lock,
   CheckSquare,
@@ -41,6 +40,13 @@ interface UserTelemetryItem {
   totalDocumentsCount: number;
   totalFoldersCount: number;
   storageUsedBytes: number;
+  lastAddedDocumentTitle?: string;
+  lastAddedDocumentCategory?: string;
+  lastAddedDocumentAt?: number;
+  lastOpenedAt?: number;
+  totalActiveTimeSeconds?: number;
+  dailyActiveTimeSeconds?: number;
+  lastActiveDateStr?: string;
   scannedDocsCount: number;
   importedDocsCount: number;
   pdfToolsUsedCount: number;
@@ -74,6 +80,10 @@ interface UsersSummary {
   totalAdImpressions: number;
   totalZenAiQuestions?: number;
   activeToday: number;
+  totalActiveSeconds?: number;
+  latestDocTitle?: string | null;
+  latestDocUser?: string | null;
+  latestDocTime?: number;
 }
 
 function formatBytes(bytes: number): string {
@@ -84,8 +94,8 @@ function formatBytes(bytes: number): string {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
 }
 
-function formatTimeAgo(timestamp: number): string {
-  if (!timestamp) return "Never";
+function formatTimeAgo(timestamp?: number): string {
+  if (!timestamp || timestamp <= 0) return "Never";
   const seconds = Math.floor((Date.now() - timestamp) / 1000);
   if (seconds < 60) return "Just now";
   const minutes = Math.floor(seconds / 60);
@@ -95,6 +105,26 @@ function formatTimeAgo(timestamp: number): string {
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
   return new Date(timestamp).toLocaleDateString();
+}
+
+function formatExactDate(timestamp?: number): string {
+  if (!timestamp || timestamp <= 0) return "--";
+  return new Date(timestamp).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatDuration(seconds?: number): string {
+  if (!seconds || seconds <= 0) return "< 1m";
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m} min${m !== 1 ? "s" : ""}`;
+  const h = Math.floor(m / 60);
+  const remainingM = m % 60;
+  return `${h}h ${remainingM}m`;
 }
 
 function getAvatarColor(name: string): string {
@@ -136,6 +166,7 @@ export default function UsersTelemetryPage() {
   const [users, setUsers] = useState<UserTelemetryItem[]>([]);
   const [summary, setSummary] = useState<UsersSummary | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [filterMode, setFilterMode] = useState<"all" | "active24h" | "hasDocs">("all");
   const [error, setError] = useState<string | null>(null);
 
   const fetchUsers = async () => {
@@ -176,11 +207,17 @@ export default function UsersTelemetryPage() {
         let totalAdImpressions = 0;
         let totalZenAiQuestions = 0;
         let activeToday = 0;
+        let totalActiveSeconds = 0;
+        let latestDocTitle: string | null = null;
+        let latestDocUser: string | null = null;
+        let latestDocTime: number = 0;
+
         const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
 
         querySnapshot.forEach((doc) => {
           const d = doc.data();
           const lastActive = Number(d.lastActiveAt || d.updatedAt || 0);
+          const activeSec = Number(d.totalActiveTimeSeconds || 0);
 
           const userItem: UserTelemetryItem = {
             uid: doc.id,
@@ -191,6 +228,13 @@ export default function UsersTelemetryPage() {
             totalDocumentsCount: Number(d.totalDocumentsCount || 0),
             totalFoldersCount: Number(d.totalFoldersCount || 0),
             storageUsedBytes: Number(d.storageUsedBytes || 0),
+            lastAddedDocumentTitle: d.lastAddedDocumentTitle || undefined,
+            lastAddedDocumentCategory: d.lastAddedDocumentCategory || undefined,
+            lastAddedDocumentAt: d.lastAddedDocumentAt ? Number(d.lastAddedDocumentAt) : undefined,
+            lastOpenedAt: d.lastOpenedAt ? Number(d.lastOpenedAt) : undefined,
+            totalActiveTimeSeconds: activeSec,
+            dailyActiveTimeSeconds: Number(d.dailyActiveTimeSeconds || 0),
+            lastActiveDateStr: d.lastActiveDateStr || undefined,
             scannedDocsCount: Number(d.scannedDocsCount || 0),
             importedDocsCount: Number(d.importedDocsCount || 0),
             pdfToolsUsedCount: Number(d.pdfToolsUsedCount || 0),
@@ -223,6 +267,13 @@ export default function UsersTelemetryPage() {
           totalOcr += userItem.ocrSuccessCount;
           totalAdImpressions += userItem.adImpressionsCount;
           totalZenAiQuestions += userItem.zenAiQuestionsCount;
+          totalActiveSeconds += activeSec;
+
+          if (userItem.lastAddedDocumentAt && userItem.lastAddedDocumentAt > latestDocTime) {
+            latestDocTime = userItem.lastAddedDocumentAt;
+            latestDocTitle = userItem.lastAddedDocumentTitle || "Untitled Document";
+            latestDocUser = userItem.name;
+          }
 
           if (lastActive >= oneDayAgo) {
             activeToday++;
@@ -243,6 +294,10 @@ export default function UsersTelemetryPage() {
           totalAdImpressions,
           totalZenAiQuestions,
           activeToday,
+          totalActiveSeconds,
+          latestDocTitle,
+          latestDocUser,
+          latestDocTime,
         });
       }
     } catch (err: unknown) {
@@ -257,23 +312,32 @@ export default function UsersTelemetryPage() {
   }, []);
 
   const filteredUsers = useMemo(() => {
-    if (!searchQuery.trim()) return users;
+    let result = users;
+    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+
+    if (filterMode === "active24h") {
+      result = result.filter((u) => u.lastActiveAt >= oneDayAgo);
+    } else if (filterMode === "hasDocs") {
+      result = result.filter((u) => u.totalDocumentsCount > 0);
+    }
+
+    if (!searchQuery.trim()) return result;
     const q = searchQuery.toLowerCase().trim();
-    return users.filter(
+    return result.filter(
       (u) =>
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         (u.phoneNumber && u.phoneNumber.toLowerCase().includes(q)) ||
         u.deviceModel.toLowerCase().includes(q) ||
-        u.country.toLowerCase().includes(q) ||
-        u.uid.toLowerCase().includes(q)
+        (u.lastAddedDocumentTitle && u.lastAddedDocumentTitle.toLowerCase().includes(q)) ||
+        u.country.toLowerCase().includes(q)
     );
-  }, [users, searchQuery]);
+  }, [users, searchQuery, filterMode]);
 
   return (
     <DashboardLayout
-      title="Users & Telemetry"
-      subtitle="Real-time Firestore user profiles, document volumes, and engagement telemetry"
+      title="All Users & Profiles"
+      subtitle="Complete user records, phone numbers, gmail addresses, document metrics & activity logs"
       actions={
         <Button
           size="sm"
@@ -286,34 +350,26 @@ export default function UsersTelemetryPage() {
         </Button>
       }
     >
-      {/* Privacy Notice Banner */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div className="text-xs">
-            <span className="font-semibold text-white">Sovereign On-Device Privacy Architecture:</span>
-            <span className="text-slate-400 ml-1.5">
-              Only anonymous counters and device telemetry are synced. Document contents, images, and OCR text remain 100% on users&apos; devices.
-            </span>
-          </div>
-        </div>
-        <Badge variant="connected" dot>Live Sync</Badge>
-      </div>
-
       {/* KPI Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
-          title="Total Registered Users"
+          title="Total Users"
           value={summary ? summary.totalUsers.toLocaleString() : "--"}
           subtitle="Users logged via Firebase Auth"
-          badgeText="Growth"
+          badgeText="Total"
           badgeVariant="connected"
           icon={<Users className="w-5 h-5 text-indigo-400" />}
         />
         <MetricCard
-          title="Total Documents Tracked"
+          title="Active in 24h"
+          value={summary ? summary.activeToday.toLocaleString() : "--"}
+          subtitle="Active in last 24 hours"
+          badgeText="DAU"
+          badgeVariant="connected"
+          icon={<Clock className="w-5 h-5 text-emerald-400" />}
+        />
+        <MetricCard
+          title="Total Documents"
           value={summary ? summary.totalDocuments.toLocaleString() : "--"}
           subtitle={`${summary?.totalFolders || 0} folders created`}
           badgeText="Volume"
@@ -321,55 +377,75 @@ export default function UsersTelemetryPage() {
           icon={<FileText className="w-5 h-5 text-cyan-400" />}
         />
         <MetricCard
-          title="Active Today (24h)"
-          value={summary ? summary.activeToday.toLocaleString() : "--"}
-          subtitle="Users active in the last 24 hours"
-          badgeText="DAU"
-          badgeVariant="connected"
-          icon={<Clock className="w-5 h-5 text-emerald-400" />}
-        />
-        <MetricCard
-          title="Zen AI Inquiries"
-          value={summary && summary.totalZenAiQuestions !== undefined ? summary.totalZenAiQuestions.toLocaleString() : "0"}
-          subtitle="On-device & Hybrid AI questions"
-          badgeText="AI Core"
+          title="Total Engagement"
+          value={summary ? formatDuration(summary.totalActiveSeconds) : "--"}
+          subtitle="Total active session time"
+          badgeText="Duration"
           badgeVariant="info"
-          icon={<Sparkles className="w-5 h-5 text-violet-400" />}
-        />
-        <MetricCard
-          title="Ad Impressions"
-          value={summary ? summary.totalAdImpressions.toLocaleString() : "--"}
-          subtitle="Waterfall banner & fullscreen ads"
-          badgeText="Monetization"
-          badgeVariant="info"
-          icon={<Eye className="w-5 h-5 text-amber-400" />}
+          icon={<Hourglass className="w-5 h-5 text-amber-400" />}
         />
       </div>
 
       {/* Main Users Table Card */}
       <Card glass>
         <CardHeader>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 w-full">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-cyan-400" />
                 Active User Telemetry Directory
               </CardTitle>
               <CardDescription>
-                Live Firestore telemetry for Zenvora Android app users.
+                Full details for every registered user: Name, Gmail, Phone, Documents, and Activity.
               </CardDescription>
             </div>
 
-            {/* Search Input */}
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name, email, device..."
-                className="w-full pl-9 pr-3.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Filter Tabs */}
+              <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
+                <button
+                  onClick={() => setFilterMode("all")}
+                  className={`px-3 py-1 rounded-md transition-colors ${
+                    filterMode === "all"
+                      ? "bg-indigo-600 text-white font-medium"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  All ({users.length})
+                </button>
+                <button
+                  onClick={() => setFilterMode("active24h")}
+                  className={`px-3 py-1 rounded-md transition-colors ${
+                    filterMode === "active24h"
+                      ? "bg-emerald-600 text-white font-medium"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  Active 24h ({summary?.activeToday || 0})
+                </button>
+                <button
+                  onClick={() => setFilterMode("hasDocs")}
+                  className={`px-3 py-1 rounded-md transition-colors ${
+                    filterMode === "hasDocs"
+                      ? "bg-cyan-600 text-white font-medium"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  With Docs ({users.filter((u) => u.totalDocumentsCount > 0).length})
+                </button>
+              </div>
+
+              {/* Search Input */}
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search name, gmail, phone..."
+                  className="w-full pl-9 pr-3.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors"
+                />
+              </div>
             </div>
           </div>
         </CardHeader>
@@ -387,12 +463,12 @@ export default function UsersTelemetryPage() {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                    <th className="pb-3 pl-2">User</th>
-                    <th className="pb-3 px-3">Library Stats</th>
-                    <th className="pb-3 px-3">Feature Usage</th>
-                    <th className="pb-3 px-3">Device & OS</th>
-                    <th className="pb-3 px-3">Ad Impressions</th>
-                    <th className="pb-3 pr-2 text-right">Last Active</th>
+                    <th className="pb-3 pl-2">User Details</th>
+                    <th className="pb-3 px-3">Ketla Document</th>
+                    <th className="pb-3 px-3">Chelle Kyu Document Add Kryu</th>
+                    <th className="pb-3 px-3">Chelle Kyare Open Kryu</th>
+                    <th className="pb-3 px-3">24h Active Time</th>
+                    <th className="pb-3 pr-2 text-right">Device & Version</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -402,7 +478,7 @@ export default function UsersTelemetryPage() {
 
                     return (
                       <tr key={u.uid} className="hover:bg-slate-800/30 transition-colors">
-                        {/* User Identity */}
+                        {/* 1. User Identity */}
                         <td className="py-3.5 pl-2">
                           <div className="flex items-center gap-3">
                             {u.photoUrl ? (
@@ -418,30 +494,52 @@ export default function UsersTelemetryPage() {
                                 {initial}
                               </div>
                             )}
-                            <div className="space-y-0.5 max-w-[160px] sm:max-w-xs">
+                            <div className="space-y-0.5 max-w-[170px] sm:max-w-xs">
                               <div className="font-semibold text-slate-100 truncate flex items-center gap-1.5">
                                 <span>{u.name}</span>
                                 {u.hasReviewedOnPlayStore && (
                                   <Star className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
                                 )}
                               </div>
-                              <div className="text-[11px] text-slate-400 truncate">{u.email || "No Email"}</div>
-                              {u.phoneNumber && (
-                                <div className="text-[10px] text-cyan-400 font-mono truncate">{u.phoneNumber}</div>
+                              <div className="text-[11px] text-slate-300 truncate flex items-center gap-1">
+                                <Mail className="w-3 h-3 text-slate-500 shrink-0" />
+                                <span className="truncate">{u.email || "No Email"}</span>
+                              </div>
+                              {u.phoneNumber ? (
+                                <div className="text-[10px] text-cyan-400 font-mono truncate flex items-center gap-1">
+                                  <Phone className="w-2.5 h-2.5 text-cyan-500 shrink-0" />
+                                  <span>{u.phoneNumber}</span>
+                                </div>
+                              ) : (
+                                <div className="text-[10px] text-slate-500 italic">No Phone Number</div>
                               )}
                             </div>
                           </div>
                         </td>
 
-                        {/* Library Stats */}
+                        {/* 2. Ketla Document */}
                         <td className="py-3.5 px-3">
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-slate-200">{u.totalDocumentsCount}</span>
+                              <span className="font-bold text-slate-100 text-sm">{u.totalDocumentsCount}</span>
                               <span className="text-[11px] text-slate-400">docs</span>
                               <span className="text-slate-600">•</span>
-                              <span className="font-semibold text-slate-200">{u.totalFoldersCount}</span>
+                              <span className="font-medium text-slate-300">{u.totalFoldersCount}</span>
                               <span className="text-[11px] text-slate-400">folders</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1 text-[9px]">
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 font-mono">
+                                {u.scannedDocsCount} Scans
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 font-mono">
+                                {u.importedDocsCount} Imports
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-mono">
+                                {u.ocrSuccessCount} OCR
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20 font-mono">
+                                {u.pdfToolsUsedCount} Tools
+                              </span>
                             </div>
                             <div className="text-[10px] text-slate-500 font-mono">
                               Storage: {formatBytes(u.storageUsedBytes)}
@@ -449,76 +547,71 @@ export default function UsersTelemetryPage() {
                           </div>
                         </td>
 
-                        {/* Feature Usage */}
+                        {/* 3. Chelle Kyu Document Add Kryu */}
                         <td className="py-3.5 px-3">
-                          <div className="flex flex-wrap gap-1.5 text-[10px] max-w-xs">
-                            <span className="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 font-mono">
-                              {u.scannedDocsCount} Scanned
-                            </span>
-                            <span className="px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 font-mono">
-                              {u.importedDocsCount} Imported
-                            </span>
-                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-mono">
-                              {u.ocrSuccessCount} OCR
-                            </span>
-                            <span className="px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-300 border border-purple-500/20 font-mono">
-                              {u.pdfToolsUsedCount} Tools
-                            </span>
-                            {u.zenAiQuestionsCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-md bg-violet-500/10 text-violet-300 border border-violet-500/20 font-mono flex items-center gap-1">
-                                <Sparkles className="w-2.5 h-2.5" />
-                                {u.zenAiQuestionsCount} Zen AI
-                              </span>
-                            )}
-                            {u.vaultDocumentsCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono flex items-center gap-1">
-                                <Lock className="w-2.5 h-2.5" />
-                                {u.vaultDocumentsCount} In Vault
-                              </span>
-                            )}
-                            {u.checklistsCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-300 border border-blue-500/20 font-mono flex items-center gap-1">
-                                <CheckSquare className="w-2.5 h-2.5" />
-                                {u.checklistsCount} Checklists
-                              </span>
-                            )}
-                            {u.recycleBinCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-300 border border-rose-500/20 font-mono flex items-center gap-1">
-                                <Trash2 className="w-2.5 h-2.5" />
-                                {u.recycleBinCount} Trash
-                              </span>
-                            )}
-                          </div>
+                          {u.lastAddedDocumentTitle ? (
+                            <div className="space-y-1 max-w-[190px]">
+                              <div className="font-medium text-cyan-300 truncate text-xs flex items-center gap-1.5">
+                                <FileText className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                                <span className="truncate" title={u.lastAddedDocumentTitle}>
+                                  {u.lastAddedDocumentTitle}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-[10px]">
+                                {u.lastAddedDocumentCategory && (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                                    {u.lastAddedDocumentCategory}
+                                  </span>
+                                )}
+                                <span className="text-slate-400">
+                                  {formatTimeAgo(u.lastAddedDocumentAt)}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-500 italic text-[11px]">No documents added yet</span>
+                          )}
                         </td>
 
-                        {/* Device & OS */}
+                        {/* 4. Chelle Kyare Open Kryu (Last Active) */}
                         <td className="py-3.5 px-3">
                           <div className="space-y-0.5">
-                            <div className="text-slate-200 font-medium truncate max-w-[140px] flex items-center gap-1.5">
-                              <Smartphone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span>{u.deviceModel}</span>
+                            <div className="font-semibold text-slate-200 flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              <span>{formatTimeAgo(u.lastActiveAt)}</span>
                             </div>
-                            <div className="text-[10px] text-slate-400 flex items-center gap-2">
-                              <span>{u.androidVersion}</span>
-                              <span>•</span>
-                              <span className="font-mono text-cyan-400">{u.country || "IN"}</span>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              {formatExactDate(u.lastActiveAt)}
                             </div>
                           </div>
                         </td>
 
-                        {/* Ads Watched */}
+                        {/* 5. 24 Hours ma Ketla Time Mate Active Hata */}
                         <td className="py-3.5 px-3">
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 font-semibold text-[11px]">
-                            <Eye className="w-3 h-3 text-amber-400" />
-                            <span>{u.adImpressionsCount}</span>
+                          <div className="space-y-1">
+                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-semibold text-[11px]">
+                              <Hourglass className="w-3 h-3 text-emerald-400" />
+                              <span>{formatDuration(u.dailyActiveTimeSeconds || u.totalActiveTimeSeconds)}</span>
+                              <span className="text-[10px] text-emerald-400/80 font-normal">active</span>
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Total: {formatDuration(u.totalActiveTimeSeconds)}
+                            </div>
                           </div>
                         </td>
 
-                        {/* Last Active */}
+                        {/* 6. Device & Version */}
                         <td className="py-3.5 pr-2 text-right">
                           <div className="space-y-0.5">
-                            <div className="text-slate-200 font-medium">{formatTimeAgo(u.lastActiveAt)}</div>
-                            <div className="text-[10px] text-slate-500">v{u.appVersion}</div>
+                            <div className="text-slate-200 font-medium truncate max-w-[150px] inline-flex items-center gap-1">
+                              <Smartphone className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate">{u.deviceModel}</span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 flex items-center justify-end gap-1.5">
+                              <span>{u.androidVersion}</span>
+                              <span>•</span>
+                              <span className="font-semibold text-cyan-400">v{u.appVersion}</span>
+                            </div>
                           </div>
                         </td>
                       </tr>

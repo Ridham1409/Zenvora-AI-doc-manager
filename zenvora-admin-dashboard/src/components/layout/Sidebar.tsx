@@ -26,13 +26,9 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS = [
-  { label: "Overview", href: "/", icon: LayoutDashboard },
-  { label: "Users & Telemetry", href: "/users", icon: Users },
-  { label: "Google Analytics", href: "/analytics", icon: BarChart3 },
-  { label: "Crashlytics", href: "/crashlytics", icon: Flame },
-  { label: "Performance", href: "/performance", icon: Zap },
-  { label: "AdMob Reports", href: "/admob", icon: DollarSign },
-  { label: "Security & Settings", href: "/security", icon: ShieldCheck },
+  { label: "User Command Center", href: "/", icon: LayoutDashboard },
+  { label: "All Users Directory", href: "/users", icon: Users },
+  { label: "Security & Privacy", href: "/security", icon: ShieldCheck },
 ];
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {

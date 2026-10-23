@@ -15,6 +15,13 @@ export interface UserTelemetryItem {
   totalDocumentsCount: number;
   totalFoldersCount: number;
   storageUsedBytes: number;
+  lastAddedDocumentTitle?: string;
+  lastAddedDocumentCategory?: string;
+  lastAddedDocumentAt?: number;
+  lastOpenedAt?: number;
+  totalActiveTimeSeconds?: number;
+  dailyActiveTimeSeconds?: number;
+  lastActiveDateStr?: string;
   scannedDocsCount: number;
   importedDocsCount: number;
   pdfToolsUsedCount: number;
@@ -86,6 +93,13 @@ export async function GET(req: NextRequest) {
           totalDocumentsCount: Number(data.totalDocumentsCount || 0),
           totalFoldersCount: Number(data.totalFoldersCount || 0),
           storageUsedBytes: Number(data.storageUsedBytes || 0),
+          lastAddedDocumentTitle: data.lastAddedDocumentTitle || undefined,
+          lastAddedDocumentCategory: data.lastAddedDocumentCategory || undefined,
+          lastAddedDocumentAt: data.lastAddedDocumentAt ? Number(data.lastAddedDocumentAt) : undefined,
+          lastOpenedAt: data.lastOpenedAt ? Number(data.lastOpenedAt) : undefined,
+          totalActiveTimeSeconds: Number(data.totalActiveTimeSeconds || 0),
+          dailyActiveTimeSeconds: Number(data.dailyActiveTimeSeconds || 0),
+          lastActiveDateStr: data.lastActiveDateStr || undefined,
           scannedDocsCount: Number(data.scannedDocsCount || 0),
           importedDocsCount: Number(data.importedDocsCount || 0),
           pdfToolsUsedCount: Number(data.pdfToolsUsedCount || 0),
@@ -138,6 +152,13 @@ export async function GET(req: NextRequest) {
               totalDocumentsCount: Number(parseFirestoreValue(fields.totalDocumentsCount) || 0),
               totalFoldersCount: Number(parseFirestoreValue(fields.totalFoldersCount) || 0),
               storageUsedBytes: Number(parseFirestoreValue(fields.storageUsedBytes) || 0),
+              lastAddedDocumentTitle: parseFirestoreValue(fields.lastAddedDocumentTitle) || undefined,
+              lastAddedDocumentCategory: parseFirestoreValue(fields.lastAddedDocumentCategory) || undefined,
+              lastAddedDocumentAt: parseFirestoreValue(fields.lastAddedDocumentAt) ? Number(parseFirestoreValue(fields.lastAddedDocumentAt)) : undefined,
+              lastOpenedAt: parseFirestoreValue(fields.lastOpenedAt) ? Number(parseFirestoreValue(fields.lastOpenedAt)) : undefined,
+              totalActiveTimeSeconds: Number(parseFirestoreValue(fields.totalActiveTimeSeconds) || 0),
+              dailyActiveTimeSeconds: Number(parseFirestoreValue(fields.dailyActiveTimeSeconds) || 0),
+              lastActiveDateStr: parseFirestoreValue(fields.lastActiveDateStr) || undefined,
               scannedDocsCount: Number(parseFirestoreValue(fields.scannedDocsCount) || 0),
               importedDocsCount: Number(parseFirestoreValue(fields.importedDocsCount) || 0),
               pdfToolsUsedCount: Number(parseFirestoreValue(fields.pdfToolsUsedCount) || 0),
@@ -167,6 +188,11 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    let totalActiveSeconds = 0;
+    let latestDocTitle: string | null = null;
+    let latestDocUser: string | null = null;
+    let latestDocTime: number = 0;
+
     // Aggregate summary metrics across all users
     for (const userItem of users) {
       totalDocs += userItem.totalDocumentsCount;
@@ -178,6 +204,13 @@ export async function GET(req: NextRequest) {
       totalOcr += userItem.ocrSuccessCount;
       totalAdImpressions += userItem.adImpressionsCount;
       totalZenAiQuestions += userItem.zenAiQuestionsCount;
+      totalActiveSeconds += (userItem.totalActiveTimeSeconds || 0);
+
+      if (userItem.lastAddedDocumentAt && userItem.lastAddedDocumentAt > latestDocTime) {
+        latestDocTime = userItem.lastAddedDocumentAt;
+        latestDocTitle = userItem.lastAddedDocumentTitle || "Untitled Document";
+        latestDocUser = userItem.name;
+      }
 
       if (userItem.lastActiveAt >= oneDayAgo) {
         active24h++;
@@ -201,6 +234,10 @@ export async function GET(req: NextRequest) {
         totalAdImpressions,
         totalZenAiQuestions,
         activeToday: active24h,
+        totalActiveSeconds,
+        latestDocTitle,
+        latestDocUser,
+        latestDocTime,
       },
     });
   } catch (err: unknown) {

@@ -29,6 +29,65 @@ object UserTelemetryManager {
     private const val KEY_FIRST_INSTALL = "key_first_install_timestamp"
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var sessionStartTime: Long = 0L
+
+    fun onSessionStart() {
+        sessionStartTime = System.currentTimeMillis()
+    }
+
+    fun onSessionEnd() {
+        if (sessionStartTime <= 0L) return
+        val now = System.currentTimeMillis()
+        val durationSec = ((now - sessionStartTime) / 1000L).coerceIn(1L, 86400L)
+        sessionStartTime = 0L
+
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                val todayStr = sdf.format(java.util.Date(now))
+
+                val updates = hashMapOf<String, Any>(
+                    "totalActiveTimeSeconds" to FieldValue.increment(durationSec),
+                    "dailyActiveTimeSeconds" to FieldValue.increment(durationSec),
+                    "lastActiveDateStr" to todayStr,
+                    "lastActiveAt" to now,
+                    "lastOpenedAt" to now
+                )
+
+                FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(uid)
+                    .set(updates, SetOptions.merge())
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to sync session active time: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Records the most recently added document name, category, and timestamp.
+     */
+    fun recordDocumentAdded(title: String, category: String = "General") {
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                val now = System.currentTimeMillis()
+                val data = hashMapOf<String, Any>(
+                    "lastAddedDocumentTitle" to title,
+                    "lastAddedDocumentCategory" to category,
+                    "lastAddedDocumentAt" to now,
+                    "lastActiveAt" to now
+                )
+                FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(uid)
+                    .set(data, SetOptions.merge())
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to record last added doc: ${e.message}")
+            }
+        }
+    }
 
     private fun getTargetDocumentId(): String? {
         val fbUser = FirebaseAuth.getInstance().currentUser

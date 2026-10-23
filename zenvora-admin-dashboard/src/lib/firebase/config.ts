@@ -21,6 +21,7 @@ export const ZENVORA_PROJECT_ID = firebaseClientConfig.projectId;
  * Directs administrators directly to the official consoles for live telemetry.
  */
 export const CONSOLE_DEEP_LINKS = {
+  firebase: `https://console.firebase.google.com/project/${ZENVORA_PROJECT_ID}`,
   crashlytics: `https://console.firebase.google.com/project/${ZENVORA_PROJECT_ID}/crashlytics/app/android:${ZENVORA_APP_PACKAGE}`,
   performance: `https://console.firebase.google.com/project/${ZENVORA_PROJECT_ID}/performance/app/android:${ZENVORA_APP_PACKAGE}`,
   analytics: `https://console.firebase.google.com/project/${ZENVORA_PROJECT_ID}/analytics`,

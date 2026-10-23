@@ -215,6 +215,7 @@ class DocumentScanManager @Inject constructor(
                     )
                     try {
                         documentDao.insertDocument(entity)
+                        com.zenvora.app.core.telemetry.UserTelemetryManager.recordDocumentAdded(entity.displayName, entity.categoryId)
                         batchImported.add(entity)
                     } catch (_: Exception) {}
                 } else {

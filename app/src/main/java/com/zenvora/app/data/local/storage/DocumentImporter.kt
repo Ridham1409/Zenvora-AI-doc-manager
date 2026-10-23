@@ -230,6 +230,7 @@ class DocumentImporter @Inject constructor(
 
         try {
             documentDao.insertDocument(entity)
+            com.zenvora.app.core.telemetry.UserTelemetryManager.recordDocumentAdded(entity.displayName, entity.categoryId)
             ImportResult.Success(entity)
         } catch (e: Exception) {
             durableCopy?.delete()

@@ -123,6 +123,7 @@ class ReviewDocumentsViewModel @Inject constructor(
                 )
                 try {
                     documentDao.insertDocument(entity)
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.recordDocumentAdded(entity.displayName, entity.categoryId)
                 } catch (_: Exception) {}
                 documentScanManager.removeNeedsReviewFile(item.filePath)
             }
@@ -159,6 +160,7 @@ class ReviewDocumentsViewModel @Inject constructor(
                 )
                 try {
                     documentDao.insertDocument(entity)
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.recordDocumentAdded(entity.displayName, entity.categoryId)
                 } catch (_: Exception) {}
                 documentScanManager.removeNeedsReviewFile(item.filePath)
             }
