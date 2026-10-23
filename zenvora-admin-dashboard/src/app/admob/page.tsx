@@ -83,17 +83,15 @@ export default function AdMobPage() {
       subtitle="Monetization analytics, ad impressions, and official publisher revenue"
       actions={
         <div className="flex items-center gap-2">
-          {process.env.NODE_ENV !== "production" && (
-            <Button
-              size="sm"
-              variant={previewMode ? "secondary" : "outline"}
-              onClick={togglePreview}
-              icon={<Eye className="w-3.5 h-3.5" />}
-              className="text-xs"
-            >
-              {previewMode ? "Exit Preview" : "Preview Mock Layout"}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant={previewMode ? "secondary" : "outline"}
+            onClick={togglePreview}
+            icon={<Eye className="w-3.5 h-3.5" />}
+            className="text-xs"
+          >
+            {previewMode ? "Exit Preview" : "Preview Mock Layout"}
+          </Button>
           <Button
             size="sm"
             variant="outline"

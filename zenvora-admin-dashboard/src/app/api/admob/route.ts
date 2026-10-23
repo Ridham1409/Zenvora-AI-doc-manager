@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const isMockRequested = url.searchParams.get("mock") === "true";
 
-  if (!hasConfig && (!isMockRequested || process.env.NODE_ENV === "production")) {
+  if (!hasConfig && !isMockRequested) {
     const missingKeys: string[] = [];
     if (!process.env.ADMOB_PUBLISHER_ID) missingKeys.push("ADMOB_PUBLISHER_ID");
     if (!process.env.ADMOB_CLIENT_ID) missingKeys.push("ADMOB_CLIENT_ID");
@@ -37,8 +37,8 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  if (isMockRequested && process.env.NODE_ENV !== "production") {
-    // Development preview layout validation (clearly labeled)
+  if (isMockRequested) {
+    // Preview layout validation (clearly labeled)
     return successResponse({
       status: "mock_preview",
       message: "Sample preview AdMob metrics for UI verification (Not actual production revenue).",

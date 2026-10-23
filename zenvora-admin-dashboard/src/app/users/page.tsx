@@ -29,6 +29,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth/auth-context";
+import { getClientFirestore } from "../../lib/firebase/client";
+import { collection, getDocs } from "firebase/firestore";
 
 interface UserTelemetryItem {
   uid: string;
@@ -141,18 +143,110 @@ export default function UsersTelemetryPage() {
     setError(null);
     try {
       const token = await getIdToken();
-      const res = await fetch("/api/users", {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setUsers(data.data.users || []);
-        setSummary(data.data.summary || null);
-      } else {
-        setError(data.error || "Failed to retrieve user telemetry.");
+      let usersLoaded = false;
+
+      // 1. Try server-side API first
+      try {
+        const res = await fetch("/api/users", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const data = await res.json();
+        if (res.ok && data.success && Array.isArray(data.data?.users)) {
+          setUsers(data.data.users);
+          setSummary(data.data.summary || null);
+          usersLoaded = true;
+        }
+      } catch (apiErr) {
+        console.warn("Server API /api/users request failed, attempting direct Firestore client:", apiErr);
+      }
+
+      // 2. Direct client-side Firestore fallback
+      if (!usersLoaded) {
+        const db = getClientFirestore();
+        const querySnapshot = await getDocs(collection(db, "users"));
+        const clientUsers: UserTelemetryItem[] = [];
+
+        let totalDocs = 0;
+        let totalFolders = 0;
+        let totalStorageBytes = 0;
+        let totalScans = 0;
+        let totalImports = 0;
+        let totalPdfTools = 0;
+        let totalOcr = 0;
+        let totalAdImpressions = 0;
+        let totalZenAiQuestions = 0;
+        let activeToday = 0;
+        const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+
+        querySnapshot.forEach((doc) => {
+          const d = doc.data();
+          const lastActive = Number(d.lastActiveAt || d.updatedAt || 0);
+
+          const userItem: UserTelemetryItem = {
+            uid: doc.id,
+            name: d.name || "Anonymous User",
+            email: d.email || "",
+            phoneNumber: d.phoneNumber || "",
+            photoUrl: d.photoUrl || "",
+            totalDocumentsCount: Number(d.totalDocumentsCount || 0),
+            totalFoldersCount: Number(d.totalFoldersCount || 0),
+            storageUsedBytes: Number(d.storageUsedBytes || 0),
+            scannedDocsCount: Number(d.scannedDocsCount || 0),
+            importedDocsCount: Number(d.importedDocsCount || 0),
+            pdfToolsUsedCount: Number(d.pdfToolsUsedCount || 0),
+            ocrSuccessCount: Number(d.ocrSuccessCount || 0),
+            adImpressionsCount: Number(d.adImpressionsCount || 0),
+            zenAiQuestionsCount: Number(d.zenAiQuestionsCount || 0),
+            vaultDocumentsCount: Number(d.vaultDocumentsCount || 0),
+            checklistsCount: Number(d.checklistsCount || 0),
+            completedChecklistsCount: Number(d.completedChecklistsCount || 0),
+            recycleBinCount: Number(d.recycleBinCount || 0),
+            appVersion: d.appVersion || "1.0.6",
+            deviceModel: d.deviceModel || "Android Device",
+            androidVersion: d.androidVersion || "Android",
+            country: d.country || "IN",
+            language: d.language || "en",
+            lastActiveAt: lastActive,
+            createdAt: Number(d.createdAt || 0),
+            isPremium: Boolean(d.isPremium || false),
+            hasReviewedOnPlayStore: Boolean(d.hasReviewedOnPlayStore || false),
+          };
+
+          clientUsers.push(userItem);
+
+          totalDocs += userItem.totalDocumentsCount;
+          totalFolders += userItem.totalFoldersCount;
+          totalStorageBytes += userItem.storageUsedBytes;
+          totalScans += userItem.scannedDocsCount;
+          totalImports += userItem.importedDocsCount;
+          totalPdfTools += userItem.pdfToolsUsedCount;
+          totalOcr += userItem.ocrSuccessCount;
+          totalAdImpressions += userItem.adImpressionsCount;
+          totalZenAiQuestions += userItem.zenAiQuestionsCount;
+
+          if (lastActive >= oneDayAgo) {
+            activeToday++;
+          }
+        });
+
+        clientUsers.sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+        setUsers(clientUsers);
+        setSummary({
+          totalUsers: clientUsers.length,
+          totalDocuments: totalDocs,
+          totalFolders,
+          totalStorageBytes,
+          totalScans,
+          totalImports,
+          totalPdfTools,
+          totalOcr,
+          totalAdImpressions,
+          totalZenAiQuestions,
+          activeToday,
+        });
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Network error");
+      setError(err instanceof Error ? err.message : "Failed to retrieve user telemetry.");
     } finally {
       setLoading(false);
     }

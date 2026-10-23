@@ -80,17 +80,15 @@ export default function AnalyticsPage() {
       subtitle="Audience engagement, user retention, and application telemetry"
       actions={
         <div className="flex items-center gap-2">
-          {process.env.NODE_ENV !== "production" && (
-            <Button
-              size="sm"
-              variant={previewMode ? "secondary" : "outline"}
-              onClick={togglePreview}
-              icon={<Eye className="w-3.5 h-3.5" />}
-              className="text-xs"
-            >
-              {previewMode ? "Exit Preview" : "Preview Mock Data"}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant={previewMode ? "secondary" : "outline"}
+            onClick={togglePreview}
+            icon={<Eye className="w-3.5 h-3.5" />}
+            className="text-xs"
+          >
+            {previewMode ? "Exit Preview" : "Preview Mock Data"}
+          </Button>
           <Button
             size="sm"
             variant="outline"

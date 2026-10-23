@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const isMockRequested = url.searchParams.get("mock") === "true";
 
-  if (!ga4PropertyId && (!isMockRequested || process.env.NODE_ENV === "production")) {
+  if (!ga4PropertyId && !isMockRequested) {
     return successResponse({
       status: "not_connected",
       message: "Google Analytics 4 Property ID is not configured.",
@@ -23,8 +23,8 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  if (isMockRequested && process.env.NODE_ENV !== "production") {
-    // Development preview dataset (clearly labeled)
+  if (isMockRequested) {
+    // Preview dataset (clearly labeled)
     return successResponse({
       status: "mock_preview",
       message: "Sample preview metrics for UI layout validation (Not production data).",
