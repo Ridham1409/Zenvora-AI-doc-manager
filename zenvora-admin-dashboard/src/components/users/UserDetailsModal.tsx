@@ -1,0 +1,289 @@
+"use client";
+
+import React, { useEffect } from "react";
+import {
+  X,
+  Mail,
+  Phone,
+  Smartphone,
+  Calendar,
+  Clock,
+  HardDrive,
+  Folder,
+  FileText,
+  Camera,
+  Download,
+  Cpu,
+  ShieldCheck,
+  Lock,
+  CheckSquare,
+  Trash2,
+  Sparkles,
+  Star,
+  Hourglass,
+  Layers,
+} from "lucide-react";
+import { UserTelemetryItem } from "../../lib/services/user-telemetry-store";
+import { Badge } from "../ui/Badge";
+import { Button } from "../ui/Button";
+
+interface UserDetailsModalProps {
+  user: UserTelemetryItem | null;
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+}
+
+function formatExactDate(timestamp?: number): string {
+  if (!timestamp || timestamp <= 0) return "--";
+  return new Date(timestamp).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function formatDuration(seconds?: number): string {
+  if (!seconds || seconds <= 0) return "< 1m";
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m} min${m !== 1 ? "s" : ""}`;
+  const h = Math.floor(m / 60);
+  const remainingM = m % 60;
+  return `${h}h ${remainingM}m`;
+}
+
+export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProps) {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    if (isOpen) {
+      window.addEventListener("keydown", handleKeyDown);
+    }
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || !user) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity"
+        onClick={onClose}
+      />
+
+      {/* Modal Dialog */}
+      <div className="relative w-full max-w-2xl bg-slate-950 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 my-8">
+        {/* Header */}
+        <div className="relative bg-gradient-to-r from-indigo-950/60 via-slate-900 to-slate-950 border-b border-slate-800 p-6">
+          <button
+            onClick={onClose}
+            className="absolute top-5 right-5 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <div className="flex items-start gap-4">
+            {user.photoUrl ? (
+              <img
+                src={user.photoUrl}
+                alt={user.name}
+                className="w-16 h-16 rounded-2xl object-cover border-2 border-slate-700 shadow-md shrink-0"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-2xl bg-indigo-600 text-white font-bold text-2xl flex items-center justify-center shadow-lg shrink-0">
+                {(user.name.charAt(0) || "U").toUpperCase()}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-white tracking-tight">{user.name}</h2>
+                {user.hasReviewedOnPlayStore && (
+                  <Badge variant="connected" dot={false}>
+                    <span className="flex items-center gap-1">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      Reviewed
+                    </span>
+                  </Badge>
+                )}
+                {user.isPremium && (
+                  <Badge variant="warning">Premium</Badge>
+                )}
+              </div>
+
+              <div className="text-xs text-slate-300 flex items-center gap-2">
+                <Mail className="w-3.5 h-3.5 text-slate-500" />
+                <span>{user.email || "No Email Provided"}</span>
+              </div>
+
+              {user.phoneNumber ? (
+                <div className="text-xs text-cyan-400 font-mono flex items-center gap-2">
+                  <Phone className="w-3.5 h-3.5 text-cyan-500" />
+                  <span>{user.phoneNumber}</span>
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500 italic flex items-center gap-2">
+                  <Phone className="w-3.5 h-3.5 text-slate-600" />
+                  <span>No Phone Number</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Content Body */}
+        <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+          {/* Section 1: Library & Document Volumes */}
+          <div>
+            <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+              <FileText className="w-4 h-4 text-cyan-400" />
+              Document & Library Statistics
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Total Documents</div>
+                <div className="text-xl font-bold text-white mt-0.5">{user.totalDocumentsCount}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{user.totalFoldersCount} Folders</div>
+              </div>
+
+              <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Storage Used</div>
+                <div className="text-xl font-bold text-cyan-400 mt-0.5">{formatBytes(user.storageUsedBytes)}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">On-device storage</div>
+              </div>
+
+              <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Scanned Documents</div>
+                <div className="text-xl font-bold text-indigo-400 mt-0.5">{user.scannedDocsCount}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{user.importedDocsCount} Imported</div>
+              </div>
+
+              <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">OCR Extractions</div>
+                <div className="text-xl font-bold text-emerald-400 mt-0.5">{user.ocrSuccessCount}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{user.pdfToolsUsedCount} PDF Tools</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Last Document Activity & History */}
+          <div>
+            <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-emerald-400" />
+              Recent Activity & Engagement History
+            </h3>
+            <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-slate-800/60 text-xs">
+                <span className="text-slate-400">Chelle Kyu Document Add Kryu:</span>
+                <span className="font-medium text-cyan-300 mt-1 sm:mt-0">
+                  {user.lastAddedDocumentTitle ? (
+                    `"${user.lastAddedDocumentTitle}" (${user.lastAddedDocumentCategory || "General"})`
+                  ) : (
+                    <span className="text-slate-500 italic">No document added yet</span>
+                  )}
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-slate-800/60 text-xs">
+                <span className="text-slate-400">Chelle Kyare Open Kryu (Last Active):</span>
+                <span className="font-medium text-slate-200 mt-1 sm:mt-0 font-mono">
+                  {formatExactDate(user.lastActiveAt)}
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-slate-800/60 text-xs">
+                <span className="text-slate-400">Daily Active Time (Today):</span>
+                <span className="font-semibold text-emerald-400 mt-1 sm:mt-0">
+                  {formatDuration(user.dailyActiveTimeSeconds)}
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs">
+                <span className="text-slate-400">Total Lifetime Active Time:</span>
+                <span className="font-semibold text-amber-400 mt-1 sm:mt-0">
+                  {formatDuration(user.totalActiveTimeSeconds)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Device Model, OS & Hardware Specs */}
+          <div>
+            <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-indigo-400" />
+              Device Hardware & App Environment
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div className="text-slate-500 text-[11px]">Device Hardware Model</div>
+                <div className="font-medium text-white flex items-center gap-1.5">
+                  <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>{user.deviceModel || "Unknown Device"}</span>
+                </div>
+              </div>
+
+              <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div className="text-slate-500 text-[11px]">Operating System</div>
+                <div className="font-medium text-white">{user.androidVersion || "Android"}</div>
+              </div>
+
+              <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div className="text-slate-500 text-[11px]">Zenvora App Version</div>
+                <div className="font-semibold text-cyan-400 font-mono">v{user.appVersion}</div>
+              </div>
+
+              <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div className="text-slate-500 text-[11px]">Country & Language</div>
+                <div className="font-medium text-white">{user.country || "IN"} ({user.language || "en"})</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 4: Feature Badges (Vault, Checklists, Trash) */}
+          <div className="flex flex-wrap gap-2 text-xs pt-2">
+            <span className="px-3 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              <span>{user.vaultDocumentsCount} In Hidden Vault</span>
+            </span>
+            <span className="px-3 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-300 flex items-center gap-1.5">
+              <CheckSquare className="w-3.5 h-3.5" />
+              <span>{user.checklistsCount} Checklists ({user.completedChecklistsCount} completed)</span>
+            </span>
+            <span className="px-3 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 flex items-center gap-1.5">
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{user.recycleBinCount} In Recycle Bin</span>
+            </span>
+            <span className="px-3 py-1 rounded-lg bg-violet-500/10 border border-violet-500/20 text-violet-300 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{user.zenAiQuestionsCount} Zen AI Questions</span>
+            </span>
+          </div>
+
+          {/* Technical UID */}
+          <div className="p-3 bg-slate-950 border border-slate-800/80 rounded-xl text-[10px] text-slate-500 font-mono break-all">
+            Firebase User UID: {user.uid}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end">
+          <Button size="sm" variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

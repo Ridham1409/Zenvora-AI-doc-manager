@@ -26,65 +26,17 @@ import {
   Lock,
   CheckSquare,
   Trash2,
+  Eye,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth/auth-context";
-import { getClientFirestore } from "../../lib/firebase/client";
-import { collection, getDocs } from "firebase/firestore";
-
-interface UserTelemetryItem {
-  uid: string;
-  name: string;
-  email: string;
-  phoneNumber?: string;
-  photoUrl?: string;
-  totalDocumentsCount: number;
-  totalFoldersCount: number;
-  storageUsedBytes: number;
-  lastAddedDocumentTitle?: string;
-  lastAddedDocumentCategory?: string;
-  lastAddedDocumentAt?: number;
-  lastOpenedAt?: number;
-  totalActiveTimeSeconds?: number;
-  dailyActiveTimeSeconds?: number;
-  lastActiveDateStr?: string;
-  scannedDocsCount: number;
-  importedDocsCount: number;
-  pdfToolsUsedCount: number;
-  ocrSuccessCount: number;
-  adImpressionsCount: number;
-  zenAiQuestionsCount: number;
-  vaultDocumentsCount: number;
-  checklistsCount: number;
-  completedChecklistsCount: number;
-  recycleBinCount: number;
-  appVersion: string;
-  deviceModel: string;
-  androidVersion: string;
-  country: string;
-  language: string;
-  lastActiveAt: number;
-  createdAt: number;
-  isPremium: boolean;
-  hasReviewedOnPlayStore: boolean;
-}
-
-interface UsersSummary {
-  totalUsers: number;
-  totalDocuments: number;
-  totalFolders: number;
-  totalStorageBytes: number;
-  totalScans: number;
-  totalImports: number;
-  totalPdfTools: number;
-  totalOcr: number;
-  totalAdImpressions: number;
-  totalZenAiQuestions?: number;
-  activeToday: number;
-  totalActiveSeconds?: number;
-  latestDocTitle?: string | null;
-  latestDocUser?: string | null;
-  latestDocTime?: number;
-}
+import {
+  UserTelemetryItem,
+  UsersSummary,
+  getCachedUsers,
+  loadUserTelemetry,
+  subscribeUserTelemetry,
+} from "../../lib/services/user-telemetry-store";
+import { UserDetailsModal } from "../../components/users/UserDetailsModal";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -162,153 +114,37 @@ function getAvatarColor(name: string): string {
 
 export default function UsersTelemetryPage() {
   const { getIdToken } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [users, setUsers] = useState<UserTelemetryItem[]>([]);
-  const [summary, setSummary] = useState<UsersSummary | null>(null);
+  const [users, setUsers] = useState<UserTelemetryItem[]>(() => getCachedUsers().users);
+  const [summary, setSummary] = useState<UsersSummary | null>(() => getCachedUsers().summary);
+  const [loading, setLoading] = useState(() => getCachedUsers().users.length === 0);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<"all" | "active24h" | "hasDocs">("all");
   const [error, setError] = useState<string | null>(null);
+  const [selectedUser, setSelectedUser] = useState<UserTelemetryItem | null>(null);
 
-  const fetchUsers = async () => {
-    setLoading(true);
+  const refreshData = async (force = true) => {
+    if (users.length === 0) setLoading(true);
     setError(null);
     try {
-      const token = await getIdToken();
-      let usersLoaded = false;
-
-      // 1. Try server-side API first
-      try {
-        const res = await fetch("/api/users", {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        const data = await res.json();
-        if (res.ok && data.success && Array.isArray(data.data?.users)) {
-          setUsers(data.data.users);
-          setSummary(data.data.summary || null);
-          usersLoaded = true;
-        }
-      } catch (apiErr) {
-        console.warn("Server API /api/users request failed, attempting direct Firestore client:", apiErr);
-      }
-
-      // 2. Direct client-side Firestore fallback
-      if (!usersLoaded) {
-        const db = getClientFirestore();
-        const querySnapshot = await getDocs(collection(db, "users"));
-        const clientUsers: UserTelemetryItem[] = [];
-
-        let totalDocs = 0;
-        let totalFolders = 0;
-        let totalStorageBytes = 0;
-        let totalScans = 0;
-        let totalImports = 0;
-        let totalPdfTools = 0;
-        let totalOcr = 0;
-        let totalAdImpressions = 0;
-        let totalZenAiQuestions = 0;
-        let activeToday = 0;
-        let totalActiveSeconds = 0;
-        let latestDocTitle: string | null = null;
-        let latestDocUser: string | null = null;
-        let latestDocTime: number = 0;
-
-        const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-
-        querySnapshot.forEach((doc) => {
-          const d = doc.data();
-          const lastActive = Number(d.lastActiveAt || d.updatedAt || 0);
-          const activeSec = Number(d.totalActiveTimeSeconds || 0);
-
-          const userItem: UserTelemetryItem = {
-            uid: doc.id,
-            name: d.name || "Anonymous User",
-            email: d.email || "",
-            phoneNumber: d.phoneNumber || "",
-            photoUrl: d.photoUrl || "",
-            totalDocumentsCount: Number(d.totalDocumentsCount || 0),
-            totalFoldersCount: Number(d.totalFoldersCount || 0),
-            storageUsedBytes: Number(d.storageUsedBytes || 0),
-            lastAddedDocumentTitle: d.lastAddedDocumentTitle || undefined,
-            lastAddedDocumentCategory: d.lastAddedDocumentCategory || undefined,
-            lastAddedDocumentAt: d.lastAddedDocumentAt ? Number(d.lastAddedDocumentAt) : undefined,
-            lastOpenedAt: d.lastOpenedAt ? Number(d.lastOpenedAt) : undefined,
-            totalActiveTimeSeconds: activeSec,
-            dailyActiveTimeSeconds: Number(d.dailyActiveTimeSeconds || 0),
-            lastActiveDateStr: d.lastActiveDateStr || undefined,
-            scannedDocsCount: Number(d.scannedDocsCount || 0),
-            importedDocsCount: Number(d.importedDocsCount || 0),
-            pdfToolsUsedCount: Number(d.pdfToolsUsedCount || 0),
-            ocrSuccessCount: Number(d.ocrSuccessCount || 0),
-            adImpressionsCount: Number(d.adImpressionsCount || 0),
-            zenAiQuestionsCount: Number(d.zenAiQuestionsCount || 0),
-            vaultDocumentsCount: Number(d.vaultDocumentsCount || 0),
-            checklistsCount: Number(d.checklistsCount || 0),
-            completedChecklistsCount: Number(d.completedChecklistsCount || 0),
-            recycleBinCount: Number(d.recycleBinCount || 0),
-            appVersion: d.appVersion || "1.0.6",
-            deviceModel: d.deviceModel || "Android Device",
-            androidVersion: d.androidVersion || "Android",
-            country: d.country || "IN",
-            language: d.language || "en",
-            lastActiveAt: lastActive,
-            createdAt: Number(d.createdAt || 0),
-            isPremium: Boolean(d.isPremium || false),
-            hasReviewedOnPlayStore: Boolean(d.hasReviewedOnPlayStore || false),
-          };
-
-          clientUsers.push(userItem);
-
-          totalDocs += userItem.totalDocumentsCount;
-          totalFolders += userItem.totalFoldersCount;
-          totalStorageBytes += userItem.storageUsedBytes;
-          totalScans += userItem.scannedDocsCount;
-          totalImports += userItem.importedDocsCount;
-          totalPdfTools += userItem.pdfToolsUsedCount;
-          totalOcr += userItem.ocrSuccessCount;
-          totalAdImpressions += userItem.adImpressionsCount;
-          totalZenAiQuestions += userItem.zenAiQuestionsCount;
-          totalActiveSeconds += activeSec;
-
-          if (userItem.lastAddedDocumentAt && userItem.lastAddedDocumentAt > latestDocTime) {
-            latestDocTime = userItem.lastAddedDocumentAt;
-            latestDocTitle = userItem.lastAddedDocumentTitle || "Untitled Document";
-            latestDocUser = userItem.name;
-          }
-
-          if (lastActive >= oneDayAgo) {
-            activeToday++;
-          }
-        });
-
-        clientUsers.sort((a, b) => b.lastActiveAt - a.lastActiveAt);
-        setUsers(clientUsers);
-        setSummary({
-          totalUsers: clientUsers.length,
-          totalDocuments: totalDocs,
-          totalFolders,
-          totalStorageBytes,
-          totalScans,
-          totalImports,
-          totalPdfTools,
-          totalOcr,
-          totalAdImpressions,
-          totalZenAiQuestions,
-          activeToday,
-          totalActiveSeconds,
-          latestDocTitle,
-          latestDocUser,
-          latestDocTime,
-        });
-      }
+      const res = await loadUserTelemetry(getIdToken, force);
+      setUsers(res.users);
+      setSummary(res.summary);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to retrieve user telemetry.");
+      setError(err instanceof Error ? err.message : "Failed to load telemetry");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchUsers();
+    // Subscribe to shared telemetry store
+    const unsubscribe = subscribeUserTelemetry((updatedUsers, updatedSummary) => {
+      setUsers(updatedUsers);
+      setSummary(updatedSummary);
+    });
+
+    refreshData(false);
+    return () => unsubscribe();
   }, []);
 
   const filteredUsers = useMemo(() => {
@@ -342,7 +178,7 @@ export default function UsersTelemetryPage() {
         <Button
           size="sm"
           variant="outline"
-          onClick={fetchUsers}
+          onClick={() => refreshData(true)}
           loading={loading}
           icon={<RefreshCw className="w-3.5 h-3.5" />}
         >
@@ -354,7 +190,7 @@ export default function UsersTelemetryPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Total Users"
-          value={summary ? summary.totalUsers.toLocaleString() : "--"}
+          value={summary ? summary.totalUsers.toLocaleString() : users.length.toString()}
           subtitle="Users logged via Firebase Auth"
           badgeText="Total"
           badgeVariant="connected"
@@ -396,7 +232,7 @@ export default function UsersTelemetryPage() {
                 Active User Telemetry Directory
               </CardTitle>
               <CardDescription>
-                Full details for every registered user: Name, Gmail, Phone, Documents, and Activity.
+                Full details for every registered user. Click on any row to open the complete document and hardware profile.
               </CardDescription>
             </div>
 
@@ -450,10 +286,10 @@ export default function UsersTelemetryPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {loading ? (
+          {loading && users.length === 0 ? (
             <StateView state="loading" title="Querying Firestore user collection..." />
-          ) : error ? (
-            <StateView state="error" errorDetail={error} onRetry={fetchUsers} />
+          ) : error && users.length === 0 ? (
+            <StateView state="error" errorDetail={error} onRetry={() => refreshData(true)} />
           ) : filteredUsers.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-xs">
               {searchQuery ? "No users matching your search." : "No users recorded in Firestore yet. Users will appear here upon launching Zenvora."}
@@ -468,7 +304,8 @@ export default function UsersTelemetryPage() {
                     <th className="pb-3 px-3">Chelle Kyu Document Add Kryu</th>
                     <th className="pb-3 px-3">Chelle Kyare Open Kryu</th>
                     <th className="pb-3 px-3">24h Active Time</th>
-                    <th className="pb-3 pr-2 text-right">Device & Version</th>
+                    <th className="pb-3 px-3">Device & Version</th>
+                    <th className="pb-3 pr-2 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -477,7 +314,11 @@ export default function UsersTelemetryPage() {
                     const initial = (u.name.trim().charAt(0) || u.email.trim().charAt(0) || "Z").toUpperCase();
 
                     return (
-                      <tr key={u.uid} className="hover:bg-slate-800/30 transition-colors">
+                      <tr
+                        key={u.uid}
+                        onClick={() => setSelectedUser(u)}
+                        className="hover:bg-slate-800/50 cursor-pointer transition-colors group"
+                      >
                         {/* 1. User Identity */}
                         <td className="py-3.5 pl-2">
                           <div className="flex items-center gap-3">
@@ -495,7 +336,7 @@ export default function UsersTelemetryPage() {
                               </div>
                             )}
                             <div className="space-y-0.5 max-w-[170px] sm:max-w-xs">
-                              <div className="font-semibold text-slate-100 truncate flex items-center gap-1.5">
+                              <div className="font-semibold text-slate-100 truncate flex items-center gap-1.5 group-hover:text-cyan-300 transition-colors">
                                 <span>{u.name}</span>
                                 {u.hasReviewedOnPlayStore && (
                                   <Star className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
@@ -601,18 +442,32 @@ export default function UsersTelemetryPage() {
                         </td>
 
                         {/* 6. Device & Version */}
-                        <td className="py-3.5 pr-2 text-right">
+                        <td className="py-3.5 px-3">
                           <div className="space-y-0.5">
                             <div className="text-slate-200 font-medium truncate max-w-[150px] inline-flex items-center gap-1">
-                              <Smartphone className="w-3 h-3 text-slate-400 shrink-0" />
+                              <Smartphone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span className="truncate">{u.deviceModel}</span>
                             </div>
-                            <div className="text-[10px] text-slate-400 flex items-center justify-end gap-1.5">
+                            <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
                               <span>{u.androidVersion}</span>
                               <span>•</span>
                               <span className="font-semibold text-cyan-400">v{u.appVersion}</span>
                             </div>
                           </div>
+                        </td>
+
+                        {/* 7. Action */}
+                        <td className="py-3.5 pr-2 text-right">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedUser(u);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-medium transition-all inline-flex items-center gap-1"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>View All</span>
+                          </button>
                         </td>
                       </tr>
                     );
@@ -623,6 +478,13 @@ export default function UsersTelemetryPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* User Details Modal */}
+      <UserDetailsModal
+        user={selectedUser}
+        isOpen={Boolean(selectedUser)}
+        onClose={() => setSelectedUser(null)}
+      />
     </DashboardLayout>
   );
 }
