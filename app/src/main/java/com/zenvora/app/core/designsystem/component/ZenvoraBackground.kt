@@ -5,21 +5,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import com.zenvora.app.core.designsystem.theme.ZenvoraCyan
-import com.zenvora.app.core.designsystem.theme.ZenvoraElectricBlue
-import com.zenvora.app.core.designsystem.theme.ZenvoraViolet
+import androidx.compose.ui.graphics.Path
 
 /**
- * Reusable ambient background system.
- * Renders an ultra-fast hardware-accelerated ambient glow field
- * with top-left soft blue, top-right soft violet, and bottom teal influences.
- * Low opacity guarantees strict accessibility contrast while delivering premium depth.
+ * Apple-inspired Liquid Glass Ambient Background System.
+ * Renders an organic, lush atmospheric canvas with fluid silk ribbon waves
+ * and luminous light diffusion matching Apple visionOS / iOS 18 glass wallpapers.
  */
 @Composable
 fun ZenvoraBackground(
@@ -27,47 +23,202 @@ fun ZenvoraBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
-    val baseBg = colors.canvas
+    val isDark = colors.isDark
 
-    val glowBlue = if (colors.isDark) Color(0x1F2563EB) else Color(0x0F2563EB)
-    val glowViolet = if (colors.isDark) Color(0x177C3AED) else Color(0x0D7C3AED)
-    val glowCyan = if (colors.isDark) Color(0x1406B6D4) else Color(0x0C0D9488)
+    // Organic Atmospheric Base Gradient
+    val canvasGradient = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF070B16), // Deep midnight abyss top
+                Color(0xFF0C1326), // Velvety dark navy
+                Color(0xFF101934), // Smoked royal space depth
+                Color(0xFF0D1429), // Rich obsidian indigo
+                Color(0xFF080C18)  // Solid bottom base
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFFA1D0FE), // Luminous sky blue top
+                Color(0xFFBDDFFE), // Soft periwinkle azure
+                Color(0xFFD5E8FE), // Crystal ice blue
+                Color(0xFFE8F2FE), // Delicate pearl highlight
+                Color(0xFFB8DBFE)  // Dreamy powdery azure bottom
+            )
+        )
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(baseBg)
+            .background(canvasGradient)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val width = size.width
             val height = size.height
 
-            // Top-left soft blue ambient glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glowBlue, Color.Transparent),
-                    center = Offset(width * 0.15f, height * 0.1f),
-                    radius = width * 0.8f
-                )
-            )
+            if (isDark) {
+                // DARK MODE: Velvety seamless cosmic nebula diffusion.
+                // Uses full-bleed linear washes across the entire canvas with zero circular boundaries or banding artifacts.
 
-            // Top-right soft violet ambient glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glowViolet, Color.Transparent),
-                    center = Offset(width * 0.85f, height * 0.25f),
-                    radius = width * 0.75f
+                // 1. Top-Right Royal Sapphire Atmospheric Wash
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x2B1D4ED8), // Soft diffused deep royal
+                            Color(0x121E3A8A),
+                            Color.Transparent
+                        ),
+                        start = Offset(width * 1.0f, 0f),
+                        end = Offset(width * 0.1f, height * 0.45f)
+                    )
                 )
-            )
 
-            // Bottom subtle cyan/teal ambient glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glowCyan, Color.Transparent),
-                    center = Offset(width * 0.35f, height * 0.85f),
-                    radius = width * 0.85f
+                // 2. Center-Left Indigo / Violet Soft Aurora Wash
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x1C4338CA), // Subtle atmospheric indigo
+                            Color(0x0C312E81),
+                            Color.Transparent
+                        ),
+                        start = Offset(0f, height * 0.35f),
+                        end = Offset(width * 0.9f, height * 0.75f)
+                    )
                 )
-            )
+
+                // 3. Bottom-Right Deep Ocean Wash
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x221E40AF),
+                            Color(0x0B0E7490),
+                            Color.Transparent
+                        ),
+                        start = Offset(width, height * 0.85f),
+                        end = Offset(0f, height * 0.50f)
+                    )
+                )
+            } else {
+                // LIGHT MODE: Silky fluid ribbon waves & luminous pearl glow matching demo mockup
+                // 1. Top-Right Luminous Sunlit Pearl Bloom
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.80f),
+                            Color(0x60BAE6FD),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.85f, height * 0.12f),
+                        radius = width * 0.90f
+                    )
+                )
+
+                // 2. Curving Silk Ribbon Wave 1 (Top-Right Swoop through Header & Categories)
+                val ribbonPath1 = Path().apply {
+                    moveTo(width * 0.35f, 0f)
+                    cubicTo(
+                        width * 0.65f, height * 0.08f,
+                        width * 0.88f, height * 0.18f,
+                        width * 1.05f, height * 0.32f
+                    )
+                    lineTo(width * 1.05f, 0f)
+                    close()
+                }
+                drawPath(
+                    path = ribbonPath1,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.55f),
+                            Color(0x45BAE6FD),
+                            Color.Transparent
+                        ),
+                        start = Offset(width * 0.40f, 0f),
+                        end = Offset(width * 1.0f, height * 0.35f)
+                    )
+                )
+
+                // 3. Diagonal Silk Ribbon Wave 2 (Across Center behind Folders)
+                val ribbonPath2 = Path().apply {
+                    moveTo(-width * 0.05f, height * 0.30f)
+                    cubicTo(
+                        width * 0.45f, height * 0.45f,
+                        width * 0.80f, height * 0.58f,
+                        width * 1.05f, height * 0.72f
+                    )
+                    lineTo(width * 1.05f, height * 0.85f)
+                    cubicTo(
+                        width * 0.75f, height * 0.70f,
+                        width * 0.35f, height * 0.55f,
+                        -width * 0.05f, height * 0.42f
+                    )
+                    close()
+                }
+                drawPath(
+                    path = ribbonPath2,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x40C4B5FD),
+                            Color.White.copy(alpha = 0.45f),
+                            Color(0x3093C5FD),
+                            Color.Transparent
+                        ),
+                        start = Offset(0f, height * 0.30f),
+                        end = Offset(width, height * 0.80f)
+                    )
+                )
+
+                // 4. Lower Sweeping Silk Ribbon Wave 3 (Behind Unfiled Documents & Bottom Bar)
+                val ribbonPath3 = Path().apply {
+                    moveTo(-width * 0.05f, height * 0.68f)
+                    cubicTo(
+                        width * 0.35f, height * 0.76f,
+                        width * 0.75f, height * 0.88f,
+                        width * 1.05f, height * 0.98f
+                    )
+                    lineTo(width * 1.05f, height * 1.05f)
+                    lineTo(-width * 0.05f, height * 1.05f)
+                    close()
+                }
+                drawPath(
+                    path = ribbonPath3,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x357DD3FC),
+                            Color.White.copy(alpha = 0.40f),
+                            Color.Transparent
+                        ),
+                        start = Offset(0f, height * 0.70f),
+                        end = Offset(width, height)
+                    )
+                )
+
+                // 5. Center-Left Lavender Periwinkle Diffusion
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x45C4B5FD),
+                            Color(0x2093C5FD),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.08f, height * 0.48f),
+                        radius = width * 0.80f
+                    )
+                )
+
+                // 6. Lower-Right Cyan Waters Bloom
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x407DD3FC),
+                            Color(0x1A38BDF8),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.92f, height * 0.78f),
+                        radius = width * 0.85f
+                    )
+                )
+            }
         }
 
         content()

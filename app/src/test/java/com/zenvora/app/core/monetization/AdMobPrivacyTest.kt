@@ -15,6 +15,26 @@ class AdMobPrivacyTest {
             AdMobConfig.TEST_BANNER_AD_UNIT_ID,
             AdMobConfig.getActiveBannerAdUnitId()
         )
+        assertEquals(
+            AdMobConfig.TEST_INTERSTITIAL_AD_UNIT_ID,
+            AdMobConfig.getActiveInterstitialAdUnitId()
+        )
+
+        // When production release is active, new registered production ad unit IDs are returned
+        AdMobConfig.isTestMode = false
+        assertEquals(
+            AdMobConfig.productionBannerHighAdUnitId,
+            AdMobConfig.getActiveBannerAdUnitId()
+        )
+        assertEquals(
+            AdMobConfig.productionInterstitialHighAdUnitId,
+            AdMobConfig.getActiveInterstitialAdUnitId()
+        )
+        assertEquals(
+            AdMobConfig.productionAppOpenHighAdUnitId,
+            AdMobConfig.getActiveAppOpenAdUnitId()
+        )
+        AdMobConfig.isTestMode = true
     }
 
     @Test
@@ -37,6 +57,8 @@ class AdMobPrivacyTest {
         assertTrue("Zen AI banner placement is allowed", AdPlacementPolicy.isAdAllowed("zen_ai_banner"))
         assertTrue("Folder created interstitial context is allowed", AdPlacementPolicy.isAdAllowed("folder_created"))
         assertTrue("Document imported interstitial context is allowed", AdPlacementPolicy.isAdAllowed("document_imported"))
+        assertTrue("Search completed interstitial context is allowed", AdPlacementPolicy.isAdAllowed("search_completed"))
+        assertTrue("Folder exit interstitial context is allowed", AdPlacementPolicy.isAdAllowed("folder_exit"))
     }
 
     @Test
@@ -102,14 +124,13 @@ class AdMobPrivacyTest {
 
         val now = System.currentTimeMillis()
 
-        // Simulate 4 impressions spread across the last 15 minutes (well spaced past 120s)
-        AdMobInterstitialManager.recordImpressionForTesting(now - 14 * 60 * 1000L)
-        AdMobInterstitialManager.recordImpressionForTesting(now - 10 * 60 * 1000L)
-        AdMobInterstitialManager.recordImpressionForTesting(now - 6 * 60 * 1000L)
-        AdMobInterstitialManager.recordImpressionForTesting(now - 2 * 60 * 1000L - 1000L) // 121 seconds ago
+        // Simulate impressions reaching MAX_INTERSTITIALS_PER_SESSION spread across the last 20 minutes
+        repeat(AdMobInterstitialManager.MAX_INTERSTITIALS_PER_SESSION) { i ->
+            AdMobInterstitialManager.recordImpressionForTesting(now - (25 - i * 2) * 60 * 1000L)
+        }
 
-        // 4 impressions already in 30 minutes window -> 5th must be rejected
-        assertFalse("5th ad within 30-min rolling window must be rejected", AdMobInterstitialManager.canShowInterstitial("folder_created"))
+        // Additional impression within rolling window -> must be rejected
+        assertFalse("Ad past max session cap within 30-min rolling window must be rejected", AdMobInterstitialManager.canShowInterstitial("folder_created"))
 
         AdMobInterstitialManager.resetForTesting()
     }

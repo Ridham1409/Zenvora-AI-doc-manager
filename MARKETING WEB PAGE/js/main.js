@@ -8,11 +8,11 @@
 // Global Configuration
 export const ZENVORA_CONFIG = {
   appName: 'Zenvora — AI Document Management',
-  appPackage: 'com.zenvora.app',
-  playStoreUrl: '', // Placeholder: set once live on Google Play
-  supportEmail: 'support@xpeartz.com',
+  appPackage: 'com.xpeartz.zenvora',
+  playStoreUrl: 'https://play.google.com/store/apps/details?id=com.xpeartz.zenvora',
+  supportEmail: 'help@xpeartz.com',
   companyName: 'Xpeartz',
-  version: '1.0.0'
+  version: '1.0.3'
 };
 
 document.addEventListener('DOMContentLoaded', () => {

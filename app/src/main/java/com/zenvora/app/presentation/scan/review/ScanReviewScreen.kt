@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -201,7 +202,7 @@ fun ScanReviewScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("+ Add", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Add", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
 
                     Spacer(modifier = Modifier.width(4.dp))
@@ -338,114 +339,91 @@ fun ScanReviewScreen(
                 }
             }
 
-            // 4. Page Action Toolbar (Crop, Rotate Left, Rotate Right, Retake, Reset Edits, Delete Page)
+            // 4. Page Action Toolbar (4 Main Actions: Crop, Retake, Reset, Delete)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceAround
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                // Crop
+                // 1. Crop
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { viewModel.setShowCropDialog(true) }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Crop,
                         contentDescription = "Crop Page",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(26.dp)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text("Crop", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Crop",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
 
-                // Rotate Left (-90°)
+                // 2. Retake (Reopens camera for current page)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { viewModel.rotateActivePageLeft() }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.RotateRight,
-                        contentDescription = "Rotate Left -90°",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .graphicsLayer(scaleX = -1f)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text("Rotate -90°", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
-                }
-
-                // Rotate Right (+90°)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { viewModel.rotateActivePageRight() }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.RotateRight,
-                        contentDescription = "Rotate Right +90°",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text("Rotate +90°", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
-                }
-
-                // Retake (Reopens camera for current page)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             viewModel.deleteActivePage()
                             onNavigateBackToScanner()
                         }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CameraAlt,
                         contentDescription = "Retake Page",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(26.dp)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text("Retake", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Retake",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
 
-                // Reset Edits
+                // 3. Reset Edits
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { viewModel.resetActivePage() }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.RestartAlt,
                         contentDescription = "Reset Edits",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(26.dp)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text("Reset", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Reset",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
 
-                // Delete Page
+                // 4. Delete Page
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             if (uiState.pages.size > 1) {
                                 viewModel.deleteActivePage()
@@ -453,20 +431,28 @@ fun ScanReviewScreen(
                                 viewModel.setShowDiscardConfirm(true)
                             }
                         }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Delete Page",
                         tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(26.dp)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text("Delete", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Delete",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
+
+            var draggingIndex by remember { mutableStateOf<Int?>(null) }
+            var dragOffsetPx by remember { mutableFloatStateOf(0f) }
 
             // 5. Bottom Thumbnail Filmstrip
             LazyRow(
@@ -476,10 +462,51 @@ fun ScanReviewScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                itemsIndexed(uiState.pages) { index, page ->
+                itemsIndexed(uiState.pages, key = { _, page -> page.id }) { index, page ->
                     val isSelected = index == uiState.activePageIndex
+                    val isBeingDragged = draggingIndex == index
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .graphicsLayer {
+                                if (isBeingDragged) {
+                                    translationX = dragOffsetPx
+                                    scaleX = 1.08f
+                                    scaleY = 1.08f
+                                    shadowElevation = 8.dp.toPx()
+                                }
+                            }
+                            .pointerInput(page.id, uiState.pages.size) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        draggingIndex = index
+                                        dragOffsetPx = 0f
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetPx += dragAmount.x
+                                        val currentIdx = draggingIndex ?: return@detectDragGesturesAfterLongPress
+                                        val thresholdPx = 66.dp.toPx()
+                                        if (dragOffsetPx > thresholdPx && currentIdx < uiState.pages.lastIndex) {
+                                            viewModel.movePage(currentIdx, currentIdx + 1)
+                                            draggingIndex = currentIdx + 1
+                                            dragOffsetPx -= thresholdPx
+                                        } else if (dragOffsetPx < -thresholdPx && currentIdx > 0) {
+                                            viewModel.movePage(currentIdx, currentIdx - 1)
+                                            draggingIndex = currentIdx - 1
+                                            dragOffsetPx += thresholdPx
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggingIndex = null
+                                        dragOffsetPx = 0f
+                                    },
+                                    onDragCancel = {
+                                        draggingIndex = null
+                                        dragOffsetPx = 0f
+                                    }
+                                )
+                            }
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -533,31 +560,41 @@ fun ScanReviewScreen(
                             }
                         }
 
-                        // Reorder Left / Right arrows for selected page
+                        // Reorder Left / Right arrows for selected page with comfortable touch targets
                         if (isSelected && uiState.pages.size > 1) {
                             Row(
                                 horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(top = 2.dp)
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 2.dp, vertical = 1.dp)
                             ) {
                                 if (index > 0) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Move Left",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable { viewModel.movePage(index, index - 1) }
-                                    )
+                                    IconButton(
+                                        onClick = { viewModel.movePage(index, index - 1) },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "Move Left",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                                 if (index < uiState.pages.lastIndex) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = "Move Right",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable { viewModel.movePage(index, index + 1) }
-                                    )
+                                    IconButton(
+                                        onClick = { viewModel.movePage(index, index + 1) },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = "Move Right",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

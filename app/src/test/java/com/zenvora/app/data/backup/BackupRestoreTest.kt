@@ -283,5 +283,44 @@ class BackupRestoreTest {
         assertEquals(Icons.AutoMirrored.Filled.InsertDriveFile, otherStyle.icon)
         assertEquals("FILE", otherStyle.badgeText)
     }
+
+    @Test
+    fun testManifestBackwardCompatibilityWithLegacyPackageName() {
+        val legacyJson = """
+            {
+                "format_version": 1,
+                "app_version": "1.0.0",
+                "app_identifier": "com.zenvora.app",
+                "created_at": 1710000000000,
+                "total_documents": 0,
+                "total_folders": 0,
+                "total_categories": 0,
+                "total_size_bytes": 0,
+                "folders": [],
+                "categories": [],
+                "documents": []
+            }
+        """.trimIndent()
+
+        val parsedLegacy = BackupManifestSerializer.fromJson(legacyJson)
+        assertEquals("com.zenvora.app", parsedLegacy.appIdentifier)
+
+        val newManifest = BackupManifest(
+            totalDocuments = 0,
+            totalFolders = 0,
+            totalCategories = 0,
+            totalSizeBytes = 0,
+            documents = emptyList(),
+            folders = emptyList(),
+            categories = emptyList()
+        )
+        assertEquals("com.xpeartz.zenvora", newManifest.appIdentifier)
+
+        val newJson = BackupManifestSerializer.toJson(newManifest)
+        assertTrue(newJson.contains("\"app_identifier\": \"com.xpeartz.zenvora\""))
+
+        val parsedNew = BackupManifestSerializer.fromJson(newJson)
+        assertEquals("com.xpeartz.zenvora", parsedNew.appIdentifier)
+    }
 }
 

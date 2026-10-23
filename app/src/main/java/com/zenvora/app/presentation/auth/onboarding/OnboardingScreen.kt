@@ -1060,7 +1060,7 @@ private fun OnboardingScreenThree() {
                                         color = if (isDark) Color.White else Color(0xFF1B2540)
                                     )
                                     Text(
-                                        text = "Runs 100% on device",
+                                        text = "Private on device",
                                         fontSize = 10.sp,
                                         color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
                                     )

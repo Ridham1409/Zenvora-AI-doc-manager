@@ -93,6 +93,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -402,6 +403,45 @@ fun CompleteScannerSheet(
         }
     }
 
+    val isDark = colors.isDark
+    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+
+    val sheetGlassBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xF2121C30),
+                Color(0xEB0D1526),
+                Color(0xE6090E1B)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xF0FFFFFF),
+                Color(0xDEF0F7FF),
+                Color(0xE6E8F2FC)
+            )
+        )
+    }
+
+    val sheetBorderBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x33FFFFFF),
+                Color(0x14FFFFFF),
+                Color.Transparent
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xE6FFFFFF),
+                Color(0x80FFFFFF),
+                Color(0x2494A3B8)
+            )
+        )
+    }
+
     // Auto launch camera if requested and session is fresh
     LaunchedEffect(autoLaunchCamera) {
         if (autoLaunchCamera && pages.isEmpty()) {
@@ -418,11 +458,39 @@ fun CompleteScannerSheet(
             }
         },
         sheetState = effectiveSheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        scrimColor = Color.Black.copy(alpha = 0.65f),
+        containerColor = Color.Transparent,
+        scrimColor = Color.Black.copy(alpha = 0.55f),
+        dragHandle = null,
+        shape = sheetShape,
         modifier = modifier
     ) {
-        Column(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(sheetShape)
+                .background(sheetGlassBrush)
+                .border(
+                    width = if (isDark) 0.8.dp else 1.4.dp,
+                    brush = sheetBorderBrush,
+                    shape = sheetShape
+                )
+        ) {
+            if (!isDark) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(sheetShape)
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = 0.40f),
+                                0.25f to Color.Transparent,
+                                1.0f to Color.Transparent
+                            )
+                        )
+                )
+            }
+
+            Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -925,6 +993,7 @@ fun CompleteScannerSheet(
                     }
                 }
             }
+        }
         }
     }
 

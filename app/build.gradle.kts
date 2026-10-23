@@ -1,3 +1,6 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -9,24 +12,45 @@ plugins {
     alias(libs.plugins.firebase.perf)
 }
 
+val localProperties = Properties().apply {
+    val localPropsFile = rootProject.file("local.properties")
+    if (localPropsFile.exists()) {
+        FileInputStream(localPropsFile).use { load(it) }
+    }
+}
+val openRouterApiKey: String = localProperties.getProperty("OPENROUTER_API_KEY", "")
+
 android {
     namespace = "com.zenvora.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.zenvora.app"
+        applicationId = "com.xpeartz.zenvora"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = 6
+        versionName = "1.0.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
 
+        buildConfigField("String", "OPENROUTER_API_KEY", "\"$openRouterApiKey\"")
+        buildConfigField("String", "OPENROUTER_MODEL", "\"google/gemini-2.0-flash-001\"")
+        buildConfigField("String", "OPENROUTER_FALLBACK_MODEL", "\"meta-llama/llama-3.3-70b-instruct\"")
+
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("${rootDir}/keystore/zenvora-release-key.jks")
+            storePassword = "zenvora123"
+            keyAlias = "zenvora-upload-key"
+            keyPassword = "zenvora123"
         }
     }
 
@@ -38,7 +62,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug") // Debug signing for local verification
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
             isDebuggable = true
@@ -124,18 +148,24 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
-    // Firebase (Authentication, Crashlytics, Analytics breadcrumbs, Performance Monitoring)
+    // Firebase (Authentication, Firestore, Crashlytics, Analytics breadcrumbs, Performance Monitoring)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.perf)
+    implementation(libs.firebase.config)
 
     // Google Play Services Auth
     implementation(libs.play.services.auth)
 
     // Google Mobile Ads (AdMob)
     implementation(libs.play.services.ads)
+
+    // Google Play In-App Review & In-App Update
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation("com.google.android.play:review-ktx:2.0.2")
 
     // Testing
     testImplementation(libs.junit)

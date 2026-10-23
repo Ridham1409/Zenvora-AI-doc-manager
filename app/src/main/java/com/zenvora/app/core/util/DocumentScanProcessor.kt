@@ -169,14 +169,15 @@ object DocumentScanProcessor {
         val topWidth = hypot((trX - tlX).toDouble(), (trY - tlY).toDouble()).toFloat()
         val bottomWidth = hypot((brX - blX).toDouble(), (brY - blY).toDouble()).toFloat()
         val leftHeight = hypot((blX - tlX).toDouble(), (blY - tlY).toDouble()).toFloat()
-        val rightHeight = hypot((brY - trY).toDouble(), (brR(trX, brX)).toDouble()).toFloat()
+        val rightHeight = hypot((brY - trY).toDouble(), (brX - trX).toDouble()).toFloat()
 
-        var destWidth = max(topWidth, bottomWidth).toInt().coerceIn(100, 3000)
-        var destHeight = max(leftHeight, rightHeight).toInt().coerceIn(100, 3000)
+        val maxAllowedDim = maxOf(source.width, source.height, 4096)
+        var destWidth = max(topWidth, bottomWidth).toInt().coerceIn(100, maxAllowedDim)
+        var destHeight = max(leftHeight, rightHeight).toInt().coerceIn(100, maxAllowedDim)
 
         // Apply aspect ratio constraint if specified
         targetAspectRatio?.let { ratio ->
-            destHeight = (destWidth / ratio).toInt().coerceIn(100, 3000)
+            destHeight = (destWidth / ratio).toInt().coerceIn(100, maxAllowedDim)
         }
 
         val srcPoints = floatArrayOf(
@@ -199,7 +200,7 @@ object DocumentScanProcessor {
         if (success) {
             val result = Bitmap.createBitmap(destWidth, destHeight, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(result)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
             canvas.drawBitmap(source, matrix, paint)
             result
         } else {
@@ -238,7 +239,7 @@ object DocumentScanProcessor {
     }
 
     /**
-     * Document Clean filter: Lifts muddy paper background, sharpens text.
+     * Document Clean filter: Aggressively eliminates shadows, whitens paper background, sharpens text.
      */
     private fun applyDocumentCleanFilter(source: Bitmap): Bitmap {
         val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
@@ -246,8 +247,8 @@ object DocumentScanProcessor {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         val cm = ColorMatrix()
-        val contrast = 1.38f
-        val translate = (-0.5f * contrast + 0.5f) * 255f + 20f
+        val contrast = 1.62f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 38f
         val scale = contrast
 
         cm.set(floatArrayOf(
@@ -315,7 +316,7 @@ object DocumentScanProcessor {
     }
 
     /**
-     * Black and White filter: Clean high-contrast binarization for receipts, forms, IDs.
+     * Black and White filter: Clean high-contrast binarization with shadow elimination for receipts, forms, IDs.
      */
     private fun applyBlackAndWhiteFilter(source: Bitmap): Bitmap {
         val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
@@ -325,8 +326,8 @@ object DocumentScanProcessor {
         val cm = ColorMatrix()
         cm.setSaturation(0f)
 
-        val contrast = 2.3f
-        val translate = (-0.5f * contrast + 0.5f) * 255f + 26f
+        val contrast = 2.85f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 45f
         val contrastMatrix = ColorMatrix(floatArrayOf(
             contrast, 0f, 0f, 0f, translate,
             0f, contrast, 0f, 0f, translate,
@@ -357,7 +358,7 @@ object DocumentScanProcessor {
     }
 
     /**
-     * Magic Color filter: Boosts color vibrance while brightening off-white document paper.
+     * Magic Color filter: Boosts color vibrance while brightening off-white document paper and removing shadows.
      */
     private fun applyMagicColorFilter(source: Bitmap): Bitmap {
         val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
@@ -365,10 +366,10 @@ object DocumentScanProcessor {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         val cm = ColorMatrix()
-        cm.setSaturation(1.42f)
+        cm.setSaturation(1.48f)
 
-        val contrast = 1.30f
-        val translate = (-0.5f * contrast + 0.5f) * 255f + 14f
+        val contrast = 1.45f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 25f
         val contrastMatrix = ColorMatrix(floatArrayOf(
             contrast, 0f, 0f, 0f, translate,
             0f, contrast, 0f, 0f, translate,

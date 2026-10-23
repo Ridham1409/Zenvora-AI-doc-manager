@@ -5,7 +5,10 @@ import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.collectAsState
@@ -14,20 +17,47 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.theme.AppThemeMode
 import com.zenvora.app.core.designsystem.theme.ThemeManager
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import com.zenvora.app.data.local.storage.DocumentImporter
 import com.zenvora.app.presentation.home.AddDocumentActionSheet
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.zenvora.app.presentation.home.HomeNavigationDrawerContent
+import com.zenvora.app.presentation.home.AboutZenvoraDialog
+import com.zenvora.app.presentation.home.ChecklistsDialog
+import com.zenvora.app.presentation.home.RecycleBinDialog
+import com.zenvora.app.data.local.storage.RecycleBinManager
+import com.zenvora.app.data.ai.SavedChecklistManager
 import com.zenvora.app.data.local.storage.DocumentStorageManager
 import com.zenvora.app.presentation.navigation.Screen
 import com.zenvora.app.presentation.navigation.ZenvoraBottomBar
 import com.zenvora.app.presentation.navigation.ZenvoraNavHost
 import com.zenvora.app.core.monetization.AdMobInterstitialManager
+import com.zenvora.app.core.monetization.AppOpenAdManager
+import com.zenvora.app.core.monetization.ZenvoraAdBanner
+import com.zenvora.app.core.util.AppUpdateHelper
+import com.zenvora.app.core.util.OnboardingTourManager
+import com.zenvora.app.core.util.ReviewPromptManager
+import com.zenvora.app.presentation.tour.OnboardingTourOverlay
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,9 +84,24 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var documentScanManager: com.zenvora.app.data.scan.DocumentScanManager
 
+    @Inject
+    lateinit var recycleBinManager: RecycleBinManager
+
+    @Inject
+    lateinit var savedChecklistManager: SavedChecklistManager
+
+    @Inject
+    lateinit var hiddenVaultManager: com.zenvora.app.data.local.storage.HiddenVaultManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Track app launch for smart review prompts & check for Google Play updates
+        ReviewPromptManager.recordLaunch(this)
+        AppUpdateHelper.checkForUpdate(this)
+        com.zenvora.app.core.telemetry.UserTelemetryManager.syncUserSession(this)
+        com.zenvora.app.core.util.DynamicIconManager.resetToDefault(this)
 
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("TRIGGER_TEST_CRASH", false) == true) {
             throw RuntimeException("Test Crash for Firebase Crashlytics")
@@ -76,34 +121,169 @@ class MainActivity : FragmentActivity() {
             }
 
             ZenvoraTheme(darkTheme = isDark) {
-                val navController = rememberNavController()
+                // Persistent Liquid Glass background behind the entire app to completely eliminate transition flashes
+                ZenvoraBackground(modifier = Modifier.fillMaxSize()) {
+                    val navController = rememberNavController()
                 val scope = rememberCoroutineScope()
                 val context = LocalContext.current
+                val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+                val navBackStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = navBackStackEntry?.destination?.route
+                val isDrawerSwipeEnabled = (currentRoute == Screen.Home.route)
+
                 var showAddSheet by remember { mutableStateOf(false) }
+                var showAboutDialog by remember { mutableStateOf(false) }
+                var showChecklistsDialog by remember { mutableStateOf(false) }
+                var showRecycleBinDialog by remember { mutableStateOf(false) }
 
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    bottomBar = {
-                        ZenvoraBottomBar(
-                            navController = navController,
-                            onAddClick = { showAddSheet = true }
-                        )
+                // Automatically close drawer if user navigates away from Home screen
+                androidx.compose.runtime.LaunchedEffect(currentRoute) {
+                    if (currentRoute != Screen.Home.route && drawerState.isOpen) {
+                        drawerState.close()
                     }
-                ) { innerPadding ->
-                    ZenvoraNavHost(
-                        navController = navController,
-                        authPreferenceManager = authPreferenceManager,
-                        scanPreferences = scanPreferences,
-                        documentScanManager = documentScanManager,
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                }
 
-                    if (showAddSheet) {
-                        AddDocumentActionSheet(
-                            onDismissRequest = { showAddSheet = false },
-                            onOpenScanner = {
-                                navController.navigate(Screen.SmartScanner.createRoute())
-                            },
+                // Automatically trigger first-time onboarding tour when landing on Home screen
+                androidx.compose.runtime.LaunchedEffect(currentRoute) {
+                    if (currentRoute == Screen.Home.route) {
+                        OnboardingTourManager.startTourIfFirstTime(context)
+                    }
+                }
+
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = isDrawerSwipeEnabled,
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            drawerContainerColor = Color.Transparent,
+                            drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                            modifier = Modifier.fillMaxHeight()
+                        ) {
+                            HomeNavigationDrawerContent(
+                                context = context,
+                                onCloseDrawer = {
+                                    scope.launch { drawerState.close() }
+                                },
+                                onNavigateHome = {
+                                    scope.launch { drawerState.close() }
+                                    if (currentRoute != Screen.Unlock.route && currentRoute != Screen.Home.route) {
+                                        navController.navigate(Screen.Home.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                },
+                                onNavigateFolders = {
+                                    navController.navigate(Screen.Documents.createRoute())
+                                },
+                                onNavigateChecklists = {
+                                    showChecklistsDialog = true
+                                },
+                                onImportDocuments = {
+                                    showAddSheet = true
+                                },
+                                onScanDocument = {
+                                    navController.navigate(Screen.SmartScanner.createRoute())
+                                },
+                                onAskAi = {
+                                    navController.navigate(Screen.ZenAi.route)
+                                },
+                                onRecycleBin = {
+                                    showRecycleBinDialog = true
+                                },
+                                onNavigateSettings = {
+                                    navController.navigate(Screen.Settings.route)
+                                },
+                                onShowAbout = {
+                                    showAboutDialog = true
+                                }
+                            )
+                        }
+                    }
+                ) {
+                    val navBackStackEntry by navController.currentBackStackEntryAsState()
+                    val currentRoute = navBackStackEntry?.destination?.route
+                    val isTopLevelDestination = Screen.bottomNavItems.filterNotNull().any {
+                        currentRoute == it.route || (it == Screen.Documents && currentRoute?.startsWith("documents") == true)
+                    }
+                    val shouldShowBottomBar = isTopLevelDestination && currentRoute != Screen.ZenAi.route
+
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = Color.Transparent
+                    ) { _ ->
+                        Box(
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            // 1. Full-screen NavHost: Content flows all the way to the bottom and scrolls BEHIND the floating dock!
+                            ZenvoraNavHost(
+                                navController = navController,
+                                authPreferenceManager = authPreferenceManager,
+                                scanPreferences = scanPreferences,
+                                documentScanManager = documentScanManager,
+                                hiddenVaultManager = hiddenVaultManager,
+                                onOpenDrawer = {
+                                    scope.launch { drawerState.open() }
+                                },
+                                onOpenChecklists = {
+                                    showChecklistsDialog = true
+                                },
+                                onOpenRecycleBin = {
+                                    showRecycleBinDialog = true
+                                },
+                                onOpenHiddenVault = {
+                                    navController.navigate(Screen.PrivateVault.route)
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            // 2. True Floating "Liquid Glass" Dock hovering directly over content with zero opaque background
+                            if (shouldShowBottomBar) {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .background(Color.Transparent)
+                                        .navigationBarsPadding()
+                                        .padding(bottom = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    ZenvoraAdBanner(
+                                        contextTag = when {
+                                            currentRoute == Screen.Home.route -> "home_screen"
+                                            currentRoute?.startsWith("documents") == true -> "documents_screen"
+                                            currentRoute == Screen.Settings.route -> "settings_screen"
+                                            else -> "main_bottom_bar"
+                                        }
+                                    )
+
+                                    ZenvoraBottomBar(
+                                        navController = navController,
+                                        onAddClick = { showAddSheet = true }
+                                    )
+                                }
+                            }
+
+                            // 3. Interactive Onboarding Spotlight Tour Overlay (Only on Home screen)
+                            val isTourActive by OnboardingTourManager.isTourActive.collectAsState()
+                            if (isTourActive && currentRoute == Screen.Home.route) {
+                                OnboardingTourOverlay(
+                                    onCompleteTour = {
+                                        OnboardingTourManager.completeTour(context)
+                                    }
+                                )
+                            }
+                        }
+
+                        if (showAddSheet) {
+                            AddDocumentActionSheet(
+                                onDismissRequest = { showAddSheet = false },
+                                onOpenScanner = {
+                                    navController.navigate(Screen.SmartScanner.createRoute())
+                                },
                             onImportUri = { uri ->
                                 scope.launch(Dispatchers.IO) {
                                     val result = documentImporter.importFromUriResult(context, uri)
@@ -111,6 +291,7 @@ class MainActivity : FragmentActivity() {
                                         is com.zenvora.app.data.local.storage.ImportResult.Success -> {
                                             val folder = result.document.categoryId.replaceFirstChar { it.uppercase() }
                                             AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
+                                            com.zenvora.app.core.telemetry.UserTelemetryManager.incrementImportedDocs(1)
                                             "\"${result.document.displayName}\"\nSaved in: $folder"
                                         }
                                         is com.zenvora.app.data.local.storage.ImportResult.Duplicate -> "This document is already in your library"
@@ -128,6 +309,7 @@ class MainActivity : FragmentActivity() {
                                     val duplicates = summary.duplicates.size
                                     if (imported > 0) {
                                         AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
+                                        com.zenvora.app.core.telemetry.UserTelemetryManager.incrementImportedDocs(imported)
                                     }
                                     val message = when {
                                         duplicates > 0 && imported > 0 -> {
@@ -152,6 +334,7 @@ class MainActivity : FragmentActivity() {
                                     val summary = documentImporter.importDocumentTree(context, treeUri)
                                     if (summary.documentsImported > 0) {
                                         AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
+                                        com.zenvora.app.core.telemetry.UserTelemetryManager.incrementImportedDocs(summary.documentsImported)
                                     }
                                     val msg = "Folder import complete: ${summary.documentsImported} imported, ${summary.foldersCreated} subfolders created (${summary.duplicatesSkipped} duplicates skipped)"
                                     kotlinx.coroutines.withContext(Dispatchers.Main) {
@@ -163,6 +346,36 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+
+            if (showAboutDialog) {
+                AboutZenvoraDialog(
+                    context = context,
+                    onDismissRequest = { showAboutDialog = false }
+                )
+            }
+
+            if (showChecklistsDialog) {
+                ChecklistsDialog(
+                    checklistManager = savedChecklistManager,
+                    onDismissRequest = { showChecklistsDialog = false }
+                )
+            }
+
+            if (showRecycleBinDialog) {
+                RecycleBinDialog(
+                    recycleBinManager = recycleBinManager,
+                    onDismissRequest = { showRecycleBinDialog = false }
+                )
+            }
+                }
+        }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!authPreferenceManager.isAppLockEnabled.value) {
+            AppOpenAdManager.showAdIfAvailable(this)
         }
     }
 }

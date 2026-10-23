@@ -1,9 +1,6 @@
 package com.zenvora.app.presentation.splash
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,82 +13,71 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zenvora.app.core.designsystem.component.ZenvoraBrandLogo
-import com.zenvora.app.core.designsystem.component.ZenvoraLogoVariant
+import com.zenvora.app.R
+import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.component.ZenvoraOfflineBadge
-import com.zenvora.app.core.designsystem.theme.DarkCanvas
-import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
-import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(
     onSplashFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = ZenvoraTheme.colors
-    val scale = remember { Animatable(0.88f) }
-    val alpha = remember { Animatable(0f) }
-
+    // Instant launch: no slow delays or animations
     LaunchedEffect(Unit) {
-        alpha.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
-        )
-        scale.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
-        )
-        delay(850)
         onSplashFinished()
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.canvas),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .scale(scale.value)
-                .alpha(alpha.value)
-                .padding(32.dp)
+    ZenvoraBackground(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            // Native Zenvora Stacked Brand Logo with white wordmark in dark mode
-            ZenvoraBrandLogo(
-                variant = ZenvoraLogoVariant.STACKED,
-                modifier = Modifier.size(200.dp),
-                contentDescription = "Zenvora"
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(32.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.zenvora_symbol),
+                    contentDescription = "Zenvora",
+                    modifier = Modifier.size(90.dp)
+                )
 
-            Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-            Text(
-                text = "Documents, understood.",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.25.sp
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                Text(
+                    text = "Zenvora",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-            Spacer(modifier = Modifier.height(36.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-            // Compliant Offline Status Badge
-            ZenvoraOfflineBadge(
-                text = "Your files never leave your phone"
-            )
+                Text(
+                    text = "Documents, understood.",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                ZenvoraOfflineBadge(
+                    text = "Your files never leave your phone"
+                )
+            }
         }
     }
 }

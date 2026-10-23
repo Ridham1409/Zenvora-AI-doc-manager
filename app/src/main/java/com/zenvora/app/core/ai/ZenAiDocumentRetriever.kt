@@ -282,7 +282,7 @@ class ZenAiDocumentRetriever @Inject constructor(
                 )
 
                 val reply = if (sorted.isEmpty()) {
-                    "No documents found matching your query."
+                    "I couldn't find this document in your library."
                 } else {
                     "Found ${sorted.size} document${if (sorted.size != 1) "s" else ""} matching your request."
                 }

@@ -6,7 +6,7 @@ import org.json.JSONObject
 data class BackupManifest(
     val formatVersion: Int = 1,
     val appVersion: String = "1.0.0",
-    val appIdentifier: String = "com.zenvora.app",
+    val appIdentifier: String = "com.xpeartz.zenvora",
     val createdAt: Long = System.currentTimeMillis(),
     val totalDocuments: Int,
     val totalFolders: Int,
@@ -176,7 +176,7 @@ object BackupManifestSerializer {
         val root = JSONObject(jsonStr)
         val formatVersion = root.optInt("format_version", 1)
         val appVersion = root.optString("app_version", "1.0.0")
-        val appIdentifier = root.optString("app_identifier", "com.zenvora.app")
+        val appIdentifier = root.optString("app_identifier", "com.xpeartz.zenvora")
         val createdAt = root.optLong("created_at", System.currentTimeMillis())
         val totalDocs = root.optInt("total_documents", 0)
         val totalFolders = root.optInt("total_folders", 0)

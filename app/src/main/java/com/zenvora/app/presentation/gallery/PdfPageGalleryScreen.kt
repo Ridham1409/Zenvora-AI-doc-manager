@@ -117,7 +117,7 @@ import com.zenvora.app.data.local.pdf.PdfPageInfo
 fun PdfPageGalleryScreen(
     onNavigateBack: () -> Unit,
     onOpenFullViewer: (String) -> Unit,
-    onOpenPdfEditor: (String) -> Unit = {},
+    onOpenPdfEditor: (String, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     viewModel: PdfPageGalleryViewModel = hiltViewModel()
 ) {
@@ -366,23 +366,11 @@ fun PdfPageGalleryScreen(
                             )
                         }
 
-                        // Open Full Continuous Document Reader
-                        IconButton(
-                            onClick = {
-                                state.document?.id?.let { onOpenFullViewer(it) }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                contentDescription = "Full Reader",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
                         // Open Advanced PDF Editor
                         IconButton(
                             onClick = {
-                                state.document?.id?.let { onOpenPdfEditor(it) }
+                                val targetDocId = state.document?.id ?: viewModel.documentId
+                                onOpenPdfEditor(targetDocId, 0)
                             }
                         ) {
                             Icon(
@@ -589,7 +577,11 @@ fun PdfPageGalleryScreen(
 
                         // 2. Edit Action Button
                         FilledTonalButton(
-                            onClick = { viewModel.openEditorForSelection() },
+                            onClick = {
+                                val targetDocId = state.document?.id ?: viewModel.documentId
+                                val targetPage = state.selectedPageIndices.firstOrNull() ?: 0
+                                onOpenPdfEditor(targetDocId, targetPage)
+                            },
                             enabled = !state.isExporting,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f),
@@ -724,22 +716,7 @@ fun PdfPageGalleryScreen(
             }
         }
 
-        // 5. Image Editor Dialog
-        if (state.showEditorDialog && state.editorCurrentPageIndex != null) {
-            PdfPageEditorDialog(
-                pageIndices = state.editorSelectedIndices,
-                initialPageIndex = state.editorCurrentPageIndex!!,
-                loadPageBitmap = { idx, w -> viewModel.getFullPageBitmap(idx, w) },
-                initialEditedBitmaps = state.editedPagesMap,
-                onDismiss = { viewModel.closeEditor() },
-                onApplyEdits = { edits ->
-                    edits.forEach { (idx, bmp) ->
-                        viewModel.savePageEdit(idx, bmp)
-                    }
-                    viewModel.closeEditor()
-                }
-            )
-        }
+        // 5. Image Editor Dialog (Unified with top-bar PdfEditorScreen)
 
         // 6. Export Progress Indicator Overlay
         if (state.isExporting) {
@@ -784,7 +761,9 @@ fun PdfPageGalleryScreen(
                 onPrevious = { viewModel.previousPreviewPage() },
                 onNext = { viewModel.nextPreviewPage() },
                 onEditPage = {
-                    viewModel.openEditorForSinglePage(previewIndex)
+                    val targetDocId = state.document?.id ?: viewModel.documentId
+                    viewModel.closePagePreview()
+                    onOpenPdfEditor(targetDocId, previewIndex)
                 },
                 onSharePage = {
                     // Open share format bottom sheet for this single previewed page

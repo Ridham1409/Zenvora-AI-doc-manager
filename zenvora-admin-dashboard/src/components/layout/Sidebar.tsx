@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
+  Users,
   BarChart3,
   Flame,
   Zap,
@@ -26,6 +27,7 @@ interface SidebarProps {
 
 const NAV_ITEMS = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
+  { label: "Users & Telemetry", href: "/users", icon: Users },
   { label: "Google Analytics", href: "/analytics", icon: BarChart3 },
   { label: "Crashlytics", href: "/crashlytics", icon: Flame },
   { label: "Performance", href: "/performance", icon: Zap },

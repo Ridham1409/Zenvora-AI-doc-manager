@@ -425,6 +425,7 @@ class PdfViewerViewModel @Inject constructor(
                     initializeRenderer(context)
                     val newSize = file.length()
                     val savedKb = ((initialSize - newSize) / 1024).coerceAtLeast(0)
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.incrementPdfToolsUsed()
                     _uiState.value = _uiState.value.copy(
                         operationSuccessMessage = "PDF optimized successfully" + if (savedKb > 0) " (saved ${savedKb} KB)" else ""
                     )

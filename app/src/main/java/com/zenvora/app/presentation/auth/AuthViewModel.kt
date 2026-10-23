@@ -325,6 +325,10 @@ class AuthViewModel @Inject constructor(
         _uiState.update { it.copy(verificationId = vId) }
     }
 
+    fun setErrorMessage(message: String) {
+        _uiState.update { it.copy(isLoading = false, errorMessage = message) }
+    }
+
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
     }

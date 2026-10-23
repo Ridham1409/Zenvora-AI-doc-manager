@@ -13,17 +13,17 @@ import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 
 /**
- * Manages Google AdMob Interstitial Video and Full-Screen Ads with test-first reliability,
- * automatic preloading, frequency cooldown, and privacy compliance.
+ * Manages Google AdMob Interstitial Full-Screen Ads with a 3-Tier eCPM Waterfall
+ * (High Floor -> Medium Floor -> All Prices), test safety, and frequency cooldown.
  */
 object AdMobInterstitialManager {
 
     private const val TAG = "ZenvoraAdMob"
 
     /**
-     * Minimum cooldown period between consecutive full-screen interstitial ads (120 seconds).
+     * Minimum cooldown period between consecutive full-screen interstitial ads (25 seconds).
      */
-    const val GLOBAL_COOLDOWN_MS = 120_000L
+    const val GLOBAL_COOLDOWN_MS = 25_000L
 
     /**
      * Rolling session window duration for capping ad impressions (30 minutes).
@@ -33,7 +33,7 @@ object AdMobInterstitialManager {
     /**
      * Maximum interstitial impressions permitted within the rolling 30-minute session window.
      */
-    const val MAX_INTERSTITIALS_PER_SESSION = 4
+    const val MAX_INTERSTITIALS_PER_SESSION = 8
 
     private var interstitialAd: InterstitialAd? = null
     private var isLoading: Boolean = false
@@ -43,7 +43,7 @@ object AdMobInterstitialManager {
     private val adImpressionTimestamps = mutableListOf<Long>()
 
     /**
-     * Evaluates whether an interstitial opportunity is eligible under global frequency and session cap rules.
+     * Evaluates whether an interstitial opportunity is eligible under frequency rules.
      */
     @Synchronized
     fun canShowInterstitial(contextTag: String? = null, force: Boolean = false): Boolean {
@@ -57,17 +57,17 @@ object AdMobInterstitialManager {
 
         val now = System.currentTimeMillis()
 
-        // Rule 1: 120-second global cooldown between any two interstitial displays
+        // Rule 1: 25-second cooldown between consecutive interstitial displays
         if (now - lastAdShownTimestamp < GLOBAL_COOLDOWN_MS) {
             val remainingSec = (GLOBAL_COOLDOWN_MS - (now - lastAdShownTimestamp)) / 1000
             Log.d(TAG, "Ad rejected: cooldown active ($remainingSec s remaining).")
             return false
         }
 
-        // Rule 2: Session cap - at most 4 interstitials within a rolling 30-minute window
+        // Rule 2: Session cap within rolling 30-minute window
         adImpressionTimestamps.removeAll { timestamp -> now - timestamp > SESSION_WINDOW_MS }
         if (adImpressionTimestamps.size >= MAX_INTERSTITIALS_PER_SESSION) {
-            Log.d(TAG, "Ad rejected: session cap reached (${adImpressionTimestamps.size}/$MAX_INTERSTITIALS_PER_SESSION in last 30 mins).")
+            Log.d(TAG, "Ad rejected: session cap reached (${adImpressionTimestamps.size}/$MAX_INTERSTITIALS_PER_SESSION).")
             return false
         }
 
@@ -75,32 +75,43 @@ object AdMobInterstitialManager {
     }
 
     /**
-     * Preloads an interstitial ad into memory so it's ready for instant display without blocking the UI.
+     * Preloads an interstitial ad into memory via the 3-tier waterfall.
      */
     fun preloadAd(context: Context) {
         if (!AdMobConfig.isAdsEnabled) return
         if (interstitialAd != null || isLoading) return
 
+        val tiers = AdMobConfig.getInterstitialWaterfallUnitIds()
+        loadWaterfallTier(context.applicationContext, tiers, 0)
+    }
+
+    private fun loadWaterfallTier(appContext: Context, tiers: List<String>, index: Int) {
+        if (index >= tiers.size) {
+            isLoading = false
+            interstitialAd = null
+            Log.w(TAG, "All interstitial waterfall tiers failed to load.")
+            return
+        }
+
         isLoading = true
-        val adUnitId = AdMobConfig.getActiveInterstitialAdUnitId()
+        val unitId = tiers[index]
         val request = AdRequest.Builder().build()
 
         Handler(Looper.getMainLooper()).post {
             InterstitialAd.load(
-                context.applicationContext,
-                adUnitId,
+                appContext,
+                unitId,
                 request,
                 object : InterstitialAdLoadCallback() {
                     override fun onAdLoaded(ad: InterstitialAd) {
                         isLoading = false
                         interstitialAd = ad
-                        Log.d(TAG, "Interstitial Ad loaded successfully [Unit: $adUnitId]")
+                        Log.d(TAG, "Interstitial loaded at Tier $index [Unit: $unitId]")
                     }
 
                     override fun onAdFailedToLoad(loadAdError: LoadAdError) {
-                        isLoading = false
-                        interstitialAd = null
-                        Log.w(TAG, "Failed to load interstitial ad: ${loadAdError.message}")
+                        Log.w(TAG, "Tier $index ($unitId) failed: ${loadAdError.message}. Cascading to tier ${index + 1}...")
+                        loadWaterfallTier(appContext, tiers, index + 1)
                     }
                 }
             )
@@ -108,13 +119,28 @@ object AdMobInterstitialManager {
     }
 
     /**
-     * Shows the preloaded interstitial ad if available and both cooldown and session-cap rules permit.
-     * Guaranteed to invoke [onDismissed] whether the ad successfully shows, fails, is blocked by rules, or was not ready.
-     *
-     * @param activity Hosting Activity for the full-screen ad.
-     * @param contextTag Screen/action tag checked against AdPlacementPolicy.
-     * @param force Bypasses cooldown/session caps (reserved for explicit user-triggered events).
-     * @param onDismissed Invoked when the ad flow finishes or when skipped.
+     * Finds the host Activity from any Context.
+     */
+    fun findActivity(context: Context?): Activity? {
+        var current = context
+        while (current is android.content.ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return current as? Activity
+    }
+
+    fun showInterstitialAd(
+        context: Context?,
+        contextTag: String? = null,
+        force: Boolean = false,
+        onDismissed: () -> Unit = {}
+    ) {
+        showInterstitialAd(findActivity(context), contextTag, force, onDismissed)
+    }
+
+    /**
+     * Shows the preloaded interstitial ad if available.
      */
     fun showInterstitialAd(
         activity: Activity?,
@@ -134,7 +160,6 @@ object AdMobInterstitialManager {
 
         val currentAd = interstitialAd
         if (currentAd == null) {
-            // Not ready yet; preload for next time and continue without blocking user
             preloadAd(activity)
             onDismissed()
             return
@@ -150,6 +175,7 @@ object AdMobInterstitialManager {
                     synchronized(adImpressionTimestamps) {
                         adImpressionTimestamps.add(now)
                     }
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.incrementAdImpression()
                     preloadAd(activity)
                     onDismissed()
                 }
@@ -168,6 +194,7 @@ object AdMobInterstitialManager {
                     synchronized(adImpressionTimestamps) {
                         adImpressionTimestamps.add(now)
                     }
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.incrementAdImpression()
                 }
             }
 
@@ -175,9 +202,6 @@ object AdMobInterstitialManager {
         }
     }
 
-    /**
-     * Resets internal timestamps and impression records for testing purposes.
-     */
     fun resetForTesting() {
         lastAdShownTimestamp = 0L
         synchronized(adImpressionTimestamps) {
@@ -185,9 +209,6 @@ object AdMobInterstitialManager {
         }
     }
 
-    /**
-     * Manually records an impression timestamp for testing frequency capping.
-     */
     fun recordImpressionForTesting(timestamp: Long = System.currentTimeMillis()) {
         lastAdShownTimestamp = timestamp
         synchronized(adImpressionTimestamps) {

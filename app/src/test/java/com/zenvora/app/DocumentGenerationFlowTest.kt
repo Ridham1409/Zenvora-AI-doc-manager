@@ -17,7 +17,7 @@ class DocumentGenerationFlowTest {
 
         val entity = DocumentEntity(
             id = docId,
-            uriString = "content://com.zenvora.app.fileprovider/derived/$fileName",
+            uriString = "content://com.xpeartz.zenvora.fileprovider/derived/$fileName",
             displayName = fileName,
             originalName = fileName,
             mimeType = "application/pdf",
@@ -43,7 +43,7 @@ class DocumentGenerationFlowTest {
 
         val entity = DocumentEntity(
             id = docId,
-            uriString = "content://com.zenvora.app.fileprovider/derived/$fileName",
+            uriString = "content://com.xpeartz.zenvora.fileprovider/derived/$fileName",
             displayName = fileName,
             originalName = fileName,
             mimeType = "image/jpeg",

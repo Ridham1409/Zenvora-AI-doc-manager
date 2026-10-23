@@ -201,7 +201,7 @@ class BackupManager @Inject constructor(
                 val manifest = BackupManifest(
                     formatVersion = BackupManifestSerializer.CURRENT_FORMAT_VERSION,
                     appVersion = "1.0.0",
-                    appIdentifier = "com.zenvora.app",
+                    appIdentifier = "com.xpeartz.zenvora",
                     createdAt = System.currentTimeMillis(),
                     totalDocuments = backupDocItems.size,
                     totalFolders = folders.size,

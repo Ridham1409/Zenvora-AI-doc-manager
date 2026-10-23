@@ -25,6 +25,9 @@ class AuthPreferenceManager @Inject constructor(
     private val _isPinSet = MutableStateFlow(prefs.getBoolean(KEY_PIN_SET, false))
     val isPinSet: StateFlow<Boolean> = _isPinSet.asStateFlow()
 
+    private val _isVaultPinSet = MutableStateFlow(prefs.getBoolean(KEY_VAULT_PIN_SET, false))
+    val isVaultPinSet: StateFlow<Boolean> = _isVaultPinSet.asStateFlow()
+
     private val _isAppLockEnabled = MutableStateFlow(prefs.getBoolean(KEY_APP_LOCK_ENABLED, true))
     val isAppLockEnabled: StateFlow<Boolean> = _isAppLockEnabled.asStateFlow()
 
@@ -93,6 +96,37 @@ class AuthPreferenceManager @Inject constructor(
         return storedPin == pin
     }
 
+    fun getStoredVaultPinLength(): Int {
+        val stored = prefs.getString(KEY_VAULT_PIN, null)
+        return if (!stored.isNullOrEmpty()) stored.length else 4
+    }
+
+    fun saveVaultPin(pin: String) {
+        prefs.edit()
+            .putString(KEY_VAULT_PIN, pin)
+            .putBoolean(KEY_VAULT_PIN_SET, true)
+            .apply()
+        _isVaultPinSet.value = true
+    }
+
+    fun verifyVaultPin(pin: String): Boolean {
+        val storedPin = prefs.getString(KEY_VAULT_PIN, null) ?: return false
+        return storedPin == pin
+    }
+
+    fun isVaultPinSameAsAppPin(vaultPin: String): Boolean {
+        val appPin = prefs.getString(KEY_APP_PIN, null)
+        return !appPin.isNullOrEmpty() && appPin == vaultPin
+    }
+
+    fun resetVaultPinWithAppPin(appPin: String, newVaultPin: String): Boolean {
+        if (verifyPin(appPin)) {
+            saveVaultPin(newVaultPin)
+            return true
+        }
+        return false
+    }
+
     fun setBiometricEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply()
         _isBiometricEnabled.value = enabled
@@ -115,6 +149,8 @@ class AuthPreferenceManager @Inject constructor(
         private const val KEY_SIGNED_IN = "key_signed_in"
         private const val KEY_PIN_SET = "key_pin_set"
         private const val KEY_APP_PIN = "key_app_pin"
+        private const val KEY_VAULT_PIN = "key_vault_pin"
+        private const val KEY_VAULT_PIN_SET = "key_vault_pin_set"
         private const val KEY_APP_LOCK_ENABLED = "key_app_lock_enabled"
         private const val KEY_BIOMETRIC_ENABLED = "key_biometric_enabled"
         private const val KEY_CUSTOM_NAME = "key_custom_name"

@@ -2,6 +2,8 @@ package com.zenvora.app.presentation.documents
 
 import android.app.Activity
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.zenvora.app.core.monetization.AdMobInterstitialManager
@@ -30,12 +32,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +60,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -128,6 +133,7 @@ import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.component.ZenvoraPillChip
 import com.zenvora.app.core.designsystem.component.ZenvoraSearchField
+import com.zenvora.app.core.designsystem.component.ZenvoraUserAvatar
 import com.zenvora.app.core.designsystem.theme.RoyalBlue
 import com.zenvora.app.core.designsystem.theme.SkyCyan
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
@@ -149,6 +155,8 @@ fun DocumentsScreen(
     initialCategoryId: String? = null,
     initialFolderId: String? = null,
     onOpenPdfViewer: ((String) -> Unit)? = null,
+    onNavigateToSettings: (() -> Unit)? = null,
+    onNavigateBack: (() -> Unit)? = null,
     viewModel: DocumentsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -217,6 +225,12 @@ fun DocumentsScreen(
         }
     }
 
+    BackHandler(enabled = state.selectedFolderId != null && !state.isSelectionMode && !state.isFolderSelectionMode) {
+        val activity = context as? Activity
+        AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_exit")
+        viewModel.selectFolder(null)
+    }
+
 
     val docPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -238,6 +252,7 @@ fun DocumentsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
                     .wrapContentWidth(Alignment.CenterHorizontally)
                     .widthIn(max = 680.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -394,20 +409,17 @@ fun DocumentsScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(RoyalBlue),
-                                contentAlignment = Alignment.Center
+                            IconButton(
+                                onClick = { onNavigateBack?.invoke() },
+                                modifier = Modifier.size(38.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.FolderShared,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                             Text(
@@ -433,30 +445,15 @@ fun DocumentsScreen(
                                     tint = if (showSearchBar || state.searchQuery.isNotBlank()) RoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color(0xFF007751).copy(alpha = 0.12f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                contentAlignment = Alignment.Center
+                            IconButton(
+                                onClick = { docPickerLauncher.launch(arrayOf("*/*")) },
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.VerifiedUser,
-                                        contentDescription = null,
-                                        tint = Color(0xFF007751),
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = "Offline",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF007751)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Import document",
+                                    tint = RoyalBlue
+                                )
                             }
                         }
                     }
@@ -471,7 +468,7 @@ fun DocumentsScreen(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 20.dp),
+                    contentPadding = PaddingValues(bottom = 120.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // 1. Expandable Search Bar
@@ -492,87 +489,6 @@ fun DocumentsScreen(
                                     placeholder = "Search documents by name or OCR text...",
                                     onClear = { viewModel.onSearchQueryChanged("") }
                                 )
-                            }
-                        }
-                    }
-
-                    // 2. Local Document Intelligence Pill
-                    if (state.showAiBanner && !state.isSelectionMode) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 2.dp)
-                            ) {
-                                ZenvoraCard(
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(RoyalBlue.copy(alpha = 0.12f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.AutoAwesome,
-                                                contentDescription = null,
-                                                tint = RoyalBlue,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = "ON-DEVICE OCR",
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = RoyalBlue
-                                                )
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(4.dp)
-                                                        .clip(CircleShape)
-                                                        .background(SkyCyan)
-                                                )
-                                                Text(
-                                                    text = "Ready",
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            val docCountText = if (state.totalCount == 1) "1 document ready" else "${state.totalCount} documents indexed"
-                                            Text(
-                                                text = docCountText,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.padding(top = 2.dp)
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { viewModel.dismissAiBanner() },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = "Dismiss insight",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -736,7 +652,7 @@ fun DocumentsScreen(
                             }
                         } else {
                             items(state.rootFolders, key = { it.id }) { folderWithCount ->
-                                Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                                Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                                     FolderCard(
                                         folderWithCount = folderWithCount,
                                         isSelectionMode = state.isFolderSelectionMode,
@@ -803,7 +719,15 @@ fun DocumentsScreen(
                                 }
                             }
 
-                            items(state.unfiledDocuments, key = { "unfiled_${it.id}" }) { document ->
+                            itemsIndexed(state.unfiledDocuments, key = { _, it -> "unfiled_${it.id}" }) { index, document ->
+                                if (index > 0 && index % 4 == 0) {
+                                    ZenvoraAdBanner(
+                                        contextTag = "documents_feed",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 6.dp)
+                                    )
+                                }
                                 val category = state.categories.find { it.id == document.categoryId }
                                 val isPdf = document.mimeType == "application/pdf" || document.displayName.endsWith(".pdf", ignoreCase = true)
                                 val isSelected = state.selectedDocumentIds.contains(document.id)
@@ -864,6 +788,10 @@ fun DocumentsScreen(
                                         onMoveToFolderClick = {
                                             docsToMove = listOf(document.id)
                                             showMoveToFolderDialog = true
+                                        },
+                                        onHideClick = {
+                                            viewModel.hideDocument(document)
+                                            Toast.makeText(context, "Hidden in Private Vault", Toast.LENGTH_SHORT).show()
                                         }
                                     )
                                 }
@@ -883,7 +811,11 @@ fun DocumentsScreen(
                                 item {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.clickable { viewModel.selectFolder(null) }
+                                        modifier = Modifier.clickable {
+                                            val activity = context as? Activity
+                                            AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_exit")
+                                            viewModel.selectFolder(null)
+                                        }
                                     ) {
                                         Text(
                                             text = "Folders",
@@ -1016,6 +948,16 @@ fun DocumentsScreen(
                                     }
                                 }
                             }
+                        }
+
+                        // Inside Folder Ad Banner
+                        item {
+                            ZenvoraAdBanner(
+                                contextTag = "folder_view_top",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                            )
                         }
 
                         // 3. Subfolders Section (if any exist)
@@ -1304,7 +1246,15 @@ fun DocumentsScreen(
                         }
 
                         else -> {
-                            items(state.documents, key = { it.id }) { document ->
+                            itemsIndexed(state.documents, key = { _, it -> it.id }) { index, document ->
+                                if (index > 0 && index % 4 == 0) {
+                                    ZenvoraAdBanner(
+                                        contextTag = "folder_documents_feed",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 6.dp)
+                                    )
+                                }
                                 val category = state.categories.find { it.id == document.categoryId }
                                 val isPdf = document.mimeType == "application/pdf" || document.displayName.endsWith(".pdf", ignoreCase = true)
                                 val isSelected = state.selectedDocumentIds.contains(document.id)
@@ -1445,6 +1395,10 @@ fun DocumentsScreen(
                                                     onMoveToFolderClick = {
                                                         docsToMove = listOf(document.id)
                                                         showMoveToFolderDialog = true
+                                                    },
+                                                    onHideClick = {
+                                                        viewModel.hideDocument(document)
+                                                        Toast.makeText(context, "Hidden in Private Vault", Toast.LENGTH_SHORT).show()
                                                     }
                                                 )
                                             }
@@ -1471,35 +1425,10 @@ fun DocumentsScreen(
                         }
                     }
                 }
-
-                item {
-                    ZenvoraAdBanner(
-                        contextTag = "documents_list",
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
-                }
             }
         }
 
-        // Floating Actions (Document Importer) - Cleanly positioned above bottom navigation
-        if (!state.isSelectionMode) {
-            FloatingActionButton(
-                onClick = { docPickerLauncher.launch(arrayOf("*/*")) },
-                containerColor = RoyalBlue,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = 16.dp, end = 16.dp)
-                    .size(56.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Import document",
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
+
 
         // Snackbar Host for import, duplicate & deletion feedback
         SnackbarHost(
@@ -1723,8 +1652,7 @@ fun DocumentsScreen(
                             )
                             showCreateFolderDialog = false
                             newFolderCoverUri = null
-                            val activity = context as? Activity
-                            AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_created")
+                            AdMobInterstitialManager.showInterstitialAd(context, contextTag = "folder_created")
                         }
                     ) {
                         Text("Create", color = RoyalBlue, fontWeight = FontWeight.Bold)
@@ -1798,7 +1726,7 @@ fun DocumentsScreen(
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         TextButton(
                             onClick = {
@@ -1816,11 +1744,11 @@ fun DocumentsScreen(
                         ) {
                             Text("Delete Folder & All Documents", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
                         }
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { folderToDelete = null }) {
-                        Text("Cancel")
+                        TextButton(
+                            onClick = { folderToDelete = null }
+                        ) {
+                            Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
             )
@@ -1848,7 +1776,7 @@ fun DocumentsScreen(
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         TextButton(
                             onClick = {
@@ -1866,11 +1794,11 @@ fun DocumentsScreen(
                         ) {
                             Text("Delete Folders & Documents", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
                         }
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showBulkFolderDeleteDialog = false }) {
-                        Text("Cancel")
+                        TextButton(
+                            onClick = { showBulkFolderDeleteDialog = false }
+                        ) {
+                            Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
             )
@@ -1890,6 +1818,7 @@ fun DocumentsScreen(
                     viewModel.moveDocumentsToFolder(docsToMove, targetFolderId, targetFolderName)
                     showMoveToFolderDialog = false
                     docsToMove = emptyList()
+                    AdMobInterstitialManager.showInterstitialAd(context, contextTag = "documents_moved")
                 }
             )
         }
@@ -1905,6 +1834,7 @@ fun DocumentsScreen(
                 onSelectDestination = { targetParentFolderId, targetParentFolderName ->
                     viewModel.moveSelectedFoldersToParent(targetParentFolderId, targetParentFolderName)
                     showMoveFoldersDialog = false
+                    AdMobInterstitialManager.showInterstitialAd(context, contextTag = "folders_moved")
                 }
             )
         }
@@ -1923,6 +1853,7 @@ fun DocumentsScreen(
                         viewModel.moveSingleFolderToParent(target.id, targetParentFolderId, targetParentFolderName)
                     }
                     folderToMove = null
+                    AdMobInterstitialManager.showInterstitialAd(context, contextTag = "folders_moved")
                 }
             )
         }
@@ -2113,6 +2044,7 @@ private fun FolderCard(
     modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
     val folderColor = try {
         Color(android.graphics.Color.parseColor(folderWithCount.colorHex))
     } catch (e: Exception) {
@@ -2136,16 +2068,16 @@ private fun FolderCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             FolderThumbnailView(
                 folderName = folderWithCount.name,
                 colorHex = folderWithCount.colorHex,
                 coverUri = folderWithCount.coverUri,
-                size = 48.dp,
-                shape = RoundedCornerShape(12.dp)
+                size = 42.dp,
+                shape = RoundedCornerShape(10.dp)
             )
 
             Column(modifier = Modifier.weight(1f)) {
@@ -2153,21 +2085,21 @@ private fun FolderCard(
                     text = folderWithCount.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 val docText = if (folderWithCount.documentCount == 1) "1 document" else "${folderWithCount.documentCount} documents"
                 val subtitleText = if (folderWithCount.subfolderCount > 0) {
-                    "$docText · ${folderWithCount.subfolderCount} subfolders"
+                    "$docText • ${folderWithCount.subfolderCount} subfolders"
                 } else {
                     docText
                 }
                 Text(
                     text = subtitleText,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontSize = 11.5.sp,
+                    color = colors.textSecondary
                 )
             }
 
@@ -2302,7 +2234,8 @@ private fun RefinedDocumentCard(
     onShareClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
-    onMoveToFolderClick: (() -> Unit)? = null
+    onMoveToFolderClick: (() -> Unit)? = null,
+    onHideClick: (() -> Unit)? = null
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val isPdf = document.mimeType == "application/pdf" || document.displayName.endsWith(".pdf", ignoreCase = true)
@@ -2327,221 +2260,194 @@ private fun RefinedDocumentCard(
                 onLongClick = onLongClick
             )
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Real Document Thumbnail Preview
-                DocumentThumbnailView(
-                    document = document,
-                    width = 46.dp,
-                    height = 54.dp
-                )
+            // Real Document Thumbnail Preview
+            DocumentThumbnailView(
+                document = document,
+                width = 38.dp,
+                height = 44.dp
+            )
 
-                // Title and Star or Selection Indicator
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = document.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = colors.textPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
+            // Title and Star or Selection Indicator
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = document.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
 
-                        if (isSelectionMode) {
-                            IconButton(
-                                onClick = onToggleSelection,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Outlined.Circle,
-                                    contentDescription = if (isSelected) "Selected" else "Not selected",
-                                    tint = if (isSelected) RoyalBlue else colors.textSecondary.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = onFavoriteClick,
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    val starScale by animateFloatAsState(
-                                        targetValue = if (document.isFavorite) 1.2f else 1f,
-                                        label = "star_scale"
-                                    )
-                                    Icon(
-                                        imageVector = if (document.isFavorite) Icons.Default.Star else Icons.Outlined.StarBorder,
-                                        contentDescription = "Favorite",
-                                        tint = if (document.isFavorite) Color(0xFFF59E0B) else colors.textSecondary.copy(alpha = 0.6f),
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .scale(starScale)
-                                    )
-                                }
-
-                                Box {
-                                    IconButton(
-                                        onClick = { showMenu = true },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.MoreVert,
-                                            contentDescription = "More actions",
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    DropdownMenu(
-                                        expanded = showMenu,
-                                        onDismissRequest = { showMenu = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text("Open", fontSize = 13.sp) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                onOpenClick()
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Share", fontSize = 13.sp) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                onShareClick()
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Rename", fontSize = 13.sp) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                onRenameClick()
-                                            }
-                                        )
-                                        if (onMoveToFolderClick != null) {
-                                            DropdownMenuItem(
-                                                text = { Text("Move to Folder", fontSize = 13.sp) },
-                                                leadingIcon = {
-                                                    Icon(Icons.Default.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                },
-                                                onClick = {
-                                                    showMenu = false
-                                                    onMoveToFolderClick()
-                                                }
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text("Delete", fontSize = 13.sp, color = Color(0xFFEF4444)) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
-                                            },
-                                            onClick = {
-                                                showMenu = false
-                                                onDeleteClick()
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // OCR Snippet Pill (if available)
-                    if (!document.extractedText.isNullOrBlank()) {
-                        val snippet = document.extractedText.lines().firstOrNull { it.isNotBlank() } ?: ""
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .padding(top = 4.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(colors.surfaceVariant)
-                                .border(0.5.dp, colors.border, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                    if (isSelectionMode) {
+                        IconButton(
+                            onClick = onToggleSelection,
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DocumentScanner,
-                                contentDescription = null,
-                                tint = RoyalBlue,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = snippet.take(28),
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = colors.textSecondary
+                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Outlined.Circle,
+                                contentDescription = if (isSelected) "Selected" else "Not selected",
+                                tint = if (isSelected) RoyalBlue else colors.textSecondary.copy(alpha = 0.5f),
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onFavoriteClick,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                val starScale by animateFloatAsState(
+                                    targetValue = if (document.isFavorite) 1.2f else 1f,
+                                    label = "star_scale"
+                                )
+                                Icon(
+                                    imageVector = if (document.isFavorite) Icons.Default.Star else Icons.Outlined.StarBorder,
+                                    contentDescription = "Favorite",
+                                    tint = if (document.isFavorite) Color(0xFFF59E0B) else colors.textSecondary.copy(alpha = 0.6f),
+                                    modifier = Modifier
+                                        .size(19.dp)
+                                        .scale(starScale)
+                                )
+                            }
 
-                    // Metadata Row (Category pill + Size + Date)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(categoryColor.copy(alpha = 0.15f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = categoryName,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = categoryColor
-                            )
+                            Box {
+                                IconButton(
+                                    onClick = { showMenu = true },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More actions",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                DropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Open", fontSize = 13.sp) },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            onOpenClick()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Share", fontSize = 13.sp) },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            onShareClick()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Rename", fontSize = 13.sp) },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            onRenameClick()
+                                        }
+                                    )
+                                    if (onMoveToFolderClick != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Move to Folder", fontSize = 13.sp) },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onMoveToFolderClick()
+                                            }
+                                        )
+                                    }
+                                    if (onHideClick != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Hide in Private Vault", fontSize = 13.sp) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Default.Lock,
+                                                    contentDescription = null,
+                                                    tint = RoyalBlue,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onHideClick()
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Delete", fontSize = 13.sp, color = Color(0xFFEF4444)) },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            onDeleteClick()
+                                        }
+                                    )
+                                }
+                            }
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(3.dp)
-                                .clip(CircleShape)
-                                .background(colors.border)
-                        )
+                    }
+                }
+
+                val categoryColor = getCategoryAccentColor(document.categoryId)
+                val categoryName = document.categoryId.replaceFirstChar { it.uppercase() }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // Metadata Row (Category pill + Single-line Date • Size without wrapping)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(categoryColor.copy(alpha = 0.12f))
+                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                    ) {
                         Text(
-                            text = Formatters.formatFileSize(document.sizeBytes),
-                            fontSize = 11.sp,
-                            color = colors.textSecondary
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(3.dp)
-                                .clip(CircleShape)
-                                .background(colors.border)
-                        )
-                        Text(
-                            text = Formatters.formatEpochDate(document.createdAt),
-                            fontSize = 11.sp,
-                            color = colors.textSecondary
+                            text = categoryName,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = categoryColor,
+                            maxLines = 1
                         )
                     }
+                    Text(
+                        text = "${Formatters.formatShortTimestamp(document.createdAt)} • ${Formatters.formatFileSize(document.sizeBytes)}",
+                        fontSize = 11.sp,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

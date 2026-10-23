@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -103,6 +104,8 @@ fun SaveDocumentScreen(
     var isFavorite by remember { mutableStateOf(true) }
     var showAiSuggestion by remember { mutableStateOf(true) }
 
+    val context = LocalContext.current
+
     val categories = remember {
         listOf("Identity", "Education", "Finance", "Business", "Certificates", "Other")
     }
@@ -111,7 +114,11 @@ fun SaveDocumentScreen(
     var activePageIndex by remember { mutableStateOf(0) }
 
     ZenvoraBackground {
-        Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+        ) {
             // Top App Bar
             TopAppBar(
                 title = {
@@ -498,6 +505,12 @@ fun SaveDocumentScreen(
                     Button(
                         onClick = {
                             val cleanTitle = documentName.trim().ifBlank { "Document" }
+                            com.zenvora.app.core.telemetry.UserTelemetryManager.incrementScannedDocs()
+                            com.zenvora.app.core.monetization.AdMobInterstitialManager.showInterstitialAd(
+                                context = context,
+                                contextTag = "document_saved",
+                                force = false
+                            )
                             onSaveSuccess(cleanTitle, selectedCategory, selectedFormat, isFavorite)
                         },
                         modifier = Modifier

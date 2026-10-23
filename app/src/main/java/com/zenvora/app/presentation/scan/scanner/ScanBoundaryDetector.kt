@@ -157,7 +157,8 @@ class ScanBoundaryDetector {
     companion object {
         const val MIN_LUMINANCE = 35f
         const val MAX_LUMINANCE = 240f
-        const val SHARPNESS_THRESHOLD = 14.0f
+        const val SHARPNESS_THRESHOLD = 22.0f
+        const val MAX_MOTION_DELTA = 5.8f // Hand shake / frame-to-frame motion threshold
         const val SMOOTHING_FACTOR = 0.35f
         const val FAST_SMOOTHING_FACTOR = 0.80f
         const val MAX_TILT = 0.55f // ~29 degrees max rotation tolerance
@@ -168,6 +169,11 @@ class ScanBoundaryDetector {
     private var smoothedBox: RectF? = null
     private var trackedBoundary: DetectedBoundary? = null
     private var consecutiveMissedFrames: Int = 0
+
+    // Temporal frame motion analysis for anti-blur gating
+    private var previousGrid: IntArray? = null
+    private var previousGridW: Int = 0
+    private var previousGridH: Int = 0
 
     private data class FittedLine(val slope: Float, val intercept: Float, val inliers: Int)
 
@@ -396,6 +402,23 @@ class ScanBoundaryDetector {
             val avgLuminance = if (sampleCount > 0) totalLuminance.toFloat() / sampleCount else 0f
             val isAdequateLight = avgLuminance in MIN_LUMINANCE..MAX_LUMINANCE
 
+            // Temporal inter-frame motion estimation (checks for camera shake / device movement)
+            var motionDelta = 0f
+            if (previousGrid != null && previousGridW == gridW && previousGridH == gridH) {
+                var diffSum = 0L
+                var motionSamples = 0
+                val stride = 3 // Sub-sampled for ultra-fast < 0.2ms computation
+                for (i in 0 until grid.size step stride) {
+                    diffSum += abs(grid[i] - previousGrid!![i])
+                    motionSamples++
+                }
+                motionDelta = if (motionSamples > 0) diffSum.toFloat() / motionSamples else 0f
+            }
+            previousGrid = grid.clone()
+            previousGridW = gridW
+            previousGridH = gridH
+            val isMotionSteady = motionDelta <= MAX_MOTION_DELTA
+
             // If the scene is flat/uniform (e.g. blank wall with no document contrast)
             if (maxLuma - minLuma < 25) {
                 consecutiveMissedFrames++
@@ -448,7 +471,8 @@ class ScanBoundaryDetector {
                 sqrt(max(0.0, variance)).toFloat()
             } else 0f
 
-            val isSharp = sharpnessScore >= SHARPNESS_THRESHOLD
+            // Must have both high-frequency edge variance AND be steady (no hand-shake blur)
+            val isSharp = sharpnessScore >= SHARPNESS_THRESHOLD && isMotionSteady
 
             // 3. Otsu Binarization Threshold for Foreground Document vs Background Surface
             var sumB = 0.0
@@ -546,19 +570,21 @@ class ScanBoundaryDetector {
             val stepThreshold = max(10, min(24, (contrastDiff * 0.35f).toInt()))
             val edgeContrastThreshold = max(12, min(22, (contrastDiff * 0.40f).toInt()))
 
-            // 5. Inside-Out Directional Boundary Profiling
-            val numRays = 18
+            // 5. Directional Boundary Profiling with Sustained Document Edge Validation
+            // Scans outward from core towards frame margins. Verifies that transitions are sustained
+            // across multiple pixels into the background to completely ignore narrow text lines on the page.
+            val numRays = 22
             val leftPoints = mutableListOf<Pair<Int, Int>>()
             val rightPoints = mutableListOf<Pair<Int, Int>>()
             val topPoints = mutableListOf<Pair<Int, Int>>()
             val bottomPoints = mutableListOf<Pair<Int, Int>>()
 
-            val spanX = (gridW * 0.36f).toInt()
+            val spanX = (gridW * 0.40f).toInt()
             val startRayX = (cx - spanX).coerceAtLeast(3)
             val endRayX = (cx + spanX).coerceAtMost(gridW - 4)
             val raySpacingX = max(1, (endRayX - startRayX) / (numRays - 1))
 
-            val spanY = (gridH * 0.36f).toInt()
+            val spanY = (gridH * 0.40f).toInt()
             val startRayY = (cy - spanY).coerceAtLeast(3)
             val endRayY = (cy + spanY).coerceAtMost(gridH - 4)
             val raySpacingY = max(1, (endRayY - startRayY) / (numRays - 1))
@@ -576,8 +602,16 @@ class ScanBoundaryDetector {
                     val score = grad * 0.40f + step * 0.60f
 
                     if (step >= stepThreshold && score >= edgeContrastThreshold) {
-                        topPoints.add(Pair(gx, gy))
-                        break
+                        // Check if transition is sustained into background rather than a narrow printed text line
+                        val isSustained = if (gy >= 5) {
+                            val farOut = (grid[(gy - 3) * gridW + gx] + grid[(gy - 4) * gridW + gx]) / 2
+                            if (isDarkDocOnLightBg) farOut > inLuma - 10 else farOut < inLuma - (stepThreshold / 2)
+                        } else true
+
+                        if (isSustained) {
+                            topPoints.add(Pair(gx, gy))
+                            break
+                        }
                     }
                 }
 
@@ -590,8 +624,15 @@ class ScanBoundaryDetector {
                     val score = grad * 0.40f + step * 0.60f
 
                     if (step >= stepThreshold && score >= edgeContrastThreshold) {
-                        bottomPoints.add(Pair(gx, gy))
-                        break
+                        val isSustained = if (gy <= gridH - 6) {
+                            val farOut = (grid[(gy + 3) * gridW + gx] + grid[(gy + 4) * gridW + gx]) / 2
+                            if (isDarkDocOnLightBg) farOut > inLuma - 10 else farOut < inLuma - (stepThreshold / 2)
+                        } else true
+
+                        if (isSustained) {
+                            bottomPoints.add(Pair(gx, gy))
+                            break
+                        }
                     }
                 }
             }
@@ -609,8 +650,15 @@ class ScanBoundaryDetector {
                     val score = grad * 0.40f + step * 0.60f
 
                     if (step >= stepThreshold && score >= edgeContrastThreshold) {
-                        leftPoints.add(Pair(gx, gy))
-                        break
+                        val isSustained = if (gx >= 5) {
+                            val farOut = (grid[gy * gridW + gx - 3] + grid[gy * gridW + gx - 4]) / 2
+                            if (isDarkDocOnLightBg) farOut > inLuma - 10 else farOut < inLuma - (stepThreshold / 2)
+                        } else true
+
+                        if (isSustained) {
+                            leftPoints.add(Pair(gx, gy))
+                            break
+                        }
                     }
                 }
 
@@ -623,8 +671,15 @@ class ScanBoundaryDetector {
                     val score = grad * 0.40f + step * 0.60f
 
                     if (step >= stepThreshold && score >= edgeContrastThreshold) {
-                        rightPoints.add(Pair(gx, gy))
-                        break
+                        val isSustained = if (gx <= gridW - 6) {
+                            val farOut = (grid[gy * gridW + gx + 3] + grid[gy * gridW + gx + 4]) / 2
+                            if (isDarkDocOnLightBg) farOut > inLuma - 10 else farOut < inLuma - (stepThreshold / 2)
+                        } else true
+
+                        if (isSustained) {
+                            rightPoints.add(Pair(gx, gy))
+                            break
+                        }
                     }
                 }
             }
@@ -814,5 +869,8 @@ class ScanBoundaryDetector {
         smoothedBox = null
         trackedBoundary = null
         consecutiveMissedFrames = 0
+        previousGrid = null
+        previousGridW = 0
+        previousGridH = 0
     }
 }

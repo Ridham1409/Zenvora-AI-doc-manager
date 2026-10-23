@@ -1,6 +1,8 @@
 package com.zenvora.app.presentation.scan
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,25 +22,33 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.RotateLeft
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +76,11 @@ import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
 /**
+ * Four-corner quadrilateral coordinates for perspective crop undo/redo.
+ */
+data class QuadCropCorners(val tl: Offset, val tr: Offset, val br: Offset, val bl: Offset)
+
+/**
  * Interactive Full-Screen Document Crop & 4-Corner Perspective Adjustment Dialog.
  *
  * Implements:
@@ -72,7 +88,9 @@ import kotlin.math.hypot
  * - Draggable edge handles (Top, Right, Bottom, Left)
  * - Quadrilateral document boundary overlay with semi-transparent exterior scrim
  * - Real perspective rectification via Android Matrix.setPolyToPoly
- * - Standard paper and card presets (Free Crop, A4, ID Card, Passport, Square 1:1)
+ * - 90-degree clockwise and counter-clockwise rotation
+ * - Full Undo / Redo for corner adjustments and rotations
+ * - Unclipped, responsive preview fitting any device form-factor
  * - Reset and Apply actions
  */
 @Composable
@@ -83,7 +101,7 @@ fun InteractiveCropDialog(
     onConfirmCrop: (Bitmap) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var selectedPreset by remember { mutableStateOf(initialPreset) }
+    var currentBitmap by remember(bitmap) { mutableStateOf(bitmap) }
     var isProcessing by remember { mutableStateOf(false) }
 
     // Normalized coordinates (0.0f..1.0f) for 4 document corners
@@ -91,6 +109,11 @@ fun InteractiveCropDialog(
     var tr by remember { mutableStateOf(Offset(0.96f, 0.04f)) }
     var br by remember { mutableStateOf(Offset(0.96f, 0.96f)) }
     var bl by remember { mutableStateOf(Offset(0.04f, 0.96f)) }
+
+    // Undo / Redo history stacks
+    val undoStack = remember { mutableStateListOf<QuadCropCorners>() }
+    val redoStack = remember { mutableStateListOf<QuadCropCorners>() }
+    var dragStartCorners by remember { mutableStateOf<QuadCropCorners?>(null) }
 
     // Active drag target tracking
     var activeHandle by remember { mutableStateOf<String?>(null) }
@@ -112,7 +135,7 @@ fun InteractiveCropDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .systemBarsPadding()
+                    .statusBarsPadding()
             ) {
                 // 1. Top Header Bar
                 Row(
@@ -140,7 +163,7 @@ fun InteractiveCropDialog(
                         )
                     }
 
-                    IconButton(
+                    Button(
                         onClick = {
                             if (!isProcessing) {
                                 isProcessing = true
@@ -152,25 +175,30 @@ fun InteractiveCropDialog(
                                         bl.x, bl.y
                                     )
                                     val cropped = DocumentScanProcessor.applyPerspectiveCorrection(
-                                        source = bitmap,
+                                        source = currentBitmap,
                                         corners = corners,
-                                        targetAspectRatio = selectedPreset.aspectRatio
+                                        targetAspectRatio = null
                                     )
                                     isProcessing = false
                                     onConfirmCrop(cropped)
                                 }
                             }
                         },
-                        enabled = !isProcessing
+                        enabled = !isProcessing,
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
+                        shape = RoundedCornerShape(20.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         if (isProcessing) {
                             CircularProgressIndicator(
-                                color = PrimaryAccent,
-                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Icon(Icons.Default.Check, contentDescription = "Apply Crop", tint = PrimaryAccent)
+                            Icon(Icons.Default.Check, contentDescription = "Apply Crop", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Done", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }
@@ -180,13 +208,14 @@ fun InteractiveCropDialog(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val containerWidth = maxWidth
-                    val containerHeight = maxHeight
+                    // Safe container bounds with margin to prevent handle clipping
+                    val containerWidth = maxWidth - 24.dp
+                    val containerHeight = maxHeight - 24.dp
 
-                    val imgAspect = bitmap.width.toFloat() / bitmap.height.toFloat().coerceAtLeast(1f)
+                    val imgAspect = currentBitmap.width.toFloat() / currentBitmap.height.toFloat().coerceAtLeast(1f)
                     val containerAspect = containerWidth.value / containerHeight.value.coerceAtLeast(1f)
 
                     val (displayedWidthDp, displayedHeightDp) = if (imgAspect > containerAspect) {
@@ -204,7 +233,7 @@ fun InteractiveCropDialog(
                     ) {
                         // Background full-resolution preview image
                         Image(
-                            bitmap = bitmap.asImageBitmap(),
+                            bitmap = currentBitmap.asImageBitmap(),
                             contentDescription = "Document to crop",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit
@@ -298,6 +327,7 @@ fun InteractiveCropDialog(
                                 .pointerInput(Unit) {
                                     detectDragGestures(
                                         onDragStart = { offset ->
+                                            dragStartCorners = QuadCropCorners(tl, tr, br, bl)
                                             val w = size.width
                                             val h = size.height
                                             val touchNorm = Offset(offset.x / w, offset.y / h)
@@ -356,75 +386,143 @@ fun InteractiveCropDialog(
                                                 }
                                             }
                                         },
-                                        onDragEnd = { activeHandle = null },
-                                        onDragCancel = { activeHandle = null }
+                                        onDragEnd = {
+                                            if (dragStartCorners != null && dragStartCorners != QuadCropCorners(tl, tr, br, bl)) {
+                                                undoStack.add(dragStartCorners!!)
+                                                redoStack.clear()
+                                            }
+                                            dragStartCorners = null
+                                            activeHandle = null
+                                        },
+                                        onDragCancel = {
+                                            dragStartCorners = null
+                                            activeHandle = null
+                                        }
                                     )
                                 }
                         )
                     }
                 }
 
-                // 3. Aspect Ratio Presets Row
-                Row(
+                // 3. Consolidated Bottom Control Panel (Raised to guarantee full visibility above navigation bar)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    ScanCropPreset.entries.forEach { preset ->
-                        val isSelected = selectedPreset == preset
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (isSelected) PrimaryAccent else Color(0xFF1E293B))
-                                .clickable {
-                                    selectedPreset = preset
-                                    preset.aspectRatio?.let { ratio ->
-                                        // Auto-adjust corners to match the ratio
-                                        val center = (tl + tr + br + bl) / 4f
-                                        val halfW = 0.42f
-                                        val halfH = (halfW / ratio).coerceIn(0.15f, 0.45f)
-                                        tl = Offset((center.x - halfW).coerceAtLeast(0.04f), (center.y - halfH).coerceAtLeast(0.04f))
-                                        tr = Offset((center.x + halfW).coerceAtMost(0.96f), (center.y - halfH).coerceAtLeast(0.04f))
-                                        br = Offset((center.x + halfW).coerceAtMost(0.96f), (center.y + halfH).coerceAtMost(0.96f))
-                                        bl = Offset((center.x - halfW).coerceAtLeast(0.04f), (center.y + halfH).coerceAtMost(0.96f))
-                                    }
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                    // Controls Row: Rotate, Undo, Redo, Reset
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Rotate Left (-90°)
+                        OutlinedButton(
+                            onClick = {
+                                undoStack.add(QuadCropCorners(tl, tr, br, bl))
+                                redoStack.clear()
+                                val matrix = Matrix().apply { postRotate(-90f) }
+                                currentBitmap = Bitmap.createBitmap(currentBitmap, 0, 0, currentBitmap.width, currentBitmap.height, matrix, true)
+                                val ntl = Offset(tr.y, 1f - tr.x)
+                                val ntr = Offset(br.y, 1f - br.x)
+                                val nbr = Offset(bl.y, 1f - bl.x)
+                                val nbl = Offset(tl.y, 1f - tl.x)
+                                tl = ntl; tr = ntr; br = nbr; bl = nbl
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text(
-                                text = preset.label,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else Color(0xFFE2E8F0)
+                            Icon(Icons.AutoMirrored.Filled.RotateLeft, contentDescription = "Rotate -90°", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("-90°", fontSize = 11.sp)
+                        }
+
+                        // Rotate Right (+90°)
+                        OutlinedButton(
+                            onClick = {
+                                undoStack.add(QuadCropCorners(tl, tr, br, bl))
+                                redoStack.clear()
+                                val matrix = Matrix().apply { postRotate(90f) }
+                                currentBitmap = Bitmap.createBitmap(currentBitmap, 0, 0, currentBitmap.width, currentBitmap.height, matrix, true)
+                                val ntl = Offset(1f - bl.y, bl.x)
+                                val ntr = Offset(1f - tl.y, tl.x)
+                                val nbr = Offset(1f - tr.y, tr.x)
+                                val nbl = Offset(1f - br.y, br.x)
+                                tl = ntl; tr = ntr; br = nbr; bl = nbl
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.RotateRight, contentDescription = "Rotate +90°", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("+90°", fontSize = 11.sp)
+                        }
+
+                        // Undo
+                        IconButton(
+                            onClick = {
+                                if (undoStack.isNotEmpty()) {
+                                    val prev = undoStack.removeAt(undoStack.lastIndex)
+                                    redoStack.add(QuadCropCorners(tl, tr, br, bl))
+                                    tl = prev.tl; tr = prev.tr; br = prev.br; bl = prev.bl
+                                }
+                            },
+                            enabled = undoStack.isNotEmpty(),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = "Undo",
+                                tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.3f),
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    }
-                }
 
-                // 4. Bottom Action Bar: Reset Bounds vs Apply Crop
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = {
-                            tl = Offset(0.04f, 0.04f)
-                            tr = Offset(0.96f, 0.04f)
-                            br = Offset(0.96f, 0.96f)
-                            bl = Offset(0.04f, 0.96f)
-                            selectedPreset = ScanCropPreset.FREE_CROP
+                        // Redo
+                        IconButton(
+                            onClick = {
+                                if (redoStack.isNotEmpty()) {
+                                    val next = redoStack.removeAt(redoStack.lastIndex)
+                                    undoStack.add(QuadCropCorners(tl, tr, br, bl))
+                                    tl = next.tl; tr = next.tr; br = next.br; bl = next.bl
+                                }
+                            },
+                            enabled = redoStack.isNotEmpty(),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Redo,
+                                contentDescription = "Redo",
+                                tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.3f),
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                    ) {
-                        Icon(Icons.Default.RestartAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Reset Bounds", color = Color.White)
+
+                        // Reset Bounds
+                        TextButton(
+                            onClick = {
+                                undoStack.add(QuadCropCorners(tl, tr, br, bl))
+                                redoStack.clear()
+                                tl = Offset(0.04f, 0.04f)
+                                tr = Offset(0.96f, 0.04f)
+                                br = Offset(0.96f, 0.96f)
+                                bl = Offset(0.04f, 0.96f)
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.RestartAlt, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text("Reset", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                        }
                     }
 
+                    // Prominent Apply Crop Button
                     Button(
                         onClick = {
                             if (!isProcessing) {
@@ -437,9 +535,9 @@ fun InteractiveCropDialog(
                                         bl.x, bl.y
                                     )
                                     val cropped = DocumentScanProcessor.applyPerspectiveCorrection(
-                                        source = bitmap,
+                                        source = currentBitmap,
                                         corners = corners,
-                                        targetAspectRatio = selectedPreset.aspectRatio
+                                        targetAspectRatio = null
                                     )
                                     isProcessing = false
                                     onConfirmCrop(cropped)
@@ -448,18 +546,21 @@ fun InteractiveCropDialog(
                         },
                         enabled = !isProcessing,
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
                     ) {
                         if (isProcessing) {
                             CircularProgressIndicator(
                                 color = Color.White,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Apply Crop", fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Apply Crop", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                     }
                 }

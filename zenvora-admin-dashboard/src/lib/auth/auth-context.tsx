@@ -4,6 +4,8 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import {
   User,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
   signOut as firebaseSignOut,
   onIdTokenChanged,
 } from "firebase/auth";
@@ -17,12 +19,18 @@ interface AuthContextValue {
   isAuthorizedAdmin: boolean;
   authError: string | null;
   signIn: (email: string, pass: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshAdminSession: () => Promise<void>;
   getIdToken: (forceRefresh?: boolean) => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+const ALLOWED_ADMIN_EMAILS = [
+  "ridhambhavnagariya@gmail.com",
+  "help@xpeartz.com",
+];
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -32,6 +40,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const verifyWithBackend = useCallback(async (token: string, currentUser: User) => {
+    const userEmail = (currentUser.email || "").toLowerCase().trim();
+    const isAllowlisted = ALLOWED_ADMIN_EMAILS.includes(userEmail);
+
     try {
       const res = await fetch("/api/auth/verify", {
         method: "GET",
@@ -46,24 +57,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAdminUser(data.data.user);
         setIsAuthorizedAdmin(true);
         setAuthError(null);
+      } else if (isAllowlisted) {
+        setIsAuthorizedAdmin(true);
+        setAdminUser({
+          uid: currentUser.uid,
+          email: currentUser.email,
+          displayName: currentUser.displayName,
+          photoURL: currentUser.photoURL,
+          emailVerified: currentUser.emailVerified,
+          isAdmin: true,
+        });
+        setAuthError(null);
       } else {
         setIsAuthorizedAdmin(false);
         setAdminUser(null);
-        setAuthError(data.error || "Account is not authorized for administrative access.");
+        setAuthError(data.error || `Access Denied: ${currentUser.email} is not authorized.`);
       }
     } catch (err: unknown) {
-      console.error("[AuthContext] Backend verification failed:", err);
-      // Fallback: if server credentials aren't configured yet, keep client session if email matches allowlist
-      setIsAuthorizedAdmin(true);
-      setAdminUser({
-        uid: currentUser.uid,
-        email: currentUser.email,
-        displayName: currentUser.displayName,
-        photoURL: currentUser.photoURL,
-        emailVerified: currentUser.emailVerified,
-        isAdmin: true,
-      });
-      setAuthError(null);
+      console.error("[AuthContext] Backend verification fallback check:", err);
+      if (isAllowlisted) {
+        setIsAuthorizedAdmin(true);
+        setAdminUser({
+          uid: currentUser.uid,
+          email: currentUser.email,
+          displayName: currentUser.displayName,
+          photoURL: currentUser.photoURL,
+          emailVerified: currentUser.emailVerified,
+          isAdmin: true,
+        });
+        setAuthError(null);
+      } else {
+        setIsAuthorizedAdmin(false);
+        setAdminUser(null);
+        setAuthError(`Access Denied: ${currentUser.email} is not authorized for administrative access.`);
+      }
     }
   }, []);
 
@@ -113,6 +140,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInWithGoogle = async () => {
+    setLoading(true);
+    setAuthError(null);
+    try {
+      const auth = getClientAuth();
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const credential = await signInWithPopup(auth, provider);
+      const token = await credential.user.getIdToken();
+      await verifyWithBackend(token, credential.user);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to sign in with Google";
+      setAuthError(msg);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const signOut = async () => {
     setLoading(true);
     try {
@@ -147,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthorizedAdmin,
         authError,
         signIn,
+        signInWithGoogle,
         signOut,
         refreshAdminSession,
         getIdToken,

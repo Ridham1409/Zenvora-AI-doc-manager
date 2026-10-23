@@ -78,8 +78,14 @@ class DocumentsViewModel @Inject constructor(
     private val documentImporter: DocumentImporter,
     private val fileStorageManager: FileStorageManager,
     private val documentClassifier: com.zenvora.app.data.scan.DocumentClassifier,
+    private val recycleBinManager: com.zenvora.app.data.local.storage.RecycleBinManager,
+    private val hiddenVaultManager: com.zenvora.app.data.local.storage.HiddenVaultManager,
     private val dispatchers: DispatcherProvider
 ) : ViewModel() {
+
+    fun hideDocument(doc: DocumentEntity) {
+        hiddenVaultManager.hideDocument(doc)
+    }
 
     private val _searchQuery = MutableStateFlow("")
     private val _selectedCategoryId = MutableStateFlow<String?>(null)
@@ -209,6 +215,12 @@ class DocumentsViewModel @Inject constructor(
         }
 
         val unfiledDocs = allDocs.filter { it.folderId == null }
+
+        com.zenvora.app.core.telemetry.UserTelemetryManager.updateLibraryCounts(
+            totalDocs = totalCount,
+            totalFolders = folders.size,
+            storageBytes = allDocs.sumOf { it.sizeBytes }
+        )
 
         DocumentsUiState(
             documents = filtered,
@@ -431,9 +443,11 @@ class DocumentsViewModel @Inject constructor(
                     _userFeedbackMessage.value = "Folder \"$folderName\" deleted. Documents safely preserved in library."
                 } else {
                     val docs = documentDao.getAllDocumentsSync().filter { it.folderId == folderId }
-                    documentDao.deleteDocumentsByIds(docs.map { it.id })
+                    for (doc in docs) {
+                        recycleBinManager.moveToRecycleBin(doc)
+                    }
                     folderDao.deleteFolderById(folderId)
-                    _userFeedbackMessage.value = "Folder \"$folderName\" and documents deleted."
+                    _userFeedbackMessage.value = "Folder \"$folderName\" and documents moved to Recycle Bin."
                 }
                 if (_selectedFolderId.value == folderId) {
                     _selectedFolderId.value = null
@@ -580,9 +594,16 @@ class DocumentsViewModel @Inject constructor(
             _isDeleting.value = true
             try {
                 val count = selectedIds.size
-                documentDao.deleteDocumentsByIds(selectedIds)
+                for (id in selectedIds) {
+                    val doc = documentDao.getDocumentById(id)
+                    if (doc != null) {
+                        recycleBinManager.moveToRecycleBin(doc)
+                    } else {
+                        documentDao.deleteDocumentById(id)
+                    }
+                }
                 clearSelection()
-                _userFeedbackMessage.value = "$count document(s) deleted"
+                _userFeedbackMessage.value = "$count document(s) moved to Recycle Bin"
             } catch (e: Exception) {
                 _userFeedbackMessage.value = "Failed to delete documents: ${e.message}"
             } finally {
@@ -595,8 +616,13 @@ class DocumentsViewModel @Inject constructor(
         viewModelScope.launch(dispatchers.io) {
             _isDeleting.value = true
             try {
-                documentDao.deleteDocumentById(documentId)
-                _userFeedbackMessage.value = "Document deleted"
+                val doc = documentDao.getDocumentById(documentId)
+                if (doc != null) {
+                    recycleBinManager.moveToRecycleBin(doc)
+                } else {
+                    documentDao.deleteDocumentById(documentId)
+                }
+                _userFeedbackMessage.value = "Document moved to Recycle Bin"
             } catch (e: Exception) {
                 _userFeedbackMessage.value = "Failed to delete document: ${e.message}"
             } finally {
@@ -705,7 +731,9 @@ class DocumentsViewModel @Inject constructor(
                         folderDao.unassignDocumentsFromFolder(id)
                     } else {
                         val docs = documentDao.getAllDocumentsSync().filter { it.folderId == id }
-                        documentDao.deleteDocumentsByIds(docs.map { it.id })
+                        for (doc in docs) {
+                            recycleBinManager.moveToRecycleBin(doc)
+                        }
                     }
                     folderDao.deleteFolderById(id)
                 }

@@ -2,6 +2,7 @@ package com.zenvora.app.presentation.editor
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -52,7 +53,10 @@ data class PdfEditorUiState(
     val showSplitDialog: Boolean = false,
     val showSignatureCaptureDialog: Boolean = false,
     val showStampPickerDialog: Boolean = false,
+    val showCustomStampDialog: Boolean = false,
     val showTextAnnotationDialog: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
     val activePenColor: Long = 0xFF000000, // Black
     val activePenStrokeWidth: Float = 4f
 )
@@ -64,7 +68,7 @@ class PdfEditorViewModel @Inject constructor(
     private val pdfPageEngine: PdfPageEngine,
     private val documentImporter: DocumentImporter,
     private val dispatchers: DispatcherProvider,
-    savedStateHandle: SavedStateHandle
+    private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val documentId: String = Uri.decode(checkNotNull(savedStateHandle["documentId"]))
@@ -141,9 +145,51 @@ class PdfEditorViewModel @Inject constructor(
 
                 sourceFile = file
 
+                val initPageArg = (savedStateHandle.get<Int>("initialPage")
+                    ?: savedStateHandle.get<String>("initialPage")?.toIntOrNull()
+                    ?: 0)
+
+                val isImageDoc = doc.mimeType.startsWith("image/") ||
+                        file.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp")
+
+                if (isImageDoc) {
+                    val editablePages = listOf(
+                        EditablePage(
+                            originalPageIndex = 0,
+                            pageNumber = 1
+                        )
+                    )
+                    _uiState.value = _uiState.value.copy(
+                        document = doc,
+                        pages = editablePages,
+                        activePageIndex = 0,
+                        isLoading = false
+                    )
+                    return@launch
+                }
+
                 // Inspect PDF structure
                 val overviewResult = pdfPageEngine.loadDocumentOverview(file)
                 if (overviewResult.isFailure) {
+                    // Check if it's an image fallback
+                    val opt = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(file.absolutePath, opt)
+                    if (opt.outWidth > 0 && opt.outHeight > 0) {
+                        val editablePages = listOf(
+                            EditablePage(
+                                originalPageIndex = 0,
+                                pageNumber = 1
+                            )
+                        )
+                        _uiState.value = _uiState.value.copy(
+                            document = doc,
+                            pages = editablePages,
+                            activePageIndex = 0,
+                            isLoading = false
+                        )
+                        return@launch
+                    }
+
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         errorMessage = "Cannot inspect PDF: ${overviewResult.exceptionOrNull()?.localizedMessage}"
@@ -159,10 +205,12 @@ class PdfEditorViewModel @Inject constructor(
                     )
                 }
 
+                val activeIdx = initPageArg.coerceIn(0, (editablePages.size - 1).coerceAtLeast(0))
+
                 _uiState.value = _uiState.value.copy(
                     document = doc,
                     pages = editablePages,
-                    activePageIndex = 0,
+                    activePageIndex = activeIdx,
                     isLoading = false
                 )
             } catch (e: Exception) {
@@ -183,6 +231,30 @@ class PdfEditorViewModel @Inject constructor(
         // Return edited bitmap if cropped/filtered
         if (page.editedBitmap != null) {
             return page.editedBitmap
+        }
+
+        val isImage = _uiState.value.document?.mimeType?.startsWith("image/") == true ||
+                file.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp")
+
+        if (isImage) {
+            return withContext(dispatchers.io) {
+                try {
+                    val opts = BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                    }
+                    BitmapFactory.decodeFile(file.absolutePath, opts)
+                    val sample = if (opts.outWidth > 0 && targetWidth > 0) {
+                        (opts.outWidth / targetWidth).coerceAtLeast(1)
+                    } else 1
+                    val decodeOpts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+                } catch (_: Exception) {
+                    null
+                }
+            }
         }
 
         return pdfPageEngine.renderPageBitmap(file, page.originalPageIndex, targetWidth)
@@ -210,123 +282,331 @@ class PdfEditorViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(activePenStrokeWidth = width)
     }
 
+    // --- Undo / Redo Stacks ---
+    private val undoHistory = ArrayDeque<List<EditablePage>>()
+    private val redoHistory = ArrayDeque<List<EditablePage>>()
+
+    private fun pushUndoSnapshot() {
+        val current = _uiState.value.pages.map { it.deepCopy() }
+        undoHistory.addLast(current)
+        if (undoHistory.size > 25) undoHistory.removeFirst()
+        redoHistory.clear()
+        updateUndoRedoState()
+    }
+
+    private fun updateUndoRedoState() {
+        _uiState.value = _uiState.value.copy(
+            canUndo = undoHistory.isNotEmpty(),
+            canRedo = redoHistory.isNotEmpty()
+        )
+    }
+
+    fun undo() {
+        if (undoHistory.isNotEmpty()) {
+            val current = _uiState.value.pages.map { it.deepCopy() }
+            redoHistory.addLast(current)
+            val prev = undoHistory.removeLast()
+            _uiState.value = _uiState.value.copy(
+                pages = prev,
+                canUndo = undoHistory.isNotEmpty(),
+                canRedo = true
+            )
+        }
+    }
+
+    fun redo() {
+        if (redoHistory.isNotEmpty()) {
+            val current = _uiState.value.pages.map { it.deepCopy() }
+            undoHistory.addLast(current)
+            val next = redoHistory.removeLast()
+            _uiState.value = _uiState.value.copy(
+                pages = next,
+                canUndo = true,
+                canRedo = redoHistory.isNotEmpty()
+            )
+        }
+    }
+
     // --- Page Manipulations ---
 
     fun rotateActivePage() {
         val idx = _uiState.value.activePageIndex
         val pages = _uiState.value.pages.toMutableList()
         if (idx in pages.indices) {
-            pages[idx].rotation = (pages[idx].rotation + 90) % 360
+            pushUndoSnapshot()
+            val page = pages[idx].deepCopy()
+            page.rotation = (page.rotation + 90) % 360
+            pages[idx] = page
             _uiState.value = _uiState.value.copy(pages = pages)
+            updateUndoRedoState()
         }
     }
 
     fun applyCrop(pageIndex: Int, croppedBitmap: Bitmap) {
         val pages = _uiState.value.pages.toMutableList()
         if (pageIndex in pages.indices) {
-            pages[pageIndex].editedBitmap = croppedBitmap
-            pages[pageIndex].cropPreset = ScanCropPreset.FREE_CROP
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.editedBitmap = croppedBitmap
+            page.cropPreset = ScanCropPreset.FREE_CROP
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages)
+            updateUndoRedoState()
         }
     }
 
     fun applyFilter(pageIndex: Int, filter: ScanFilterMode) {
         val pages = _uiState.value.pages.toMutableList()
         if (pageIndex in pages.indices) {
-            pages[pageIndex].filter = filter
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.filter = filter
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages)
+            updateUndoRedoState()
         }
     }
 
     fun addDrawingStroke(pageIndex: Int, stroke: DrawingStroke) {
         val pages = _uiState.value.pages.toMutableList()
         if (pageIndex in pages.indices) {
-            pages[pageIndex].strokes.add(stroke)
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.strokes.add(stroke)
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages)
+            updateUndoRedoState()
         }
     }
 
     fun undoDrawingStroke(pageIndex: Int) {
-        val pages = _uiState.value.pages.toMutableList()
-        if (pageIndex in pages.indices && pages[pageIndex].strokes.isNotEmpty()) {
-            pages[pageIndex].strokes.removeAt(pages[pageIndex].strokes.lastIndex)
-            _uiState.value = _uiState.value.copy(pages = pages)
-        }
+        undo()
     }
 
     fun clearDrawingStrokes(pageIndex: Int) {
         val pages = _uiState.value.pages.toMutableList()
-        if (pageIndex in pages.indices) {
-            pages[pageIndex].strokes.clear()
+        if (pageIndex in pages.indices && pages[pageIndex].strokes.isNotEmpty()) {
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.strokes.clear()
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages)
+            updateUndoRedoState()
         }
     }
 
-    fun addTextAnnotation(pageIndex: Int, text: String, color: Long, fontSize: Float, position: Offset = Offset(0.5f, 0.5f)) {
+    fun addTextAnnotation(
+        pageIndex: Int,
+        text: String,
+        color: Long,
+        fontSize: Float,
+        rotation: Float = 0f,
+        background: TextBackground = TextBackground.NONE,
+        fontFamily: TextFontFamily = TextFontFamily.DEFAULT,
+        position: Offset = Offset(0.5f, 0.5f)
+    ) {
         val pages = _uiState.value.pages.toMutableList()
         if (pageIndex in pages.indices && text.isNotBlank()) {
-            pages[pageIndex].textAnnotations.add(
-                TextAnnotation(text = text, position = position, color = color, fontSize = fontSize)
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.textAnnotations.add(
+                TextAnnotation(
+                    text = text,
+                    position = position,
+                    color = color,
+                    fontSize = fontSize,
+                    rotation = rotation,
+                    background = background,
+                    fontFamily = fontFamily
+                )
             )
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages, showTextAnnotationDialog = false)
+            updateUndoRedoState()
+        }
+    }
+
+    fun updateTextTransform(
+        pageIndex: Int,
+        id: String,
+        newPosition: Offset,
+        newRotation: Float = 0f,
+        newFontSize: Float? = null,
+        newColor: Long? = null,
+        newFontFamily: TextFontFamily? = null
+    ) {
+        val pages = _uiState.value.pages.toMutableList()
+        if (pageIndex in pages.indices) {
+            val page = pages[pageIndex].deepCopy()
+            val annIdx = page.textAnnotations.indexOfFirst { it.id == id }
+            if (annIdx != -1) {
+                val oldAnn = page.textAnnotations[annIdx]
+                page.textAnnotations[annIdx] = oldAnn.copy(
+                    position = newPosition,
+                    rotation = newRotation,
+                    fontSize = newFontSize ?: oldAnn.fontSize,
+                    color = newColor ?: oldAnn.color,
+                    fontFamily = newFontFamily ?: oldAnn.fontFamily
+                )
+                pages[pageIndex] = page
+                _uiState.value = _uiState.value.copy(pages = pages)
+            }
         }
     }
 
     fun removeTextAnnotation(pageIndex: Int, id: String) {
         val pages = _uiState.value.pages.toMutableList()
         if (pageIndex in pages.indices) {
-            pages[pageIndex].textAnnotations.removeAll { it.id == id }
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.textAnnotations.removeAll { it.id == id }
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages)
+            updateUndoRedoState()
         }
     }
 
-    fun setSignature(pageIndex: Int, bitmap: Bitmap, position: Offset = Offset(0.5f, 0.75f), scale: Float = 1.0f) {
+    fun setSignature(
+        pageIndex: Int,
+        bitmap: Bitmap,
+        position: Offset = Offset(0.5f, 0.75f),
+        scale: Float = 1.0f,
+        rotation: Float = 0f
+    ) {
         val pages = _uiState.value.pages.toMutableList()
         if (pageIndex in pages.indices) {
-            pages[pageIndex].signature = SignatureOverlay(bitmap = bitmap, position = position, scale = scale)
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.signature = SignatureOverlay(
+                bitmap = bitmap,
+                position = position,
+                scale = scale,
+                rotation = rotation
+            )
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages, showSignatureCaptureDialog = false)
+            updateUndoRedoState()
+        }
+    }
+
+    fun updateSignatureTransform(
+        pageIndex: Int,
+        newPosition: Offset,
+        newScale: Float = 1.0f,
+        newRotation: Float = 0f
+    ) {
+        val pages = _uiState.value.pages.toMutableList()
+        if (pageIndex in pages.indices) {
+            val page = pages[pageIndex].deepCopy()
+            page.signature?.let { sig ->
+                page.signature = sig.copy(
+                    position = newPosition,
+                    scale = newScale,
+                    rotation = newRotation
+                )
+                pages[pageIndex] = page
+                _uiState.value = _uiState.value.copy(pages = pages)
+            }
         }
     }
 
     fun clearSignature(pageIndex: Int) {
         val pages = _uiState.value.pages.toMutableList()
-        if (pageIndex in pages.indices) {
-            pages[pageIndex].signature = null
+        if (pageIndex in pages.indices && pages[pageIndex].signature != null) {
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.signature = null
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages)
+            updateUndoRedoState()
         }
     }
 
-    fun setStamp(pageIndex: Int, text: String, color: Long, position: Offset = Offset(0.5f, 0.20f), scale: Float = 1.0f) {
+    fun setStamp(
+        pageIndex: Int,
+        text: String,
+        color: Long,
+        position: Offset = Offset(0.5f, 0.20f),
+        scale: Float = 1.0f,
+        rotation: Float = 0f,
+        shape: StampShape = StampShape.RECTANGLE,
+        customLogo: Bitmap? = null
+    ) {
         val pages = _uiState.value.pages.toMutableList()
-        if (pageIndex in pages.indices && text.isNotBlank()) {
-            pages[pageIndex].stamp = StampOverlay(text = text, color = color, position = position, scale = scale)
-            _uiState.value = _uiState.value.copy(pages = pages, showStampPickerDialog = false)
+        if (pageIndex in pages.indices && (text.isNotBlank() || customLogo != null)) {
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.stamp = StampOverlay(
+                text = text,
+                color = color,
+                position = position,
+                scale = scale,
+                rotation = rotation,
+                shape = shape,
+                customLogo = customLogo
+            )
+            pages[pageIndex] = page
+            _uiState.value = _uiState.value.copy(
+                pages = pages,
+                showStampPickerDialog = false,
+                showCustomStampDialog = false
+            )
+            updateUndoRedoState()
+        }
+    }
+
+    fun updateStampTransform(
+        pageIndex: Int,
+        newPosition: Offset,
+        newScale: Float = 1.0f,
+        newRotation: Float = 0f
+    ) {
+        val pages = _uiState.value.pages.toMutableList()
+        if (pageIndex in pages.indices) {
+            val page = pages[pageIndex].deepCopy()
+            page.stamp?.let { stp ->
+                page.stamp = stp.copy(
+                    position = newPosition,
+                    scale = newScale,
+                    rotation = newRotation
+                )
+                pages[pageIndex] = page
+                _uiState.value = _uiState.value.copy(pages = pages)
+            }
         }
     }
 
     fun clearStamp(pageIndex: Int) {
         val pages = _uiState.value.pages.toMutableList()
-        if (pageIndex in pages.indices) {
-            pages[pageIndex].stamp = null
+        if (pageIndex in pages.indices && pages[pageIndex].stamp != null) {
+            pushUndoSnapshot()
+            val page = pages[pageIndex].deepCopy()
+            page.stamp = null
+            pages[pageIndex] = page
             _uiState.value = _uiState.value.copy(pages = pages)
+            updateUndoRedoState()
         }
     }
 
     fun movePage(fromIndex: Int, toIndex: Int) {
         val pages = _uiState.value.pages.toMutableList()
         if (fromIndex in pages.indices && toIndex in pages.indices && fromIndex != toIndex) {
+            pushUndoSnapshot()
             val item = pages.removeAt(fromIndex)
             pages.add(toIndex, item)
             _uiState.value = _uiState.value.copy(pages = pages, activePageIndex = toIndex)
+            updateUndoRedoState()
         }
     }
 
     fun deletePage(index: Int) {
         val pages = _uiState.value.pages.toMutableList()
         if (index in pages.indices && pages.size > 1) {
+            pushUndoSnapshot()
             pages.removeAt(index)
             val newActive = index.coerceAtMost(pages.size - 1)
             _uiState.value = _uiState.value.copy(pages = pages, activePageIndex = newActive)
+            updateUndoRedoState()
         }
     }
 
@@ -334,6 +614,7 @@ class PdfEditorViewModel @Inject constructor(
         viewModelScope.launch(dispatchers.io) {
             val bitmap = DocumentScanProcessor.decodeSampledBitmap(context, uri, maxDimension = 2400) ?: return@launch
             val pages = _uiState.value.pages.toMutableList()
+            pushUndoSnapshot()
             val newPage = EditablePage(
                 originalPageIndex = -1,
                 pageNumber = pages.size + 1,
@@ -342,6 +623,7 @@ class PdfEditorViewModel @Inject constructor(
             pages.add(newPage)
             withContext(dispatchers.main) {
                 _uiState.value = _uiState.value.copy(pages = pages, activePageIndex = pages.lastIndex)
+                updateUndoRedoState()
             }
         }
     }
@@ -351,6 +633,7 @@ class PdfEditorViewModel @Inject constructor(
     fun setShowSplitDialog(show: Boolean) { _uiState.value = _uiState.value.copy(showSplitDialog = show) }
     fun setShowSignatureDialog(show: Boolean) { _uiState.value = _uiState.value.copy(showSignatureCaptureDialog = show) }
     fun setShowStampDialog(show: Boolean) { _uiState.value = _uiState.value.copy(showStampPickerDialog = show) }
+    fun setShowCustomStampDialog(show: Boolean) { _uiState.value = _uiState.value.copy(showCustomStampDialog = show) }
     fun setShowTextDialog(show: Boolean) { _uiState.value = _uiState.value.copy(showTextAnnotationDialog = show) }
     fun clearFeedback() { _uiState.value = _uiState.value.copy(operationSuccessMessage = null, errorMessage = null) }
 
@@ -372,6 +655,7 @@ class PdfEditorViewModel @Inject constructor(
 
                 if (result.isSuccess) {
                     val out = result.getOrThrow()
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.incrementPdfToolsUsed()
                     withContext(dispatchers.main) {
                         _uiState.value = _uiState.value.copy(
                             isSaving = false,
@@ -481,56 +765,157 @@ class PdfEditorViewModel @Inject constructor(
                     }
 
                     // 2. Draw text annotations
-                    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        typeface = Typeface.DEFAULT_BOLD
+                    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.FILL
                     }
                     for (textAnn in page.textAnnotations) {
                         textPaint.color = textAnn.color.toInt()
                         textPaint.textSize = textAnn.fontSize * (bw / 400f).coerceAtLeast(1f)
-                        canvas.drawText(
-                            textAnn.text,
-                            textAnn.position.x * bw,
-                            textAnn.position.y * bh,
-                            textPaint
-                        )
+                        textPaint.typeface = when (textAnn.fontFamily) {
+                            TextFontFamily.SERIF -> Typeface.SERIF
+                            TextFontFamily.MONOSPACE -> Typeface.MONOSPACE
+                            TextFontFamily.SANS_SERIF -> Typeface.SANS_SERIF
+                            TextFontFamily.DEFAULT -> Typeface.DEFAULT_BOLD
+                        }
+
+                        val textWidth = textPaint.measureText(textAnn.text)
+                        val fontMetrics = textPaint.fontMetrics
+                        val padding = 8f * (bw / 400f)
+
+                        canvas.save()
+                        val posX = textAnn.position.x * bw
+                        val posY = textAnn.position.y * bh
+                        canvas.translate(posX, posY)
+                        canvas.rotate(textAnn.rotation)
+
+                        if (textAnn.background == TextBackground.WHITE) {
+                            bgPaint.color = Color.WHITE
+                            val bgRect = android.graphics.RectF(
+                                -padding,
+                                fontMetrics.top - padding,
+                                textWidth + padding,
+                                fontMetrics.bottom + padding
+                            )
+                            canvas.drawRoundRect(bgRect, 4f, 4f, bgPaint)
+                        } else if (textAnn.background == TextBackground.BLACK) {
+                            bgPaint.color = Color.BLACK
+                            val bgRect = android.graphics.RectF(
+                                -padding,
+                                fontMetrics.top - padding,
+                                textWidth + padding,
+                                fontMetrics.bottom + padding
+                            )
+                            canvas.drawRoundRect(bgRect, 4f, 4f, bgPaint)
+                        }
+
+                        canvas.drawText(textAnn.text, 0f, 0f, textPaint)
+                        canvas.restore()
                     }
 
                     // 3. Draw signature overlay
                     page.signature?.let { sig ->
                         val sigW = (bw * 0.35f * sig.scale).toInt()
                         val sigH = (sigW * (sig.bitmap.height.toFloat() / sig.bitmap.width.toFloat())).toInt()
-                        val sigX = (sig.position.x * bw) - (sigW / 2)
-                        val sigY = (sig.position.y * bh) - (sigH / 2)
-                        val dstRect = Rect(sigX.toInt(), sigY.toInt(), (sigX + sigW).toInt(), (sigY + sigH).toInt())
+                        val sigX = sig.position.x * bw
+                        val sigY = sig.position.y * bh
+
+                        canvas.save()
+                        canvas.translate(sigX, sigY)
+                        canvas.rotate(sig.rotation)
+                        val dstRect = Rect(-sigW / 2, -sigH / 2, sigW / 2, sigH / 2)
                         canvas.drawBitmap(sig.bitmap, null, dstRect, null)
+                        canvas.restore()
                     }
 
                     // 4. Draw stamp overlay
                     page.stamp?.let { stp ->
+                        val stampScale = stp.scale.coerceIn(0.4f, 3.0f)
+                        val stampColor = stp.color.toInt()
                         val stampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = stp.color.toInt()
+                            color = stampColor
                             style = Paint.Style.STROKE
-                            strokeWidth = 6f * (bw / 600f)
+                            strokeWidth = 5f * (bw / 500f) * stampScale
                         }
                         val stampFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = Color.argb(40, Color.red(stp.color.toInt()), Color.green(stp.color.toInt()), Color.blue(stp.color.toInt()))
+                            color = Color.argb(35, Color.red(stampColor), Color.green(stampColor), Color.blue(stampColor))
+                            style = Paint.Style.FILL
                         }
                         val stampTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = stp.color.toInt()
+                            color = stampColor
                             typeface = Typeface.DEFAULT_BOLD
-                            textSize = 32f * (bw / 500f)
+                            textSize = 28f * (bw / 500f) * stampScale
                             textAlign = Paint.Align.CENTER
                         }
 
                         val stX = stp.position.x * bw
                         val stY = stp.position.y * bh
-                        val boxW = 280f * (bw / 500f)
-                        val boxH = 80f * (bw / 500f)
-                        val rectF = android.graphics.RectF(stX - boxW / 2, stY - boxH / 2, stX + boxW / 2, stY + boxH / 2)
 
-                        canvas.drawRoundRect(rectF, 12f, 12f, stampFill)
-                        canvas.drawRoundRect(rectF, 12f, 12f, stampPaint)
-                        canvas.drawText(stp.text, stX, stY + (boxH * 0.20f), stampTextPaint)
+                        canvas.save()
+                        canvas.translate(stX, stY)
+                        canvas.rotate(stp.rotation)
+
+                        if (stp.shape == StampShape.ROUND) {
+                            val radius = 90f * (bw / 500f) * stampScale
+                            canvas.drawCircle(0f, 0f, radius, stampFill)
+                            canvas.drawCircle(0f, 0f, radius, stampPaint)
+
+                            val innerPaint = Paint(stampPaint).apply { strokeWidth = 2f * (bw / 500f) * stampScale }
+                            canvas.drawCircle(0f, 0f, radius - 8f * stampScale, innerPaint)
+
+                            if (stp.customLogo != null) {
+                                val logoSize = (radius * 0.8f).toInt()
+                                val logoRect = Rect(-logoSize / 2, (-logoSize * 0.8f).toInt(), logoSize / 2, (logoSize * 0.2f).toInt())
+                                canvas.drawBitmap(stp.customLogo, null, logoRect, null)
+                                if (stp.text.isNotBlank()) {
+                                    stampTextPaint.textSize = 20f * (bw / 500f) * stampScale
+                                    canvas.drawText(stp.text, 0f, radius * 0.45f, stampTextPaint)
+                                }
+                            } else {
+                                canvas.drawText(stp.text, 0f, stampTextPaint.textSize * 0.35f, stampTextPaint)
+                            }
+                        } else {
+                            val boxW = 280f * (bw / 500f) * stampScale
+                            val boxH = 84f * (bw / 500f) * stampScale
+                            val rectF = android.graphics.RectF(-boxW / 2, -boxH / 2, boxW / 2, boxH / 2)
+                            canvas.drawRoundRect(rectF, 12f * stampScale, 12f * stampScale, stampFill)
+                            canvas.drawRoundRect(rectF, 12f * stampScale, 12f * stampScale, stampPaint)
+
+                            if (stp.customLogo != null) {
+                                val logoSize = (boxH * 0.6f).toInt()
+                                val logoRect = Rect((-boxW * 0.38f).toInt(), -logoSize / 2, (-boxW * 0.38f).toInt() + logoSize, logoSize / 2)
+                                canvas.drawBitmap(stp.customLogo, null, logoRect, null)
+                                if (stp.text.isNotBlank()) {
+                                    canvas.drawText(stp.text, boxW * 0.08f, stampTextPaint.textSize * 0.35f, stampTextPaint)
+                                }
+                            } else {
+                                canvas.drawText(stp.text, 0f, stampTextPaint.textSize * 0.35f, stampTextPaint)
+                            }
+                        }
+
+                        canvas.restore()
+                    }
+
+                    if ((doc.mimeType.startsWith("image/") || file.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp")) && !saveAsCopy && pages.size == 1) {
+                        FileOutputStream(file).use { outStream ->
+                            mutableBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outStream)
+                        }
+                        mutableBitmap.recycle()
+                        pdfDocument.close()
+                        val updatedDoc = doc.copy(
+                            sizeBytes = file.length(),
+                            modifiedAt = System.currentTimeMillis()
+                        )
+                        documentDao.updateDocument(updatedDoc)
+                        withContext(dispatchers.main) {
+                            _uiState.value = _uiState.value.copy(
+                                isSaving = false,
+                                showSaveDialog = false,
+                                operationSuccessMessage = "Image saved successfully"
+                            )
+                            onSuccess(doc.id)
+                        }
+                        return@launch
                     }
 
                     // Add to PDF page

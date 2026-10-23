@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -82,7 +83,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.zenvora.app.R
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
@@ -131,34 +134,41 @@ fun SignInScreen(
     var forgotPasswordEmail by remember { mutableStateOf("") }
     var showGoogleSetupDialog by remember { mutableStateOf(false) }
 
-    // Resolve Web Client ID for Google Sign-In
+    // Resolve Web Client ID for Google Sign-In with robust multi-tiered fallback
     val serverClientId = remember {
-        try {
+        val fromGenerated = try {
             val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-            if (resId != 0) {
-                val found = context.getString(resId)
-                if (found.isNotBlank() && !found.contains("demo") && !found.contains("mock")) found else null
-            } else null
+            if (resId != 0) context.getString(resId) else null
         } catch (_: Exception) {
             null
         }
+
+        val fromNamespace = if (fromGenerated.isNullOrBlank() || fromGenerated.contains("demo") || fromGenerated.contains("mock")) {
+            try {
+                val resId = context.resources.getIdentifier("default_web_client_id", "string", "com.zenvora.app")
+                if (resId != 0) context.getString(resId) else null
+            } catch (_: Exception) {
+                null
+            }
+        } else fromGenerated
+
+        val resolved = if (!fromNamespace.isNullOrBlank() && !fromNamespace.contains("demo") && !fromNamespace.contains("mock")) {
+            fromNamespace.trim()
+        } else {
+            // Production Web Client ID from Firebase project zenvora-ai-document-manager
+            "199365697765-bj5dp6upmagspver2v801r46seuqrq5u.apps.googleusercontent.com"
+        }
+        resolved
     }
 
     // Google Sign-In client (safe initialization)
     val googleSignInClient = remember(serverClientId) {
         try {
-            if (!serverClientId.isNullOrBlank()) {
-                val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                    .requestIdToken(serverClientId)
-                    .requestEmail()
-                    .build()
-                GoogleSignIn.getClient(context, gso)
-            } else {
-                val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                    .requestEmail()
-                    .build()
-                GoogleSignIn.getClient(context, gso)
-            }
+            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(serverClientId)
+                .requestEmail()
+                .build()
+            GoogleSignIn.getClient(context, gso)
         } catch (_: Exception) {
             null
         }
@@ -168,42 +178,67 @@ fun SignInScreen(
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-            try {
-                val account = task.getResult(ApiException::class.java)
-                val idToken = account?.idToken
-                if (!idToken.isNullOrBlank()) {
-                    viewModel.signInWithGoogle(idToken) {
-                        onSignInSuccess()
-                    }
-                } else {
-                    Toast.makeText(
-                        context,
-                        "Google Sign-In failed: Could not retrieve ID token.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+        val data = result.data
+        if (data == null && result.resultCode == Activity.RESULT_CANCELED) {
+            // User cancelled before choosing an account
+            return@rememberLauncherForActivityResult
+        }
+
+        val task = GoogleSignIn.getSignedInAccountFromIntent(data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val idToken = account?.idToken
+            if (!idToken.isNullOrBlank()) {
+                viewModel.signInWithGoogle(idToken) {
+                    onSignInSuccess()
                 }
-            } catch (e: ApiException) {
-                when (e.statusCode) {
-                    12501, 12502 -> {
-                        Toast.makeText(context, "Google Sign-In was cancelled.", Toast.LENGTH_SHORT).show()
-                    }
-                    7 -> {
-                        Toast.makeText(context, "Network error. Please check your internet connection.", Toast.LENGTH_LONG).show()
-                    }
-                    10 -> {
-                        Toast.makeText(
-                            context,
-                            "Google Sign-In configuration error (Code 10). Check SHA-1 in Firebase Console.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    else -> {
-                        Toast.makeText(context, "Google Sign-In failed (code: ${e.statusCode})", Toast.LENGTH_SHORT).show()
-                    }
+            } else {
+                viewModel.setErrorMessage(
+                    "Google Sign-In succeeded, but Google Play Services did not return an ID token.\n\n" +
+                    "Web Client ID: $serverClientId\n" +
+                    "Please verify that the Google Sign-In provider is enabled in the Firebase Console."
+                )
+            }
+        } catch (e: ApiException) {
+            when (e.statusCode) {
+                GoogleSignInStatusCodes.SIGN_IN_CANCELLED, 12501, 12502 -> {
+                    // Sign-in cancelled by user
+                }
+                CommonStatusCodes.DEVELOPER_ERROR, 10 -> {
+                    viewModel.setErrorMessage(
+                        "Google Sign-In Configuration Error (Status 10: DEVELOPER_ERROR)\n\n" +
+                        "This error occurs when the app's signing certificate SHA-1/SHA-256 or package name does not match Firebase.\n\n" +
+                        "For Google Play Internal Testing:\n" +
+                        "1. Open Google Play Console -> Release -> Setup -> App integrity.\n" +
+                        "2. Copy the SHA-1 and SHA-256 fingerprints under 'App signing key certificate'.\n" +
+                        "3. In Firebase Console (Project Settings > General > Your apps), ensure package '${context.packageName}' has the App signing SHA-1 & SHA-256 registered.\n" +
+                        "4. Ensure Google Sign-In is enabled under Authentication > Sign-in method in Firebase Console."
+                    )
+                }
+                GoogleSignInStatusCodes.SIGN_IN_FAILED, 12500 -> {
+                    viewModel.setErrorMessage(
+                        "Google Sign-In Failed (Status 12500: SIGN_IN_FAILED)\n\n" +
+                        "Google Play Services was unable to authenticate. Please check:\n" +
+                        "• Internet connectivity\n" +
+                        "• Google Play Services is up to date\n" +
+                        "• Signing certificate SHA-1 is registered in Firebase Console\n" +
+                        "• Google Sign-In provider is enabled in Firebase Authentication"
+                    )
+                }
+                CommonStatusCodes.NETWORK_ERROR, 7 -> {
+                    viewModel.setErrorMessage("Network error (Status 7). Please check your internet connection and try again.")
+                }
+                CommonStatusCodes.INTERNAL_ERROR, 8 -> {
+                    viewModel.setErrorMessage("Google Play Services internal error (Status 8). Please try again or restart the app.")
+                }
+                else -> {
+                    viewModel.setErrorMessage(
+                        "Google Sign-In failed (Code ${e.statusCode}): ${e.statusMessage ?: e.localizedMessage ?: "Unknown error"}"
+                    )
                 }
             }
+        } catch (e: Exception) {
+            viewModel.setErrorMessage("Google Sign-In error: ${e.localizedMessage ?: e.message}")
         }
     }
 
@@ -224,8 +259,9 @@ fun SignInScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -416,15 +452,14 @@ fun SignInScreen(
                             consentErrorMessage = null
 
                             if (!uiState.isLoading) {
-                                if (serverClientId.isNullOrBlank()) {
-                                    showGoogleSetupDialog = true
-                                } else {
-                                    val client = googleSignInClient
-                                    if (client != null) {
+                                val client = googleSignInClient
+                                if (client != null) {
+                                    // Ensure account picker opens fresh without cached stale credentials
+                                    client.signOut().addOnCompleteListener {
                                         googleSignInLauncher.launch(client.signInIntent)
-                                    } else {
-                                        Toast.makeText(context, "Google Sign-In service is unavailable.", Toast.LENGTH_SHORT).show()
                                     }
+                                } else {
+                                    viewModel.setErrorMessage("Google Sign-In service is unavailable on this device.")
                                 }
                             }
                         }

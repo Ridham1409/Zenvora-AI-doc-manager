@@ -30,19 +30,36 @@ data class DrawingStroke(
     val strokeWidth: Float // in dp
 )
 
+enum class TextBackground(val label: String, val colorValue: Long?) {
+    NONE("None", null),
+    WHITE("White", 0xFFFFFFFF),
+    BLACK("Black", 0xFF000000)
+}
+
+enum class TextFontFamily(val label: String) {
+    DEFAULT("Default"),
+    SERIF("Serif"),
+    MONOSPACE("Monospace"),
+    SANS_SERIF("Sans-Serif")
+}
+
 data class TextAnnotation(
     val id: String = UUID.randomUUID().toString(),
     val text: String,
     val position: Offset, // Normalized 0.0f..1.0f
     val color: Long,
-    val fontSize: Float = 16f
+    val fontSize: Float = 16f,
+    val rotation: Float = 0f,
+    val background: TextBackground = TextBackground.NONE,
+    val fontFamily: TextFontFamily = TextFontFamily.DEFAULT
 )
 
 data class SignatureOverlay(
     val id: String = UUID.randomUUID().toString(),
     val bitmap: Bitmap,
     val position: Offset = Offset(0.5f, 0.75f), // Normalized 0.0f..1.0f
-    val scale: Float = 1.0f
+    val scale: Float = 1.0f,
+    val rotation: Float = 0f
 )
 
 enum class StampPreset(val label: String, val colorValue: Long) {
@@ -54,12 +71,20 @@ enum class StampPreset(val label: String, val colorValue: Long) {
     URGENT("URGENT", 0xFFEA580C)          // Orange
 }
 
+enum class StampShape(val label: String) {
+    RECTANGLE("Rectangle"),
+    ROUND("Round")
+}
+
 data class StampOverlay(
     val id: String = UUID.randomUUID().toString(),
     val text: String,
     val color: Long,
     val position: Offset = Offset(0.5f, 0.25f), // Normalized 0.0f..1.0f
-    val scale: Float = 1.0f
+    val scale: Float = 1.0f,
+    val rotation: Float = 0f,
+    val shape: StampShape = StampShape.RECTANGLE,
+    val customLogo: Bitmap? = null
 )
 
 /**
@@ -82,4 +107,20 @@ data class EditablePage(
         get() = rotation != 0 || filter != ScanFilterMode.ORIGINAL ||
                 editedBitmap != null || strokes.isNotEmpty() ||
                 textAnnotations.isNotEmpty() || signature != null || stamp != null
+
+    fun deepCopy(): EditablePage {
+        return EditablePage(
+            id = id,
+            originalPageIndex = originalPageIndex,
+            pageNumber = pageNumber,
+            rotation = rotation,
+            cropPreset = cropPreset,
+            filter = filter,
+            editedBitmap = editedBitmap,
+            strokes = strokes.map { it.copy(points = it.points.toList()) }.toMutableList(),
+            textAnnotations = textAnnotations.map { it.copy() }.toMutableList(),
+            signature = signature?.copy(),
+            stamp = stamp?.copy()
+        )
+    }
 }

@@ -52,6 +52,7 @@ class ZenAiRetrievalEngineTest {
         override suspend fun updateDocument(document: DocumentEntity) {}
         override suspend fun setFavorite(id: String, isFavorite: Boolean) {}
         override suspend fun updateCategory(id: String, categoryId: String) {}
+        override suspend fun updateFolder(id: String, folderId: String?, timestamp: Long) {}
         override suspend fun updateTitle(id: String, newTitle: String, timestamp: Long) {}
         override suspend fun updateExtractedText(id: String, extractedText: String?, timestamp: Long) {}
         override suspend fun deleteDocument(document: DocumentEntity) {}

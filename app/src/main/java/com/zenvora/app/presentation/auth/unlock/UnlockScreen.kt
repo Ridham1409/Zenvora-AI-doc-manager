@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenvora.app.R
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
+import com.zenvora.app.core.designsystem.component.ZenvoraBrandLogo
+import com.zenvora.app.core.designsystem.component.ZenvoraLogoVariant
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
@@ -58,6 +63,7 @@ import androidx.compose.foundation.verticalScroll
 fun UnlockScreen(
     onUnlockSuccess: () -> Unit,
     onVerifyPin: (String) -> Boolean,
+    onForgotPassword: () -> Unit = {},
     isBiometricEnabled: Boolean = true,
     targetPinLength: Int = 6,
     modifier: Modifier = Modifier
@@ -147,12 +153,13 @@ fun UnlockScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .padding(horizontal = 24.dp)
-                .padding(top = 24.dp, bottom = 24.dp),
+                .padding(top = 16.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Section (Logo + Title + Subtitle)
+            // Top Section (Stacked Brand Logo + Subtitle)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -160,28 +167,15 @@ fun UnlockScreen(
                     .fillMaxWidth()
                     .weight(0.30f)
             ) {
-                Box(
+                ZenvoraBrandLogo(
+                    variant = ZenvoraLogoVariant.STACKED,
                     modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .background(PrimaryAccent.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.zenvora_symbol),
-                        contentDescription = "Zenvora Emblem",
-                        modifier = Modifier.size(46.dp)
-                    )
-                }
+                        .height(96.dp)
+                        .width(130.dp),
+                    contentDescription = "Zenvora"
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Unlock Zenvora",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (lockoutSeconds > 0) {
                         "Locked out. Try again in $lockoutSeconds seconds"
@@ -335,6 +329,19 @@ fun UnlockScreen(
                         )
                     }
                 }
+            }
+
+            // Forgot Passcode Reset Action (Option B: Google / OTP Account Verification)
+            TextButton(
+                onClick = onForgotPassword,
+                modifier = Modifier.padding(top = 4.dp)
+            ) {
+                Text(
+                    text = "Forgot Passcode? Reset with Google / OTP",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PrimaryAccent
+                )
             }
 
             // Bottom Trust Label (Pinned at bottom)

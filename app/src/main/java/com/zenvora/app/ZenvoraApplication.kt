@@ -33,6 +33,7 @@ class ZenvoraApplication : Application(), SingletonImageLoader.Factory {
         try {
             com.google.android.gms.ads.MobileAds.initialize(this) {
                 com.zenvora.app.core.monetization.AdMobInterstitialManager.preloadAd(this)
+                com.zenvora.app.core.monetization.AppOpenAdManager.loadAd(this)
             }
         } catch (_: Exception) {
             // Safe fallback if ads SDK initialization is deferred

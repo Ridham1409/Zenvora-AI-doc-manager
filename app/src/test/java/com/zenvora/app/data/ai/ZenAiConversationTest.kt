@@ -43,6 +43,7 @@ class ZenAiConversationTest {
         override suspend fun updateDocument(document: DocumentEntity) {}
         override suspend fun setFavorite(id: String, isFavorite: Boolean) {}
         override suspend fun updateCategory(id: String, categoryId: String) {}
+        override suspend fun updateFolder(id: String, folderId: String?, timestamp: Long) {}
         override suspend fun updateTitle(id: String, newTitle: String, timestamp: Long) {}
         override suspend fun updateExtractedText(id: String, extractedText: String?, timestamp: Long) {}
         override suspend fun deleteDocument(document: DocumentEntity) {}
@@ -139,7 +140,7 @@ class ZenAiConversationTest {
     @Test
     fun privacyInquiry_assuresLocalOnDeviceSecurity() = runBlocking {
         val response = engine.query("Is my data safe and private?")
-        assertTrue(response.replyText.contains("100% on-device", ignoreCase = true))
+        assertTrue(response.replyText.contains("stored privately", ignoreCase = true))
         assertTrue(response.matchedDocuments.isEmpty())
     }
 

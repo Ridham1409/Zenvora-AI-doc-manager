@@ -3,10 +3,10 @@ package com.zenvora.app.presentation.scan.scanner
 import androidx.compose.ui.geometry.Offset
 
 /**
- * Pure mathematical coordinate mapper between CameraX PreviewView (FILL_CENTER)
- * and the captured high-resolution image sensor coordinate space.
+ * Pure mathematical coordinate mapper between CameraX PreviewView
+ * (FIT_CENTER or FILL_CENTER) and the captured high-resolution image sensor coordinate space.
  *
- * Accounts for aspect ratio scaling, center cropping, and padding offset.
+ * Accounts for aspect ratio scaling, letterboxing/pillarboxing offset, and center cropping.
  */
 object ScannerCoordinateMapper {
 
@@ -19,14 +19,19 @@ object ScannerCoordinateMapper {
         viewWidth: Float,
         viewHeight: Float,
         imageWidth: Float,
-        imageHeight: Float
+        imageHeight: Float,
+        isFitCenter: Boolean = false
     ): Offset {
         if (viewWidth <= 0f || viewHeight <= 0f || imageWidth <= 0f || imageHeight <= 0f) {
             return previewPoint
         }
 
-        // FILL_CENTER scales the image uniformly to cover the entire view
-        val scale = maxOf(viewWidth / imageWidth, viewHeight / imageHeight)
+        // FIT_CENTER fits entire image within view without cropping; FILL_CENTER crops to cover
+        val scale = if (isFitCenter) {
+            minOf(viewWidth / imageWidth, viewHeight / imageHeight)
+        } else {
+            maxOf(viewWidth / imageWidth, viewHeight / imageHeight)
+        }
         val scaledWidth = imageWidth * scale
         val scaledHeight = imageHeight * scale
 
@@ -57,10 +62,11 @@ object ScannerCoordinateMapper {
         viewWidth: Float,
         viewHeight: Float,
         imageWidth: Float,
-        imageHeight: Float
+        imageHeight: Float,
+        isFitCenter: Boolean = false
     ): List<Offset> {
         return corners.map { pt ->
-            mapPreviewPointToImage(pt, viewWidth, viewHeight, imageWidth, imageHeight)
+            mapPreviewPointToImage(pt, viewWidth, viewHeight, imageWidth, imageHeight, isFitCenter)
         }
     }
 
@@ -72,13 +78,18 @@ object ScannerCoordinateMapper {
         viewWidth: Float,
         viewHeight: Float,
         imageWidth: Float,
-        imageHeight: Float
+        imageHeight: Float,
+        isFitCenter: Boolean = false
     ): Offset {
         if (viewWidth <= 0f || viewHeight <= 0f || imageWidth <= 0f || imageHeight <= 0f) {
             return imagePoint
         }
 
-        val scale = maxOf(viewWidth / imageWidth, viewHeight / imageHeight)
+        val scale = if (isFitCenter) {
+            minOf(viewWidth / imageWidth, viewHeight / imageHeight)
+        } else {
+            maxOf(viewWidth / imageWidth, viewHeight / imageHeight)
+        }
         val scaledWidth = imageWidth * scale
         val scaledHeight = imageHeight * scale
 
@@ -105,10 +116,11 @@ object ScannerCoordinateMapper {
         viewWidth: Float,
         viewHeight: Float,
         imageWidth: Float,
-        imageHeight: Float
+        imageHeight: Float,
+        isFitCenter: Boolean = false
     ): List<Offset> {
         return corners.map { pt ->
-            mapImagePointToPreview(pt, viewWidth, viewHeight, imageWidth, imageHeight)
+            mapImagePointToPreview(pt, viewWidth, viewHeight, imageWidth, imageHeight, isFitCenter)
         }
     }
 

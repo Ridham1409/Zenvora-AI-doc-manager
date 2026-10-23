@@ -93,8 +93,25 @@ object DocumentShareManager {
         displayName: String
     ): Result<Unit> {
         return runCatching {
-            val shareUri: Uri = resolveShareableUri(context, uriString)
             val resolvedMime = resolveMimeType(uriString, mimeType)
+
+            // If sharing a PDF, attempt to generate a temporary branded copy ("Shared with Zenvora")
+            // Strictly preserves original user document. If branded creation fails or is encrypted,
+            // gracefully falls back to sharing the unbranded original.
+            val targetUriString = if (resolvedMime == "application/pdf" || uriString.endsWith(".pdf", ignoreCase = true)) {
+                val brandedFile = kotlinx.coroutines.runBlocking {
+                    try {
+                        PdfBrandingManager.createBrandedPdfCopy(context, uriString, displayName)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                brandedFile?.absolutePath ?: uriString
+            } else {
+                uriString
+            }
+
+            val shareUri: Uri = resolveShareableUri(context, targetUriString)
 
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = resolvedMime

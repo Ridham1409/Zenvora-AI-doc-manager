@@ -124,7 +124,7 @@ fun SmartRenameDialog(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Auto-Suggest with Zen AI",
+                            text = "Auto-Suggest with Xpeartz",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = PrimaryAccent

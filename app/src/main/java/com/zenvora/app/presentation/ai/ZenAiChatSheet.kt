@@ -8,6 +8,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,13 +38,25 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.zenvora.app.core.ai.ChecklistProposal
 import com.zenvora.app.core.monetization.ZenvoraAdBanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -295,7 +313,7 @@ fun ZenAiChatSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -304,20 +322,20 @@ fun ZenAiChatSheet(
                     onValueChange = viewModel::onInputChanged,
                     placeholder = {
                         Text(
-                            text = "Ask Zen AI (e.g., 'Find my licence')…",
+                            text = "Ask Xpeartz...",
                             fontSize = 13.sp,
                             color = colors.textSecondary.copy(alpha = 0.7f)
                         )
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(22.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = PrimaryAccent,
                         unfocusedBorderColor = colors.border,
                         focusedContainerColor = colors.surface,
                         unfocusedContainerColor = colors.surface
                     ),
-                    maxLines = 3,
+                    maxLines = 2,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
                         keyboardController?.hide()
@@ -327,7 +345,7 @@ fun ZenAiChatSheet(
 
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(
                             if (state.inputText.isNotBlank() && !state.isProcessing) {
@@ -346,10 +364,21 @@ fun ZenAiChatSheet(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = "Send",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
+
+            // Subtle AI Disclaimer
+            Text(
+                text = "Xpeartz AI can make mistakes. Please verify important official requirements.",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                color = colors.textSecondary.copy(alpha = 0.55f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -380,7 +409,11 @@ internal fun UserMessageBubble(text: String) {
 @Composable
 internal fun BotMessageItem(
     message: ZenChatMessage,
-    onOpenDocument: (DocumentEntity) -> Unit
+    onOpenDocument: (DocumentEntity) -> Unit,
+    onConfirmFolderCopy: (ChecklistProposal) -> Unit = {},
+    onSaveChecklistToHub: (ChecklistProposal) -> Unit = {},
+    onSelectClarification: (String) -> Unit = {},
+    onAddDocument: (() -> Unit)? = null
 ) {
     val colors = ZenvoraTheme.colors
 
@@ -429,22 +462,69 @@ internal fun BotMessageItem(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Zen AI",
+                    text = "Xpeartz",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryAccent
                 )
             }
 
+            val formattedMarkdown = remember(displayedText, colors.textPrimary) {
+                formatAiMarkdown(displayedText, colors.textPrimary)
+            }
+
             Text(
-                text = displayedText,
+                text = formattedMarkdown,
                 fontSize = 13.5.sp,
-                lineHeight = 19.sp,
+                lineHeight = 20.sp,
                 color = colors.textPrimary
             )
 
-            // Matched Documents Cards with subtle fade-in animation
-            if (message.matchedDocuments.isNotEmpty()) {
+            // Visual Interactive Checklist Proposal (Without redundant document cards below)
+            if (message.checklistProposal != null) {
+                ChecklistCardView(
+                    proposal = message.checklistProposal,
+                    onOpenDocument = onOpenDocument,
+                    onConfirmFolderCopy = onConfirmFolderCopy,
+                    onSaveToHub = onSaveChecklistToHub,
+                    onAddDocument = onAddDocument
+                )
+            }
+
+            // Actionable Add Document button when document is missing (and not already shown in checklist)
+            val isMissingDoc = message.checklistProposal == null && (
+                    message.text.contains("couldn't find", ignoreCase = true) ||
+                    message.text.contains("મળ્યું નથી") ||
+                    message.text.contains("maliyu nathi", ignoreCase = true) ||
+                    message.text.contains("नहीं मिला") ||
+                    message.text.contains("not found", ignoreCase = true)
+            )
+
+            if (isMissingDoc && onAddDocument != null) {
+                Button(
+                    onClick = onAddDocument,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Add Document from Here",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Slim Matched Documents Cards (Only when not a checklist, to avoid redundancy)
+            if (message.checklistProposal == null && message.matchedDocuments.isNotEmpty()) {
                 AnimatedVisibility(
                     visible = true,
                     enter = fadeIn(androidx.compose.animation.core.tween(durationMillis = 350))
@@ -464,98 +544,200 @@ internal fun BotMessageItem(
 }
 
 @Composable
+internal fun ChecklistCardView(
+    proposal: ChecklistProposal,
+    onOpenDocument: (DocumentEntity) -> Unit,
+    onConfirmFolderCopy: (ChecklistProposal) -> Unit,
+    onSaveToHub: (ChecklistProposal) -> Unit,
+    onAddDocument: (() -> Unit)?
+) {
+    val colors = ZenvoraTheme.colors
+    var isSavedToHub by remember { mutableStateOf(false) }
+
+    // Interactive user checkbox toggle state
+    val checkedStates = remember(proposal) {
+        mutableStateListOf<Boolean>().apply {
+            addAll(proposal.items.map { it.isPresentInLibrary })
+        }
+    }
+    val readyCount = checkedStates.count { it }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (colors.isDark) Color(0xFF1E293B) else Color.White,
+        border = BorderStroke(1.dp, PrimaryAccent.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "📋",
+                    fontSize = 18.sp
+                )
+                Column {
+                    Text(
+                        text = proposal.title.ifBlank { proposal.purpose },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "$readyCount of ${proposal.items.size} documents ready",
+                        fontSize = 11.sp,
+                        color = if (readyCount == proposal.items.size) Color(0xFF10B981) else colors.textSecondary
+                    )
+                }
+            }
+
+            // Items - Interactive To-Do List
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                proposal.items.forEachIndexed { index, item ->
+                    val isChecked = checkedStates.getOrElse(index) { false }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isChecked) {
+                            if (colors.isDark) Color(0xFF0F2A1D) else Color(0xFFECFDF5)
+                        } else {
+                            if (colors.isDark) Color(0xFF1F2937) else Color(0xFFF8FAFC)
+                        },
+                        border = BorderStroke(
+                            0.5.dp,
+                            if (isChecked) Color(0xFF10B981).copy(alpha = 0.4f) else colors.border
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (index in checkedStates.indices) {
+                                    checkedStates[index] = !checkedStates[index]
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(if (isChecked) Color(0xFF10B981) else Color.Transparent)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (isChecked) Color(0xFF10B981) else colors.textSecondary.copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(5.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isChecked) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = item.name,
+                                fontSize = 12.sp,
+                                fontWeight = if (isChecked) FontWeight.Medium else FontWeight.Normal,
+                                color = colors.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Action Button
+            Button(
+                onClick = {
+                    isSavedToHub = true
+                    val updatedItems = proposal.items.mapIndexed { idx, itm ->
+                        itm.copy(isPresentInLibrary = checkedStates.getOrElse(idx) { false })
+                    }
+                    onSaveToHub(proposal.copy(items = updatedItems))
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isSavedToHub) Color(0xFF10B981) else PrimaryAccent
+                ),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isSavedToHub) "✓ Saved to Home" else "📌 Save to Your Checklists",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun ZenAiDocumentCard(
     matched: ZenAiMatchedDoc,
     onClick: () -> Unit
 ) {
     val colors = ZenvoraTheme.colors
     val doc = matched.document
-    val categoryColor = getCategoryAccentColor(doc.categoryId)
+    val isPdf = doc.mimeType.contains("pdf", ignoreCase = true) || doc.displayName.endsWith(".pdf", ignoreCase = true)
 
-    ZenvoraCard(
-        modifier = Modifier.fillMaxWidth(),
-        level = ZenvoraElevationLevel.LEVEL_1,
-        onClick = onClick
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (colors.isDark) Color(0xFF1E293B) else Color.White,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Real Document Thumbnail
-            DocumentThumbnailView(
-                document = doc,
-                width = 44.dp,
-                height = 52.dp
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isPdf) PrimaryAccent.copy(alpha = 0.15f) else Color(0xFF8B5CF6).copy(alpha = 0.15f)
+                ) {
+                    Text(
+                        text = if (isPdf) "PDF" else "IMG",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isPdf) PrimaryAccent else Color(0xFF8B5CF6),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
 
-            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = doc.displayName,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = colors.textPrimary
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Match reason rationale
-                Text(
-                    text = matched.matchReason,
-                    fontSize = 11.sp,
-                    color = colors.textSecondary,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-
-                // OCR snippet context if present
-                if (!matched.ocrSnippet.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Snippet: \"${matched.ocrSnippet}\"",
-                        fontSize = 10.sp,
-                        color = PrimaryAccent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(3.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(categoryColor.copy(alpha = 0.12f))
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = doc.categoryId.replaceFirstChar { it.uppercase() },
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = categoryColor
-                        )
-                    }
-
-                    Text(
-                        text = "•",
-                        fontSize = 9.sp,
-                        color = colors.textMuted
-                    )
-
-                    Text(
-                        text = Formatters.formatFileSize(doc.sizeBytes),
-                        fontSize = 10.sp,
-                        color = colors.textSecondary
-                    )
-                }
             }
 
             Icon(
@@ -599,6 +781,69 @@ internal fun ThinkingBubble(statusText: String) {
                     fontSize = 12.sp,
                     color = colors.textSecondary
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Parses markdown formatting (bold **text**, bullet points, headings) into a styled
+ * AnnotatedString without exposing unparsed asterisks, hashes, or messy markdown artifacts.
+ */
+internal fun formatAiMarkdown(text: String, baseColor: androidx.compose.ui.graphics.Color): AnnotatedString {
+    return buildAnnotatedString {
+        val lines = text.split("\n")
+        lines.forEachIndexed { lineIdx, line ->
+            var currentLine = line.trimEnd()
+            val isHeading = currentLine.startsWith("#")
+            if (isHeading) {
+                currentLine = currentLine.trimStart('#').trimStart()
+            }
+            val isBullet = currentLine.startsWith("* ") || currentLine.startsWith("- ")
+            if (isBullet) {
+                currentLine = "• " + currentLine.substring(2).trimStart()
+            }
+
+            var cursor = 0
+            val boldRegex = Regex("\\*\\*(.*?)\\*\\*")
+            val matches = boldRegex.findAll(currentLine)
+
+            for (match in matches) {
+                val matchStart = match.range.first
+                val matchEnd = match.range.last + 1
+                val innerText = match.groupValues[1]
+
+                if (matchStart > cursor) {
+                    val plain = currentLine.substring(cursor, matchStart)
+                    if (isHeading) {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = baseColor)) {
+                            append(plain)
+                        }
+                    } else {
+                        append(plain)
+                    }
+                }
+
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = baseColor)) {
+                    append(innerText)
+                }
+
+                cursor = matchEnd
+            }
+
+            if (cursor < currentLine.length) {
+                val remaining = currentLine.substring(cursor)
+                if (isHeading) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = baseColor)) {
+                        append(remaining)
+                    }
+                } else {
+                    append(remaining)
+                }
+            }
+
+            if (lineIdx < lines.lastIndex) {
+                append("\n")
             }
         }
     }

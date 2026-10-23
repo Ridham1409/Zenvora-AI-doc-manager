@@ -126,65 +126,63 @@ fun DocumentThumbnailView(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Crossfade(targetState = thumbnailBitmap, label = "thumbnail_crossfade") { bitmap ->
-            if (bitmap != null) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = displayName,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
+        if (thumbnailBitmap != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    bitmap = thumbnailBitmap.asImageBitmap(),
+                    contentDescription = displayName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
 
-                    // Small file badge overlay in bottom corner
+                // Small file badge overlay in bottom corner
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(2.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = docStyle.badgeText,
+                        color = Color.White,
+                        fontSize = 7.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        } else {
+            // Tactile Folded-Corner Fallback Badge with document-specific icon and theme-aware colors
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(5.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.Start
+            ) {
+                Icon(
+                    imageVector = docStyle.icon,
+                    contentDescription = null,
+                    tint = docStyle.accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .padding(horizontal = 3.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = docStyle.badgeText,
-                            color = Color.White,
-                            fontSize = 7.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            } else {
-                // Tactile Folded-Corner Fallback Badge with document-specific icon and theme-aware colors
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(5.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Icon(
-                        imageVector = docStyle.icon,
-                        contentDescription = null,
-                        tint = docStyle.accentColor,
-                        modifier = Modifier.size(16.dp)
+                            .fillMaxWidth(0.85f)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(docStyle.accentColor.copy(alpha = 0.4f))
                     )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.85f)
-                                .height(2.5.dp)
-                                .clip(RoundedCornerShape(1.dp))
-                                .background(docStyle.accentColor.copy(alpha = 0.4f))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.55f)
-                                .height(2.5.dp)
-                                .clip(RoundedCornerShape(1.dp))
-                                .background(docStyle.accentColor.copy(alpha = 0.25f))
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.55f)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(docStyle.accentColor.copy(alpha = 0.25f))
+                    )
                 }
             }
         }

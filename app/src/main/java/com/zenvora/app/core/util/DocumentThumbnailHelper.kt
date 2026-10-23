@@ -22,8 +22,8 @@ import java.io.InputStream
  */
 object DocumentThumbnailHelper {
 
-    // In-memory cache holding up to 32 rendered thumbnail bitmaps
-    private val thumbnailCache = object : LruCache<String, Bitmap>(32) {
+    // In-memory cache holding up to 128 rendered thumbnail bitmaps (high-performance fast scroll)
+    private val thumbnailCache = object : LruCache<String, Bitmap>(128) {
         override fun entryRemoved(evicted: Boolean, key: String?, oldValue: Bitmap?, newValue: Bitmap?) {
             // Memory is reclaimed safely by GC
         }

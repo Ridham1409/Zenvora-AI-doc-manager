@@ -1,5 +1,10 @@
 package com.zenvora.app.data.ai
 
+import com.zenvora.app.core.ai.ChecklistProposal
+import com.zenvora.app.core.ai.DocumentChecklistEngine
+import com.zenvora.app.core.ai.DocumentQaEngine
+import com.zenvora.app.core.ai.QaIntent
+import com.zenvora.app.core.ai.RequirementType
 import com.zenvora.app.core.ai.ZenAiDataLoader
 import com.zenvora.app.core.ai.ZenAiDocItem
 import com.zenvora.app.core.ai.ZenAiDocumentRetriever
@@ -30,13 +35,16 @@ data class ZenAiResponse(
     val replyText: String,
     val matchedDocuments: List<ZenAiMatchedDoc>,
     val suggestedFollowUps: List<String>,
-    val isUncertain: Boolean = false
+    val isUncertain: Boolean = false,
+    val checklistProposal: ChecklistProposal? = null,
+    val isCloudAiUsed: Boolean = false,
+    val clarificationOptions: List<String> = emptyList()
 )
 
 /**
- * 100% On-Device, Privacy-First Document Retrieval Pipeline.
- * Integrates Document Taxonomy, OCR Classification Rules, and Zen AI Retrieval
- * with hard category isolation and deterministic 7-level ranking.
+ * Advanced Document Intelligence & Retrieval Pipeline.
+ * Integrates Document Taxonomy, OCR Classification Rules, Personal Document QA,
+ * AI Document Checklists, and deterministic ranking with privacy-preserving cloud enhancement.
  */
 @Singleton
 class ZenAiRetrievalEngine @Inject constructor(
@@ -46,8 +54,30 @@ class ZenAiRetrievalEngine @Inject constructor(
     private val resolver: ZenAiIntentResolver,
     private val retriever: ZenAiDocumentRetriever,
     private val dataLoader: ZenAiDataLoader,
+    private val qaEngine: DocumentQaEngine?,
+    private val checklistEngine: DocumentChecklistEngine?,
     private val dispatchers: DispatcherProvider
 ) {
+
+    constructor(
+        documentDao: DocumentDao,
+        categoryDao: CategoryDao,
+        folderDao: FolderDao,
+        resolver: ZenAiIntentResolver,
+        retriever: ZenAiDocumentRetriever,
+        dataLoader: ZenAiDataLoader,
+        dispatchers: DispatcherProvider
+    ) : this(
+        documentDao = documentDao,
+        categoryDao = categoryDao,
+        folderDao = folderDao,
+        resolver = resolver,
+        retriever = retriever,
+        dataLoader = dataLoader,
+        qaEngine = null,
+        checklistEngine = null,
+        dispatchers = dispatchers
+    )
 
     fun preWarm() {
         try {
@@ -78,13 +108,116 @@ class ZenAiRetrievalEngine @Inject constructor(
             .replace(Regex("\\s+"), " ")
             .trim()
 
+        val isCloud = qaEngine?.isCloudConfigured == true
+
         // 1. Check conversational intents (Greetings, Capabilities, Time, Date, Privacy)
-        val conversationalResponse = checkConversationalIntent(rawQuery, normalizedQuery)
-        if (conversationalResponse != null) {
-            return@withContext conversationalResponse
+        // If cloud AI (OpenRouter) is configured, allow queries (including greetings/general questions) to flow to OpenRouter via qaEngine
+        if (!isCloud) {
+            val conversationalResponse = checkConversationalIntent(rawQuery, normalizedQuery)
+            if (conversationalResponse != null) {
+                return@withContext conversationalResponse
+            }
+        }
+
+        // 2. Check Document Checklist Intent (e.g. "I am applying for driving licence, what documents do I need?")
+        if (checklistEngine != null && checklistEngine.isChecklistQuery(rawQuery)) {
+            val proposal = checklistEngine.generateChecklist(rawQuery)
+            val replyText = proposal.customAiResponseText ?: run {
+                val replyBuilder = StringBuilder()
+                replyBuilder.append("📋 **${proposal.title}** (${proposal.jurisdiction})\n\n")
+                replyBuilder.append("Required documents:\n")
+                proposal.items.forEach { item ->
+                    val statusEmoji = if (item.isPresentInLibrary) "✅" else "⚠️"
+                    val reqTag = if (item.requirementType == RequirementType.MANDATORY) "[Mandatory]" else "[Optional]"
+                    replyBuilder.append("$statusEmoji **${item.name}** $reqTag\n")
+                    if (item.isPresentInLibrary && item.matchedDocument != null) {
+                        replyBuilder.append("   └ Available in library: “${item.matchedDocument.displayName}”\n")
+                    } else {
+                        replyBuilder.append("   └ Missing from library\n")
+                    }
+                }
+                if (proposal.matchingDocumentsToCopy.isNotEmpty()) {
+                    replyBuilder.append("\nWould you like me to create a folder named “${proposal.suggestedFolderName}” and copy ${proposal.matchingDocumentsToCopy.size} matching document(s) into it? Your originals will be preserved.")
+                }
+                replyBuilder.toString().trim()
+            }
+
+            val matchedDocs = proposal.matchingDocumentsToCopy.map { doc ->
+                ZenAiMatchedDoc(
+                    document = doc,
+                    score = 100f,
+                    matchReason = "Checklist match for ${proposal.purpose}",
+                    ocrSnippet = doc.extractedText?.take(100)
+                )
+            }
+
+            return@withContext ZenAiResponse(
+                query = userQuery,
+                replyText = replyText,
+                matchedDocuments = matchedDocs,
+                suggestedFollowUps = if (proposal.matchingDocumentsToCopy.isNotEmpty()) {
+                    listOf("Confirm & Copy to Folder", "Check missing documents")
+                } else {
+                    listOf("Scan missing document", "Import document")
+                },
+                checklistProposal = proposal,
+                isCloudAiUsed = proposal.customAiResponseText != null
+            )
         }
 
         val allDocs = documentDao.getAllDocumentsSync()
+
+        // 3. Check Personal Document Question Answering (e.g. Expiry Date, Issue Date, Ref No, or Cloud AI QA)
+        if (qaEngine != null) {
+            val parsedQaIntent = qaEngine.parseIntent(rawQuery)
+            val hasQuestionIndicator = rawQuery.contains("?") ||
+                    rawQuery.lowercase(Locale.ROOT).split(Regex("\\s+")).any {
+                        it in listOf("what", "when", "how", "who", "where", "kya", "kab", "kare", "su", "su?", "kya?", "date", "expiry", "expire", "validity")
+                    }
+            val isExplicitQuestion = parsedQaIntent !is QaIntent.GeneralDocumentQuestion ||
+                    hasQuestionIndicator ||
+                    (isCloud && (allDocs.isEmpty() || isConversationalOrGeneralQuery(normalizedQuery)))
+
+            if (isExplicitQuestion) {
+                val qaAnswer = qaEngine.answerQuestion(rawQuery)
+                val matchedDocs = if (qaAnswer.sourceDocument != null) {
+                    listOf(
+                        ZenAiMatchedDoc(
+                            document = qaAnswer.sourceDocument,
+                            score = 100f,
+                            matchReason = "Source document for answer",
+                            ocrSnippet = qaAnswer.structuredData?.expiryDate?.let { "Expiry: $it" }
+                                ?: qaAnswer.sourceDocument.extractedText?.take(120)
+                        )
+                    )
+                } else {
+                    qaAnswer.candidateDocuments.map { doc ->
+                        ZenAiMatchedDoc(
+                            document = doc,
+                            score = 90f,
+                            matchReason = "Matching candidate document",
+                            ocrSnippet = doc.extractedText?.take(120)
+                        )
+                    }
+                }
+
+                return@withContext ZenAiResponse(
+                    query = userQuery,
+                    replyText = qaAnswer.replyText,
+                    matchedDocuments = matchedDocs,
+                    suggestedFollowUps = if (qaAnswer.suggestedFollowUps.isNotEmpty()) {
+                        qaAnswer.suggestedFollowUps
+                    } else if (qaAnswer.sourceDocument != null) {
+                        listOf("Open ${qaAnswer.sourceDocument.displayName}")
+                    } else {
+                        listOf("Scan a document", "Import document")
+                    },
+                    isUncertain = qaAnswer.needsClarification,
+                    isCloudAiUsed = qaAnswer.isCloudAiUsed,
+                    clarificationOptions = qaAnswer.clarificationOptions
+                )
+            }
+        }
         if (allDocs.isEmpty()) {
             return@withContext ZenAiResponse(
                 query = userQuery,
@@ -239,6 +372,14 @@ class ZenAiRetrievalEngine @Inject constructor(
         return "$prefix$snippet$suffix"
     }
 
+    private fun isConversationalOrGeneralQuery(normalizedQuery: String): Boolean {
+        val q = normalizedQuery.trim()
+        val tokens = q.split(Regex("\\s+"))
+        val greetingWords = listOf("hello", "hi", "hey", "namaste", "kem", "cho", "kemcho", "kem6o", "su", "good", "morning", "afternoon", "evening", "greetings")
+        val conversationalPhrases = listOf("who are you", "what can you do", "help", "how are you", "api", "openrouter", "xpeartz", "expert", "experts", "zen", "tame", "kon")
+        return tokens.any { it in greetingWords } || conversationalPhrases.any { q.contains(it) }
+    }
+
     internal fun checkConversationalIntent(rawQuery: String, normalizedQuery: String): ZenAiResponse? {
         val q = normalizedQuery.trim()
 
@@ -270,7 +411,7 @@ class ZenAiRetrievalEngine @Inject constructor(
                         "• Search by specific subtype (Driving license, PAN card, Marksheet, Passbook)\n" +
                         "• Search by text content inside documents\n" +
                         "• View your latest files (e.g. \"Show recent documents\")\n\n" +
-                        "Everything operates 100% locally on your device with complete privacy.",
+                        "Your document scans and files stay private on your device.",
                 matchedDocuments = emptyList(),
                 suggestedFollowUps = listOf(
                     "Show my identity documents",
@@ -323,7 +464,7 @@ class ZenAiRetrievalEngine @Inject constructor(
         ) {
             return ZenAiResponse(
                 query = rawQuery,
-                replyText = "Zenvora is built on 100% on-device sovereignty. Your documents, text indexes, and search queries never leave your device. No cloud servers, external AI APIs, or tracking are used.",
+                replyText = "Zenvora prioritizes your privacy. Your documents and files are stored privately on your device and are never sold or shared without your permission.",
                 matchedDocuments = emptyList(),
                 suggestedFollowUps = listOf(
                     "Show my identity documents",

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Approval
@@ -53,11 +56,18 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Filter
 import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Redo
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Rotate90DegreesCw
 import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -103,8 +113,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.zenvora.app.core.util.DocumentScanProcessor
 import com.zenvora.app.core.util.ScanFilterMode
 import com.zenvora.app.presentation.scan.InteractiveCropDialog
+import com.zenvora.app.core.designsystem.theme.PrimaryAccent
+import kotlinx.coroutines.launch
 
 /**
  * Advanced PDF Editor conforming to Part C of Zenvora Specification:
@@ -128,13 +141,18 @@ fun PdfEditorScreen(
     val activePage = uiState.pages.getOrNull(uiState.activePageIndex)
 
     // Load active high-resolution preview bitmap lazily
-    val activeBitmap by produceState<Bitmap?>(initialValue = null, key1 = uiState.activePageIndex, key2 = activePage?.isEdited) {
+    val activeBitmap by produceState<Bitmap?>(initialValue = null, key1 = uiState.activePageIndex, key2 = activePage?.isEdited, key3 = activePage?.rotation) {
         value = viewModel.getPagePreviewBitmap(uiState.activePageIndex, targetWidth = 1440)
     }
 
     // Zoom and pan state
     var zoomScale by remember { mutableFloatStateOf(1.0f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
+
+    // Selected annotation / signature overlays for transform handles
+    var selectedAnnotationId by remember { mutableStateOf<String?>(null) }
+    var isSignatureSelected by remember { mutableStateOf(false) }
+    var isStampSelected by remember { mutableStateOf(false) }
 
     // Current in-progress drawing stroke
     val currentStrokePoints = remember { mutableStateListOf<DrawingPoint>() }
@@ -208,21 +226,48 @@ fun PdfEditorScreen(
                     }
                 }
 
-                Button(
-                    onClick = { viewModel.setShowSaveDialog(true) },
-                    enabled = !uiState.isSaving && uiState.pages.isNotEmpty(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    if (uiState.isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { viewModel.undo() },
+                        enabled = uiState.canUndo,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Undo,
+                            contentDescription = "Undo",
+                            tint = if (uiState.canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            modifier = Modifier.size(20.dp)
                         )
-                    } else {
-                        Text("Save", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    IconButton(
+                        onClick = { viewModel.redo() },
+                        enabled = uiState.canRedo,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Redo,
+                            contentDescription = "Redo",
+                            tint = if (uiState.canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Button(
+                        onClick = { viewModel.setShowSaveDialog(true) },
+                        enabled = !uiState.isSaving && uiState.pages.isNotEmpty(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        if (uiState.isSaving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("Save", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -244,8 +289,7 @@ fun PdfEditorScreen(
                     EditorTool.STAMP to Icons.Default.Approval,
                     EditorTool.ROTATE to Icons.Default.RotateRight,
                     EditorTool.CROP to Icons.Default.Crop,
-                    EditorTool.FILTER to Icons.Default.FilterAlt,
-                    EditorTool.SPLIT to Icons.Default.CallSplit
+                    EditorTool.FILTER to Icons.Default.FilterAlt
                 )
 
                 tools.forEach { (tool, icon) ->
@@ -299,12 +343,47 @@ fun PdfEditorScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                // 1. Undo Stroke (Upfront)
+                                IconButton(
+                                    onClick = { viewModel.undo() },
+                                    enabled = uiState.canUndo,
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Undo,
+                                        contentDescription = "Undo",
+                                        tint = if (uiState.canUndo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                // 2. Redo Stroke (Upfront)
+                                IconButton(
+                                    onClick = { viewModel.redo() },
+                                    enabled = uiState.canRedo,
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Redo,
+                                        contentDescription = "Redo",
+                                        tint = if (uiState.canRedo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .height(18.dp)
+                                        .width(1.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                )
+
                                 Text("Color:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                val penColors = listOf(0xFF000000, 0xFFDC2626, 0xFF2563EB, 0xFF16A34A, 0xFFCA8A04)
+                                val penColors = listOf(0xFF000000, 0xFFDC2626, 0xFF2563EB, 0xFF16A34A, 0xFFCA8A04, 0xFF7C3AED, 0xFFFFFFFF)
                                 penColors.forEach { c ->
                                     Box(
                                         modifier = Modifier
@@ -313,14 +392,14 @@ fun PdfEditorScreen(
                                             .background(Color(c))
                                             .border(
                                                 2.dp,
-                                                if (uiState.activePenColor == c) MaterialTheme.colorScheme.primary else Color.White,
+                                                if (uiState.activePenColor == c) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
                                                 CircleShape
                                             )
                                             .clickable { viewModel.setPenColor(c) }
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("Size:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val strokeSizes = listOf(2f to "Fine", 5f to "Med", 10f to "Bold")
                                 strokeSizes.forEach { (sz, lbl) ->
@@ -339,17 +418,6 @@ fun PdfEditorScreen(
                                 }
 
                                 Spacer(modifier = Modifier.weight(1f))
-                                IconButton(
-                                    onClick = { viewModel.undoDrawingStroke(uiState.activePageIndex) },
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Undo,
-                                        contentDescription = "Undo Stroke",
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
                                 IconButton(
                                     onClick = { viewModel.clearDrawingStrokes(uiState.activePageIndex) },
                                     modifier = Modifier.size(30.dp)
@@ -391,27 +459,49 @@ fun PdfEditorScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
                                     .padding(horizontal = 16.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = if (activePage?.signature != null) "Signature placed (drag to reposition)" else "Draw your signature",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row {
-                                    if (activePage?.signature != null) {
-                                        TextButton(onClick = { viewModel.clearSignature(uiState.activePageIndex) }) {
-                                            Text("Remove", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                                        }
-                                    }
-                                    Button(
-                                        onClick = { viewModel.setShowSignatureDialog(true) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(if (activePage?.signature != null) "Change" else "Draw Signature", fontSize = 12.sp)
+                                Button(
+                                    onClick = { viewModel.setShowSignatureDialog(true) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) {
+                                    Text(if (activePage?.signature != null) "Change Signature" else "Draw Signature", fontSize = 12.sp)
+                                }
+                                if (activePage?.signature != null) {
+                                    val sig = activePage.signature!!
+                                    TextButton(onClick = {
+                                        viewModel.updateSignatureTransform(
+                                            pageIndex = uiState.activePageIndex,
+                                            newPosition = sig.position,
+                                            newScale = (sig.scale + 0.15f).coerceAtMost(2.5f),
+                                            newRotation = sig.rotation
+                                        )
+                                    }) { Text("+ Size", fontSize = 12.sp) }
+
+                                    TextButton(onClick = {
+                                        viewModel.updateSignatureTransform(
+                                            pageIndex = uiState.activePageIndex,
+                                            newPosition = sig.position,
+                                            newScale = (sig.scale - 0.15f).coerceAtLeast(0.4f),
+                                            newRotation = sig.rotation
+                                        )
+                                    }) { Text("- Size", fontSize = 12.sp) }
+
+                                    TextButton(onClick = {
+                                        viewModel.updateSignatureTransform(
+                                            pageIndex = uiState.activePageIndex,
+                                            newPosition = sig.position,
+                                            newScale = sig.scale,
+                                            newRotation = (sig.rotation + 45f) % 360f
+                                        )
+                                    }) { Text("Rotate", fontSize = 12.sp) }
+
+                                    TextButton(onClick = { viewModel.clearSignature(uiState.activePageIndex) }) {
+                                        Text("Remove", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -426,6 +516,14 @@ fun PdfEditorScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Button(
+                                    onClick = { viewModel.setShowCustomStampDialog(true) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text("+ Custom Stamp", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+
                                 val stamps = StampPreset.values()
                                 stamps.forEach { preset ->
                                     Surface(
@@ -445,9 +543,38 @@ fun PdfEditorScreen(
                                         )
                                     }
                                 }
+
                                 if (activePage?.stamp != null) {
+                                    val stp = activePage.stamp!!
+                                    TextButton(onClick = {
+                                        viewModel.updateStampTransform(
+                                            pageIndex = uiState.activePageIndex,
+                                            newPosition = stp.position,
+                                            newScale = (stp.scale + 0.15f).coerceAtMost(2.5f),
+                                            newRotation = stp.rotation
+                                        )
+                                    }) { Text("+ Size", fontSize = 11.sp) }
+
+                                    TextButton(onClick = {
+                                        viewModel.updateStampTransform(
+                                            pageIndex = uiState.activePageIndex,
+                                            newPosition = stp.position,
+                                            newScale = (stp.scale - 0.15f).coerceAtLeast(0.4f),
+                                            newRotation = stp.rotation
+                                        )
+                                    }) { Text("- Size", fontSize = 11.sp) }
+
+                                    TextButton(onClick = {
+                                        viewModel.updateStampTransform(
+                                            pageIndex = uiState.activePageIndex,
+                                            newPosition = stp.position,
+                                            newScale = stp.scale,
+                                            newRotation = (stp.rotation + 45f) % 360f
+                                        )
+                                    }) { Text("Rotate", fontSize = 11.sp) }
+
                                     TextButton(onClick = { viewModel.clearStamp(uiState.activePageIndex) }) {
-                                        Text("Remove", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                        Text("Remove", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                                     }
                                 }
                             }
@@ -517,6 +644,7 @@ fun PdfEditorScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
+                                    rotationZ = (activePage?.rotation ?: 0).toFloat()
                                     if (uiState.activeTool == EditorTool.BROWSE) {
                                         scaleX = zoomScale
                                         scaleY = zoomScale
@@ -618,40 +746,289 @@ fun PdfEditorScreen(
                             }
                         }
 
-                        // Draggable Text Annotations
+                        // Draggable, Scalable, Rotatable Text Annotations
                         activePage?.textAnnotations?.forEach { ann ->
-                            var annOffset by remember(ann.id) {
+                            val isSelected = selectedAnnotationId == ann.id
+                            var annOffset by remember(ann.id, ann.position) {
                                 mutableStateOf(Offset(ann.position.x * canvasW, ann.position.y * canvasH))
                             }
-                            Box(
+                            Column(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .graphicsLayer {
                                         translationX = annOffset.x
                                         translationY = annOffset.y
                                     }
-                                    .pointerInput(ann.id) {
-                                        detectDragGestures { change, dragAmount ->
-                                            change.consume()
-                                            annOffset += dragAmount
-                                            ann.copy(position = Offset(annOffset.x / canvasW, annOffset.y / canvasH))
+                            ) {
+                                if (isSelected) {
+                                    // Interactive Floating Controls Pill (Resize, Rotate, Color, Font, Delete)
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                                        shadowElevation = 6.dp,
+                                        border = BorderStroke(1.dp, PrimaryAccent.copy(alpha = 0.5f)),
+                                        modifier = Modifier.padding(bottom = 6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            // A- (Decrease Size)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        viewModel.updateTextTransform(
+                                                            pageIndex = uiState.activePageIndex,
+                                                            id = ann.id,
+                                                            newPosition = Offset((annOffset.x / canvasW).coerceIn(0f, 1f), (annOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                            newFontSize = (ann.fontSize - 3f).coerceAtLeast(10f),
+                                                            newRotation = ann.rotation
+                                                        )
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("A-", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            }
+
+                                            // A+ (Increase Size)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        viewModel.updateTextTransform(
+                                                            pageIndex = uiState.activePageIndex,
+                                                            id = ann.id,
+                                                            newPosition = Offset((annOffset.x / canvasW).coerceIn(0f, 1f), (annOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                            newFontSize = (ann.fontSize + 3f).coerceAtMost(64f),
+                                                            newRotation = ann.rotation
+                                                        )
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("A+", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            }
+
+                                            // Rotate ↻ (45 degrees per tap)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        viewModel.updateTextTransform(
+                                                            pageIndex = uiState.activePageIndex,
+                                                            id = ann.id,
+                                                            newPosition = Offset((annOffset.x / canvasW).coerceIn(0f, 1f), (annOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                            newFontSize = ann.fontSize,
+                                                            newRotation = (ann.rotation + 45f) % 360f
+                                                        )
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Default.RotateRight, contentDescription = "Rotate Text", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+                                            }
+
+                                            // Color Cycle
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(ann.color))
+                                                    .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                                    .clickable {
+                                                        val nextColor = when (ann.color) {
+                                                            0xFF000000 -> 0xFFDC2626
+                                                            0xFFDC2626 -> 0xFF2563EB
+                                                            0xFF2563EB -> 0xFF16A34A
+                                                            0xFF16A34A -> 0xFFCA8A04
+                                                            0xFFCA8A04 -> 0xFF7C3AED
+                                                            0xFF7C3AED -> 0xFFFFFFFF
+                                                            else -> 0xFF000000
+                                                        }
+                                                        viewModel.updateTextTransform(
+                                                            pageIndex = uiState.activePageIndex,
+                                                            id = ann.id,
+                                                            newPosition = Offset((annOffset.x / canvasW).coerceIn(0f, 1f), (annOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                            newFontSize = ann.fontSize,
+                                                            newRotation = ann.rotation,
+                                                            newColor = nextColor
+                                                        )
+                                                    }
+                                            )
+
+                                            // Font Style Cycle
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                                modifier = Modifier.clickable {
+                                                    val nextFont = when (ann.fontFamily) {
+                                                        TextFontFamily.DEFAULT -> TextFontFamily.SERIF
+                                                        TextFontFamily.SERIF -> TextFontFamily.SANS_SERIF
+                                                        TextFontFamily.SANS_SERIF -> TextFontFamily.MONOSPACE
+                                                        else -> TextFontFamily.DEFAULT
+                                                    }
+                                                    viewModel.updateTextTransform(
+                                                        pageIndex = uiState.activePageIndex,
+                                                        id = ann.id,
+                                                        newPosition = Offset((annOffset.x / canvasW).coerceIn(0f, 1f), (annOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                        newFontSize = ann.fontSize,
+                                                        newRotation = ann.rotation,
+                                                        newFontFamily = nextFont
+                                                    )
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = when (ann.fontFamily) {
+                                                        TextFontFamily.SERIF -> "Serif"
+                                                        TextFontFamily.MONOSPACE -> "Mono"
+                                                        TextFontFamily.SANS_SERIF -> "Sans"
+                                                        TextFontFamily.DEFAULT -> "Def"
+                                                    },
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+
+                                            // Delete ✕
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        viewModel.removeTextAnnotation(uiState.activePageIndex, ann.id)
+                                                        selectedAnnotationId = null
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Default.Close, contentDescription = "Delete", tint = Color.Red, modifier = Modifier.size(18.dp))
+                                            }
                                         }
                                     }
-                                    .background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = ann.text,
-                                    color = Color(ann.color),
-                                    fontSize = ann.fontSize.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            rotationZ = ann.rotation
+                                        }
+                                        .pointerInput(ann.id) {
+                                            detectDragGestures(
+                                                onDragStart = { selectedAnnotationId = ann.id },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    annOffset += dragAmount
+                                                    viewModel.updateTextTransform(
+                                                        pageIndex = uiState.activePageIndex,
+                                                        id = ann.id,
+                                                        newPosition = Offset((annOffset.x / canvasW).coerceIn(0f, 1f), (annOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                        newFontSize = ann.fontSize,
+                                                        newRotation = ann.rotation
+                                                    )
+                                                }
+                                            )
+                                        }
+                                        .clickable {
+                                            selectedAnnotationId = if (selectedAnnotationId == ann.id) null else ann.id
+                                        }
+                                        .padding(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 0.5.dp,
+                                                color = if (isSelected) PrimaryAccent else Color.Transparent,
+                                                shape = RoundedCornerShape(6.dp)
+                                            )
+                                            .background(
+                                                when (ann.background) {
+                                                    TextBackground.WHITE -> Color.White
+                                                    TextBackground.BLACK -> Color.Black
+                                                    TextBackground.NONE -> Color.Transparent
+                                                },
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = ann.text,
+                                            color = Color(ann.color),
+                                            fontSize = ann.fontSize.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = when (ann.fontFamily) {
+                                                TextFontFamily.SERIF -> FontFamily.Serif
+                                                TextFontFamily.MONOSPACE -> FontFamily.Monospace
+                                                TextFontFamily.SANS_SERIF -> FontFamily.SansSerif
+                                                TextFontFamily.DEFAULT -> FontFamily.Default
+                                            }
+                                        )
+                                    }
+
+                                    if (isSelected) {
+                                        // Top-Right Delete "✕" Handle
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFEF4444))
+                                                .clickable {
+                                                    viewModel.removeTextAnnotation(uiState.activePageIndex, ann.id)
+                                                    selectedAnnotationId = null
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Delete",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+
+                                        // Bottom-Right Scale/Rotate Handle
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(PrimaryAccent)
+                                                .pointerInput(ann.id) {
+                                                    detectDragGestures { change, dragAmount ->
+                                                        change.consume()
+                                                        val deltaSize = (dragAmount.x + dragAmount.y) * 0.1f
+                                                        val newSize = (ann.fontSize + deltaSize).coerceIn(10f, 64f)
+                                                        val deltaRot = dragAmount.x * 0.5f
+                                                        val newRot = (ann.rotation + deltaRot) % 360f
+                                                        viewModel.updateTextTransform(
+                                                            pageIndex = uiState.activePageIndex,
+                                                            id = ann.id,
+                                                            newPosition = Offset((annOffset.x / canvasW).coerceIn(0f, 1f), (annOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                            newFontSize = newSize,
+                                                            newRotation = newRot
+                                                        )
+                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.RotateRight,
+                                                contentDescription = "Resize Text",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
-                        // Draggable Signature Overlay
+                        // Draggable, Scalable, Rotatable Signature Overlay
                         activePage?.signature?.let { sig ->
-                            var sigOffset by remember(sig.id) {
+                            var sigOffset by remember(sig.id, sig.position) {
                                 mutableStateOf(Offset(sig.position.x * canvasW, sig.position.y * canvasH))
                             }
                             Box(
@@ -660,27 +1037,105 @@ fun PdfEditorScreen(
                                     .graphicsLayer {
                                         translationX = sigOffset.x
                                         translationY = sigOffset.y
+                                        rotationZ = sig.rotation
+                                        scaleX = sig.scale
+                                        scaleY = sig.scale
                                     }
                                     .pointerInput(sig.id) {
-                                        detectDragGestures { change, dragAmount ->
-                                            change.consume()
-                                            sigOffset += dragAmount
-                                        }
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                isSignatureSelected = true
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                sigOffset += dragAmount
+                                                viewModel.updateSignatureTransform(
+                                                    pageIndex = uiState.activePageIndex,
+                                                    newPosition = Offset((sigOffset.x / canvasW).coerceIn(0f, 1f), (sigOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                    newScale = sig.scale,
+                                                    newRotation = sig.rotation
+                                                )
+                                            }
+                                        )
                                     }
-                                    .border(1.dp, Color(0xFF2563EB).copy(alpha = 0.6f), RoundedCornerShape(4.dp))
-                                    .padding(4.dp)
+                                    .clickable { isSignatureSelected = !isSignatureSelected }
+                                    .padding(8.dp)
                             ) {
-                                Image(
-                                    bitmap = sig.bitmap.asImageBitmap(),
-                                    contentDescription = "Signature Overlay",
-                                    modifier = Modifier.size(120.dp, 60.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .border(
+                                            width = if (isSignatureSelected) 1.5.dp else 0.dp,
+                                            color = if (isSignatureSelected) PrimaryAccent else Color.Transparent,
+                                            shape = RoundedCornerShape(4.dp)
+                                        )
+                                ) {
+                                    Image(
+                                        bitmap = sig.bitmap.asImageBitmap(),
+                                        contentDescription = "Signature",
+                                        modifier = Modifier.size(width = 140.dp, height = 70.dp)
+                                    )
+                                }
+
+                                if (isSignatureSelected) {
+                                    // Top-Right Delete "✕" Handle
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFEF4444))
+                                            .clickable {
+                                                viewModel.clearSignature(uiState.activePageIndex)
+                                                isSignatureSelected = false
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Clear Signature",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+
+                                    // Bottom-Right Scale/Rotate Handle
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(PrimaryAccent)
+                                            .pointerInput(sig.id) {
+                                                detectDragGestures { change, dragAmount ->
+                                                    change.consume()
+                                                    val deltaScale = (dragAmount.x + dragAmount.y) * 0.005f
+                                                    val newScale = (sig.scale + deltaScale).coerceIn(0.25f, 3.5f)
+                                                    val deltaRot = dragAmount.x * 0.5f
+                                                    val newRot = (sig.rotation + deltaRot) % 360f
+                                                    viewModel.updateSignatureTransform(
+                                                        pageIndex = uiState.activePageIndex,
+                                                        newPosition = Offset((sigOffset.x / canvasW).coerceIn(0f, 1f), (sigOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                        newScale = newScale,
+                                                        newRotation = newRot
+                                                    )
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.RotateRight,
+                                            contentDescription = "Resize Signature",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        // Draggable Stamp Overlay
+                        // Draggable, Scalable Stamp Overlay
                         activePage?.stamp?.let { stp ->
-                            var stpOffset by remember(stp.id) {
+                            var stpOffset by remember(stp.id, stp.position) {
                                 mutableStateOf(Offset(stp.position.x * canvasW, stp.position.y * canvasH))
                             }
                             Box(
@@ -689,24 +1144,124 @@ fun PdfEditorScreen(
                                     .graphicsLayer {
                                         translationX = stpOffset.x
                                         translationY = stpOffset.y
+                                        rotationZ = stp.rotation
+                                        scaleX = stp.scale
+                                        scaleY = stp.scale
                                     }
                                     .pointerInput(stp.id) {
-                                        detectDragGestures { change, dragAmount ->
-                                            change.consume()
-                                            stpOffset += dragAmount
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                isStampSelected = true
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                stpOffset += dragAmount
+                                                viewModel.updateStampTransform(
+                                                    pageIndex = uiState.activePageIndex,
+                                                    newPosition = Offset((stpOffset.x / canvasW).coerceIn(0f, 1f), (stpOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                    newScale = stp.scale,
+                                                    newRotation = stp.rotation
+                                                )
+                                            }
+                                        )
+                                    }
+                                    .clickable { isStampSelected = !isStampSelected }
+                                    .padding(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .let {
+                                            if (stp.shape == StampShape.ROUND) {
+                                                it
+                                                    .border(3.dp, Color(stp.color), CircleShape)
+                                                    .background(Color(stp.color).copy(alpha = 0.15f), CircleShape)
+                                                    .padding(16.dp)
+                                            } else {
+                                                it
+                                                    .border(3.dp, Color(stp.color), RoundedCornerShape(8.dp))
+                                                    .background(Color(stp.color).copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                            }
+                                        }
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        if (stp.customLogo != null) {
+                                            Image(
+                                                bitmap = stp.customLogo.asImageBitmap(),
+                                                contentDescription = "Stamp Logo",
+                                                modifier = Modifier.size(40.dp)
+                                            )
+                                            if (stp.text.isNotBlank()) Spacer(modifier = Modifier.height(2.dp))
+                                        }
+                                        if (stp.text.isNotBlank()) {
+                                            Text(
+                                                text = stp.text,
+                                                color = Color(stp.color),
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 16.sp,
+                                                letterSpacing = 1.sp
+                                            )
                                         }
                                     }
-                                    .border(3.dp, Color(stp.color), RoundedCornerShape(8.dp))
-                                    .background(Color(stp.color).copy(alpha = 0.15f), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = stp.text,
-                                    color = Color(stp.color),
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 18.sp,
-                                    letterSpacing = 1.sp
-                                )
+                                }
+
+                                if (isStampSelected) {
+                                    // Top-Right Delete "✕" Handle
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFEF4444))
+                                            .clickable {
+                                                viewModel.clearStamp(uiState.activePageIndex)
+                                                isStampSelected = false
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Delete Stamp",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+
+                                    // Bottom-Right Scale/Rotate Handle
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(PrimaryAccent)
+                                            .pointerInput(stp.id) {
+                                                detectDragGestures { change, dragAmount ->
+                                                    change.consume()
+                                                    val deltaScale = (dragAmount.x + dragAmount.y) * 0.005f
+                                                    val newScale = (stp.scale + deltaScale).coerceIn(0.25f, 3.5f)
+                                                    val deltaRot = dragAmount.x * 0.5f
+                                                    val newRot = (stp.rotation + deltaRot) % 360f
+                                                    viewModel.updateStampTransform(
+                                                        pageIndex = uiState.activePageIndex,
+                                                        newPosition = Offset((stpOffset.x / canvasW).coerceIn(0f, 1f), (stpOffset.y / canvasH).coerceIn(0f, 1f)),
+                                                        newScale = newScale,
+                                                        newRotation = newRot
+                                                    )
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.RotateRight,
+                                            contentDescription = "Resize Stamp",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -907,25 +1462,151 @@ fun PdfEditorScreen(
     // 8. Text Annotation Dialog
     if (uiState.showTextAnnotationDialog) {
         var textInput by remember { mutableStateOf("") }
+        var selectedColor by remember { mutableStateOf(uiState.activePenColor) }
+        var selectedSize by remember { mutableFloatStateOf(18f) }
+        var selectedBg by remember { mutableStateOf(TextBackground.NONE) }
+        var selectedFont by remember { mutableStateOf(TextFontFamily.DEFAULT) }
+        var selectedRotation by remember { mutableFloatStateOf(0f) }
+
+        val colors = listOf(0xFF000000, 0xFFDC2626, 0xFF2563EB, 0xFF16A34A, 0xFFCA8A04, 0xFF7C3AED)
+        val sizes = listOf(14f to "S", 18f to "M", 24f to "L", 32f to "XL")
+        val bgs = listOf(TextBackground.NONE to "None", TextBackground.WHITE to "White", TextBackground.BLACK to "Black")
+        val fonts = listOf(
+            TextFontFamily.DEFAULT to "Default",
+            TextFontFamily.SERIF to "Serif",
+            TextFontFamily.SANS_SERIF to "Sans",
+            TextFontFamily.MONOSPACE to "Mono"
+        )
+        val rotations = listOf(0f to "0°", 90f to "90°", 180f to "180°", 270f to "270°")
+
         AlertDialog(
             onDismissRequest = { viewModel.setShowTextDialog(false) },
-            title = { Text("Add Text Annotation") },
+            title = { Text("Add Text Annotation", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
-                OutlinedTextField(
-                    value = textInput,
-                    onValueChange = { textInput = it },
-                    label = { Text("Enter text") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = textInput,
+                        onValueChange = { textInput = it },
+                        label = { Text("Text") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Color selection
+                    Text("Color:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        colors.forEach { c ->
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(c))
+                                    .border(
+                                        2.dp,
+                                        if (selectedColor == c) MaterialTheme.colorScheme.primary else Color.LightGray,
+                                        CircleShape
+                                    )
+                                    .clickable { selectedColor = c }
+                            )
+                        }
+                    }
+
+                    // Background selection
+                    Text("Background:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        bgs.forEach { (bg, lbl) ->
+                            val isSel = selectedBg == bg
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable { selectedBg = bg }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Font family selection
+                    Text("Font Style:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fonts.forEach { (f, lbl) ->
+                            val isSel = selectedFont == f
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable { selectedFont = f }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Size selection
+                    Text("Size:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sizes.forEach { (sz, lbl) ->
+                            val isSel = selectedSize == sz
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable { selectedSize = sz }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Rotation selection
+                    Text("Rotation:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rotations.forEach { (rot, lbl) ->
+                            val isSel = selectedRotation == rot
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable { selectedRotation = rot }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(onClick = {
                     if (textInput.isNotBlank()) {
                         viewModel.addTextAnnotation(
-                            uiState.activePageIndex,
+                            pageIndex = uiState.activePageIndex,
                             text = textInput,
-                            color = uiState.activePenColor,
-                            fontSize = 18f
+                            color = selectedColor,
+                            fontSize = selectedSize,
+                            rotation = selectedRotation,
+                            background = selectedBg,
+                            fontFamily = selectedFont
                         )
                     }
                 }) {
@@ -934,6 +1615,181 @@ fun PdfEditorScreen(
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.setShowTextDialog(false) }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Custom Stamp Dialog
+    if (uiState.showCustomStampDialog) {
+        var stampText by remember { mutableStateOf("APPROVED") }
+        var stampColor by remember { mutableStateOf(0xFF16A34A) }
+        var stampShape by remember { mutableStateOf(StampShape.RECTANGLE) }
+        var stampRotation by remember { mutableFloatStateOf(-15f) }
+        var stampScale by remember { mutableFloatStateOf(1.0f) }
+        var customLogoBitmap by remember { mutableStateOf<Bitmap?>(null) }
+        val scope = rememberCoroutineScope()
+
+        val logoPickerLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent()
+        ) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    customLogoBitmap = DocumentScanProcessor.decodeSampledBitmap(context, uri, maxDimension = 300)
+                }
+            }
+        }
+
+        val colors = listOf(0xFF16A34A, 0xFFDC2626, 0xFF2563EB, 0xFFCA8A04, 0xFF7C3AED, 0xFF000000)
+        val rotations = listOf(-15f to "-15°", 0f to "0°", 15f to "15°", 45f to "45°")
+        val scales = listOf(0.8f to "Small", 1.0f to "Normal", 1.3f to "Large")
+
+        AlertDialog(
+            onDismissRequest = { viewModel.setShowCustomStampDialog(false) },
+            title = { Text("Create Custom Stamp", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = stampText,
+                        onValueChange = { stampText = it },
+                        label = { Text("Stamp Text (e.g. APPROVED, REJECTED)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Shape selection
+                    Text("Shape:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf(StampShape.RECTANGLE to "Rectangle", StampShape.ROUND to "Round (Circular)").forEach { (sh, lbl) ->
+                            val isSel = stampShape == sh
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable { stampShape = sh }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Color selection
+                    Text("Color:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        colors.forEach { c ->
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(c))
+                                    .border(
+                                        2.dp,
+                                        if (stampColor == c) MaterialTheme.colorScheme.primary else Color.LightGray,
+                                        CircleShape
+                                    )
+                                    .clickable { stampColor = c }
+                            )
+                        }
+                    }
+
+                    // Optional Image / Logo
+                    Text("Logo / Image (Optional):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { logoPickerLauncher.launch("image/*") },
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (customLogoBitmap != null) "Change Logo" else "Pick Image", fontSize = 11.sp)
+                        }
+                        if (customLogoBitmap != null) {
+                            Image(
+                                bitmap = customLogoBitmap!!.asImageBitmap(),
+                                contentDescription = "Logo Preview",
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                            TextButton(onClick = { customLogoBitmap = null }) {
+                                Text("Clear", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+
+                    // Rotation selection
+                    Text("Rotation:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rotations.forEach { (rot, lbl) ->
+                            val isSel = stampRotation == rot
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable { stampRotation = rot }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Scale selection
+                    Text("Scale:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        scales.forEach { (sc, lbl) ->
+                            val isSel = stampScale == sc
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.clickable { stampScale = sc }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 11.sp,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (stampText.isNotBlank() || customLogoBitmap != null) {
+                        viewModel.setStamp(
+                            pageIndex = uiState.activePageIndex,
+                            text = stampText,
+                            color = stampColor,
+                            scale = stampScale,
+                            rotation = stampRotation,
+                            shape = stampShape,
+                            customLogo = customLogoBitmap
+                        )
+                    }
+                }) {
+                    Text("Apply Stamp")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.setShowCustomStampDialog(false) }) {
                     Text("Cancel")
                 }
             }
@@ -1033,8 +1889,8 @@ fun SignatureCaptureDialog(
     onDismiss: () -> Unit,
     onConfirmSignature: (Bitmap) -> Unit
 ) {
-    val strokePoints = remember { mutableStateListOf<Offset>() }
-    val path = remember { Path() }
+    val strokes = remember { mutableStateListOf<List<Offset>>() }
+    var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1058,7 +1914,7 @@ fun SignatureCaptureDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(160.dp)
+                        .height(180.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color.White)
                         .border(1.dp, Color.LightGray, RoundedCornerShape(10.dp))
@@ -1069,27 +1925,58 @@ fun SignatureCaptureDialog(
                             .pointerInput(Unit) {
                                 detectDragGestures(
                                     onDragStart = { offset ->
-                                        strokePoints.add(offset)
+                                        currentStroke = listOf(offset)
                                     },
                                     onDrag = { change, _ ->
                                         change.consume()
-                                        strokePoints.add(change.position)
+                                        currentStroke = currentStroke + change.position
+                                    },
+                                    onDragEnd = {
+                                        if (currentStroke.isNotEmpty()) {
+                                            strokes.add(currentStroke)
+                                            currentStroke = emptyList()
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        currentStroke = emptyList()
                                     }
                                 )
                             }
                     ) {
-                        if (strokePoints.size >= 2) {
-                            val drawPath = Path().apply {
-                                moveTo(strokePoints[0].x, strokePoints[0].y)
-                                for (i in 1 until strokePoints.size) {
-                                    lineTo(strokePoints[i].x, strokePoints[i].y)
+                        // Render completed strokes
+                        strokes.forEach { pts ->
+                            if (pts.size >= 2) {
+                                val drawPath = Path().apply {
+                                    moveTo(pts[0].x, pts[0].y)
+                                    for (i in 1 until pts.size) {
+                                        lineTo(pts[i].x, pts[i].y)
+                                    }
+                                }
+                                drawPath(
+                                    path = drawPath,
+                                    color = Color.Black,
+                                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                )
+                            } else if (pts.size == 1) {
+                                drawCircle(Color.Black, radius = 2.dp.toPx(), center = pts[0])
+                            }
+                        }
+
+                        // Render active in-progress stroke
+                        if (currentStroke.size >= 2) {
+                            val activePath = Path().apply {
+                                moveTo(currentStroke[0].x, currentStroke[0].y)
+                                for (i in 1 until currentStroke.size) {
+                                    lineTo(currentStroke[i].x, currentStroke[i].y)
                                 }
                             }
                             drawPath(
-                                path = drawPath,
+                                path = activePath,
                                 color = Color.Black,
                                 style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                             )
+                        } else if (currentStroke.size == 1) {
+                            drawCircle(Color.Black, radius = 2.dp.toPx(), center = currentStroke[0])
                         }
                     }
                 }
@@ -1100,7 +1987,10 @@ fun SignatureCaptureDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(onClick = { strokePoints.clear() }) {
+                    TextButton(onClick = {
+                        strokes.clear()
+                        currentStroke = emptyList()
+                    }) {
                         Text("Clear")
                     }
 
@@ -1110,25 +2000,48 @@ fun SignatureCaptureDialog(
                         }
                         Button(
                             onClick = {
-                                if (strokePoints.size >= 2) {
-                                    // Render signature bitmap
-                                    val bitmap = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+                                val allStrokes = strokes.toMutableList().apply {
+                                    if (currentStroke.isNotEmpty()) add(currentStroke)
+                                }
+                                val allPoints = allStrokes.flatten()
+                                if (allPoints.size >= 2) {
+                                    // Compute tight stroke bounds + padding so signature is NEVER cut off!
+                                    val minX = allPoints.minOf { it.x }
+                                    val maxX = allPoints.maxOf { it.x }
+                                    val minY = allPoints.minOf { it.y }
+                                    val maxY = allPoints.maxOf { it.y }
+
+                                    val padding = 32f
+                                    val tightWidth = (maxX - minX + padding * 2).coerceAtLeast(120f).toInt()
+                                    val tightHeight = (maxY - minY + padding * 2).coerceAtLeast(80f).toInt()
+
+                                    val bitmap = Bitmap.createBitmap(tightWidth, tightHeight, Bitmap.Config.ARGB_8888)
                                     val canvas = android.graphics.Canvas(bitmap)
                                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                                         color = android.graphics.Color.BLACK
                                         style = android.graphics.Paint.Style.STROKE
-                                        strokeWidth = 6f
+                                        strokeWidth = 7f
                                         strokeCap = android.graphics.Paint.Cap.ROUND
                                         strokeJoin = android.graphics.Paint.Join.ROUND
                                     }
-                                    for (i in 0 until strokePoints.size - 1) {
-                                        canvas.drawLine(
-                                            strokePoints[i].x, strokePoints[i].y,
-                                            strokePoints[i + 1].x, strokePoints[i + 1].y,
-                                            paint
-                                        )
+
+                                    canvas.translate(-minX + padding, -minY + padding)
+
+                                    for (pts in allStrokes) {
+                                        for (i in 0 until pts.size - 1) {
+                                            canvas.drawLine(
+                                                pts[i].x, pts[i].y,
+                                                pts[i + 1].x, pts[i + 1].y,
+                                                paint
+                                            )
+                                        }
+                                        if (pts.size == 1) {
+                                            canvas.drawCircle(pts[0].x, pts[0].y, 3.5f, paint)
+                                        }
                                     }
+
                                     onConfirmSignature(bitmap)
+                                    onDismiss()
                                 } else {
                                     onDismiss()
                                 }

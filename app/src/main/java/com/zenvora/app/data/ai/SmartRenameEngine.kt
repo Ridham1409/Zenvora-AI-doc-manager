@@ -40,25 +40,23 @@ class SmartRenameEngine @Inject constructor() {
         // 1. Detect Document Type
         val (docType, typeLabel) = detectDocumentType(lowerName, lowerText, document.categoryId)
 
-        // 2. Detect Genuinely Present Entity or Person Name
+        // 2. Detect Genuinely Present Entity or Person Name from OCR text
         val detectedName = extractVerifiedEntityName(text)
 
-        // 3. Assemble Clean, Filesystem-Safe Name
-        val dateSuffix = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(
-            Date(document.createdAt.takeIf { it > 0 } ?: System.currentTimeMillis())
-        )
-
-        val candidateBaseName = when {
-            detectedName != null -> "${docType}_${detectedName}"
-            else -> "${docType}_$dateSuffix"
+        // 3. Assemble Clean, Filesystem-Safe Name combining Document Type + Entity Name from OCR
+        val cleanType = sanitizeFilename(typeLabel)
+        val namePart = detectedName?.replace('_', ' ')?.trim()
+        val combinedLabel = if (!namePart.isNullOrBlank() && !cleanType.contains(namePart, ignoreCase = true)) {
+            "$cleanType - $namePart"
+        } else {
+            cleanType
         }
+        val finalSuggestedName = "$combinedLabel$extension"
 
-        val sanitizedBase = sanitizeFilename(candidateBaseName)
-        val finalSuggestedName = "$sanitizedBase$extension"
-
-        val rationale = when {
-            detectedName != null -> "Detected $typeLabel with verified holder name \"${detectedName.replace('_', ' ')}\" from document content."
-            else -> "Identified $typeLabel from document content."
+        val rationale = if (!namePart.isNullOrBlank()) {
+            "Identified as $cleanType ($namePart) via OCR content analysis."
+        } else {
+            "Identified as $cleanType from document content."
         }
 
         return SmartRenameSuggestion(
@@ -73,9 +71,9 @@ class SmartRenameEngine @Inject constructor() {
 
     internal fun sanitizeFilename(name: String): String {
         return name
-            .replace(Regex("[/\\\\?%*:|\"<>\\s]+"), "_")
-            .replace(Regex("_+"), "_")
-            .trim('_')
+            .replace(Regex("[/\\\\?%*:|\"<>]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
             .take(50)
             .ifBlank { "Document" }
     }

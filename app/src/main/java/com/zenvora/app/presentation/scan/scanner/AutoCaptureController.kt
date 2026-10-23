@@ -209,8 +209,8 @@ class AutoCaptureController(
                 onAutoCapture()
             }
         } else {
-            // Soft decay on minor camera shake or slight blur without dropping state to SEARCHING
-            consecutiveStableFrames = maxOf(0, consecutiveStableFrames - 1)
+            // Drop stability counter rapidly on camera shake or blur to prevent firing blurry frames
+            consecutiveStableFrames = maxOf(0, consecutiveStableFrames - 2)
             stabilityProgress = (consecutiveStableFrames.toFloat() / requiredStableFrames).coerceIn(0f, 1f)
             if (consecutiveStableFrames >= 2) {
                 state = ScannerState.STABILIZING

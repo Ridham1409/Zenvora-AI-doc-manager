@@ -3,6 +3,7 @@ package com.zenvora.app.presentation.home
 import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -11,8 +12,12 @@ import androidx.compose.animation.fadeOut
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +39,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -51,7 +58,10 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.School
@@ -63,6 +73,9 @@ import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,6 +84,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LinearProgressIndicator
+import com.zenvora.app.data.ai.SavedChecklist
+import com.zenvora.app.data.ai.SavedChecklistItem
 import com.zenvora.app.core.monetization.AdMobInterstitialManager
 import com.zenvora.app.data.local.db.dao.FolderWithCount
 import androidx.activity.result.PickVisualMediaRequest
@@ -85,6 +101,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,10 +119,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.component.ZenvoraBrandLogo
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.component.ZenvoraElevationLevel
 import com.zenvora.app.core.designsystem.component.ZenvoraLogoVariant
+import com.zenvora.app.core.designsystem.component.ZenvoraUserAvatar
 import com.zenvora.app.core.designsystem.component.DocumentThumbnailView
 import com.zenvora.app.core.designsystem.component.ZenvoraSearchField
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
@@ -124,7 +143,18 @@ import com.zenvora.app.presentation.ai.ZenAiFloatingButton
 import com.zenvora.app.presentation.scan.CompleteScannerSheet
 import java.util.Calendar
 
-@OptIn(ExperimentalMaterial3Api::class)
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.zenvora.app.core.designsystem.component.ConfettiCelebration
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     onNavigateToDocuments: (String?) -> Unit,
@@ -133,18 +163,33 @@ fun HomeScreen(
     onNavigateToReview: () -> Unit = {},
     onOpenPdfViewer: (String) -> Unit = {},
     onOpenSmartScanner: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
+    onOpenChecklists: () -> Unit = {},
+    onOpenRecycleBin: () -> Unit = {},
+    onOpenHiddenVault: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
+    val savedChecklists by viewModel.savedChecklists.collectAsState()
     val context = LocalContext.current
     val colors = ZenvoraTheme.colors
     val isDark = colors.isDark
 
     var showZenAiSheet by remember { mutableStateOf(false) }
+    var isSearchActive by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showScannerSheet by remember { mutableStateOf(false) }
     var newFolderCoverUri by remember { mutableStateOf<Uri?>(null) }
+    var documentToMove by remember { mutableStateOf<DocumentEntity?>(null) }
+    var documentToRename by remember { mutableStateOf<DocumentEntity?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var showConfettiCelebration by remember { mutableStateOf(false) }
+
+    val pendingChecklists = remember(savedChecklists) {
+        savedChecklists.filter { !it.isDismissedFromHome && it.items.any { item -> !item.isPresent } }
+    }
     val folderCoverPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
@@ -186,6 +231,8 @@ fun HomeScreen(
         }
     }
 
+    val scope = rememberCoroutineScope()
+
     // Dynamic greeting based on current hour
     val greeting = remember {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -196,238 +243,231 @@ fun HomeScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.canvas),
-        contentAlignment = Alignment.TopCenter
+    ZenvoraBackground(
+        modifier = modifier.fillMaxSize()
     ) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(bottom = 16.dp)
+                .widthIn(max = 680.dp)
+                .align(Alignment.TopCenter)
         ) {
-            // 1. TOP BAR (Real Logo, Search, Lock Status, Avatar)
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Real Zenvora Horizontal Wordmark Logo (Enlarged by ~60%+ for crisp legibility)
-                    ZenvoraBrandLogo(
-                        variant = ZenvoraLogoVariant.HORIZONTAL,
-                        modifier = Modifier
-                            .height(46.dp)
-                            .width(160.dp),
-                        contentDescription = "Zenvora"
+            // 1. PINNED FIXED TOP HEADER (Remains permanently fixed while categories & documents scroll below)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (isDark) {
+                            Color(0xFA070B16)
+                        } else {
+                            Color(0xFAA1D0FE)
+                        }
                     )
+                    .statusBarsPadding()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                    // Left Group: Circular Frosted Hamburger Menu Button + Shifted Brand Logo
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // 3D Liquid Frosted Glass Button for Menu (Zero white border in Dark Mode)
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .shadow(
+                                    elevation = if (isDark) 4.dp else 6.dp,
+                                    shape = CircleShape,
+                                    ambientColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color(0x202563EB),
+                                    spotColor = if (isDark) Color.Black.copy(alpha = 0.6f) else Color(0x180F172A)
+                                )
+                                .clip(CircleShape)
+                                .background(
+                                    if (isDark) {
+                                        Brush.verticalGradient(listOf(Color(0x66162238), Color(0x4D0E1729)))
+                                    } else {
+                                        Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x38FFFFFF)))
+                                    }
+                                )
+                                .then(
+                                    if (isDark) {
+                                        Modifier
+                                    } else {
+                                        Modifier.border(
+                                            width = 1.2.dp,
+                                            brush = Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0x66FFFFFF))),
+                                            shape = CircleShape
+                                        )
+                                    }
+                                )
+                                .clickable(onClick = onOpenDrawer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!isDark) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.White.copy(alpha = 0.60f),
+                                                0.40f to Color.Transparent
+                                            )
+                                        )
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Navigation Menu",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
 
+                        // Real Zenvora Horizontal Wordmark Logo (Tap & Long-Press opens Secret Private Vault)
+                        val haptic = LocalHapticFeedback.current
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .combinedClickable(
+                                    onClick = { /* normal tap */ },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onOpenHiddenVault()
+                                    }
+                                )
+                        ) {
+                            ZenvoraBrandLogo(
+                                variant = ZenvoraLogoVariant.HORIZONTAL,
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .width(148.dp),
+                                contentDescription = "Zenvora"
+                            )
+                        }
+                    }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Offline Badge (Horizontal single line pill)
+                        // 3D Liquid Frosted Glass Button for Search (Zero white border in Dark Mode)
                         Box(
                             modifier = Modifier
-                                .clip(ShapePill)
-                                .background(Color(0xFF005C3E).copy(alpha = 0.12f))
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                .size(44.dp)
+                                .shadow(
+                                    elevation = if (isDark) 4.dp else 6.dp,
+                                    shape = CircleShape,
+                                    ambientColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color(0x202563EB),
+                                    spotColor = if (isDark) Color.Black.copy(alpha = 0.6f) else Color(0x180F172A)
+                                )
+                                .clip(CircleShape)
+                                .background(
+                                    if (isDark) {
+                                        Brush.verticalGradient(listOf(Color(0x66162238), Color(0x4D0E1729)))
+                                    } else {
+                                        Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x38FFFFFF)))
+                                    }
+                                )
+                                .then(
+                                    if (isDark) {
+                                        Modifier
+                                    } else {
+                                        Modifier.border(
+                                            width = 1.2.dp,
+                                            brush = Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0x66FFFFFF))),
+                                            shape = CircleShape
+                                        )
+                                    }
+                                )
+                                .clickable { isSearchActive = !isSearchActive },
                             contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = Color(0xFF005C3E),
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = "Offline",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = Color(0xFF005C3E),
-                                    maxLines = 1,
-                                    softWrap = false
+                            if (!isDark) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.White.copy(alpha = 0.60f),
+                                                0.40f to Color.Transparent
+                                            )
+                                        )
                                 )
                             }
+                            Icon(
+                                imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription = if (isSearchActive) "Close Search" else "Search Documents",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
 
                         // User Avatar with Verified Green Badge
-                        var photoUrl by remember {
-                            mutableStateOf(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.photoUrl)
-                        }
-                        androidx.compose.runtime.DisposableEffect(Unit) {
-                            val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-                            val listener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { fbAuth ->
-                                photoUrl = fbAuth.currentUser?.photoUrl
-                            }
-                            auth.addAuthStateListener(listener)
-                            onDispose { auth.removeAuthStateListener(listener) }
-                        }
+                        val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                        val effectivePhoto = state.customPhotoUri ?: currentUser?.photoUrl?.toString()
+                        val effectiveName = state.customDisplayName ?: currentUser?.displayName
+                        val effectiveEmail = currentUser?.email
 
-                        val effectivePhoto = state.customPhotoUri ?: photoUrl?.toString()
-                        val customName = state.customDisplayName
-
-                        Box(
-                            modifier = Modifier.size(36.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(PrimaryAccent, SecondaryAccent)
-                                        )
-                                    )
-                                    .padding(1.5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape)
-                                        .background(colors.surface),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (effectivePhoto != null) {
-                                        coil3.compose.AsyncImage(
-                                            model = effectivePhoto,
-                                            contentDescription = "Profile Image",
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(CircleShape),
-                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                        )
-                                    } else if (!customName.isNullOrBlank()) {
-                                        Text(
-                                            text = customName.take(2).uppercase(),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = PrimaryAccent
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Default.Person,
-                                            contentDescription = "User Profile",
-                                            tint = PrimaryAccent,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            // Verified dot
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .align(Alignment.BottomEnd)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF22C55E))
-                                    .border(1.5.dp, colors.canvas, CircleShape)
-                            )
-                        }
+                        ZenvoraUserAvatar(
+                            photoUrl = effectivePhoto,
+                            displayName = effectiveName,
+                            email = effectiveEmail,
+                            size = 44.dp,
+                            showOnlineDot = true,
+                            modifier = Modifier.clickable { onNavigateToSettings() }
+                        )
                     }
                 }
-            }
 
-            // 2. WELCOME & SOVEREIGN OFFLINE TRUST BADGE
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = greeting,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp
-                        ),
-                        color = colors.textPrimary
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    // Trust Pill: "Works offline · Files stay on your phone"
+                // SEARCH BAR (Fixed directly under top bar buttons when active or query present)
+                if (isSearchActive || state.searchQuery.isNotBlank()) {
                     Box(
                         modifier = Modifier
-                            .clip(ShapePill)
-                            .background(
-                                if (colors.isDark) Color(0xFF16253B) else Color(0xFFEAEDFF)
-                            )
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = Color(0xFF007751),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Works offline · Files stay on your phone",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = Color(0xFF007751)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. TACTILE SEARCH BAR WITH DIRECT SCANNER GATEWAY
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    ZenvoraSearchField(
-                        query = state.searchQuery,
-                        onQueryChange = viewModel::onSearchQueryChanged,
-                        placeholder = "Search documents, text, names…",
-                        trailingAction = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Smart Document Scanner Action Trigger
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (colors.isDark) Color(0xFF1F2E4D) else Color(0xFFDBE1FF)
-                                        )
-                                        .clickable {
-                                            onOpenSmartScanner()
-                                        },
-                                    contentAlignment = Alignment.Center
+                        ZenvoraSearchField(
+                            query = state.searchQuery,
+                            onQueryChange = viewModel::onSearchQueryChanged,
+                            placeholder = "Search documents, text, names…",
+                            trailingAction = {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.onSearchQueryChanged("")
+                                        isSearchActive = false
+                                    },
+                                    modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.DocumentScanner,
-                                        contentDescription = "Scan Document",
-                                        tint = PrimaryAccent,
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Close Search",
+                                        tint = colors.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
+        }
+
+        // 2. SCROLLABLE CONTENT (Categories, checklists, folders, documents, stats)
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(bottom = 110.dp)
+        ) {
 
             // SEARCH RESULTS (when query is active)
             if (state.searchQuery.isNotBlank()) {
@@ -470,6 +510,20 @@ fun HomeScreen(
                                 }
                             },
                             onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
+                            onMoveToFolder = { documentToMove = doc },
+                            onRename = {
+                                documentToRename = doc
+                                renameText = doc.displayName
+                            },
+                            onEdit = { onNavigateToDetail(doc.id) },
+                            onHide = {
+                                viewModel.hideDocument(doc)
+                                Toast.makeText(context, "Hidden in Private Vault", Toast.LENGTH_SHORT).show()
+                            },
+                            onDelete = {
+                                viewModel.moveToRecycleBin(doc)
+                                Toast.makeText(context, "Moved to Recycle Bin", Toast.LENGTH_SHORT).show()
+                            },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
                     }
@@ -477,7 +531,96 @@ fun HomeScreen(
             } else {
                 // NORMAL DASHBOARD CONTENT (when not searching)
 
-                // 5. DOCUMENT CATEGORIES (DOMINANT SECTION)
+                // 1. YOUR CHECKLISTS (Placed at the very TOP as requested)
+                if (pendingChecklists.isNotEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Your Checklists",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 18.sp
+                                        ),
+                                        color = colors.textPrimary
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(ShapePill)
+                                            .background(PrimaryAccent.copy(alpha = 0.12f))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${pendingChecklists.size}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp
+                                            ),
+                                            color = PrimaryAccent
+                                        )
+                                    }
+                                }
+
+                                TextButton(onClick = onOpenChecklists) {
+                                    Text(
+                                        text = "View All",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = PrimaryAccent
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            pendingChecklists.forEach { checklist ->
+                                SavedChecklistHomeCard(
+                                    checklist = checklist,
+                                    onDelete = {
+                                        viewModel.dismissChecklistFromHome(checklist.id)
+                                        Toast.makeText(context, "Moved to My Checklists in drawer menu", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onToggleItem = { itemIndex ->
+                                        val wasAllCheckedBefore = checklist.items.isNotEmpty() && checklist.items.all { it.isPresent }
+                                        viewModel.toggleChecklistItem(checklist.id, itemIndex)
+
+                                        val activity = context as? Activity
+                                        AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "checklist_item_toggled")
+
+                                        val willBeComplete = !wasAllCheckedBefore && checklist.items.mapIndexed { idx, itm ->
+                                            if (idx == itemIndex) !itm.isPresent else itm.isPresent
+                                        }.all { it }
+
+                                        if (willBeComplete) {
+                                            showConfettiCelebration = true
+                                            Toast.makeText(context, "🎉 Checklist completed! Saved in My Checklists", Toast.LENGTH_SHORT).show()
+                                            scope.launch {
+                                                kotlinx.coroutines.delay(1800)
+                                                viewModel.dismissChecklistFromHome(checklist.id)
+                                            }
+                                        }
+                                    },
+                                    onNavigateToDetail = onNavigateToDetail,
+                                    onOpenPdfViewer = onOpenPdfViewer
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                        }
+                    }
+                }
+
+                // 2. DOCUMENT CATEGORIES (DOMINANT SECTION)
                 item {
                     Column(
                         modifier = Modifier
@@ -489,28 +632,50 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text(
-                                    text = "Categories",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp
-                                    ),
-                                    color = colors.textPrimary
-                                )
-                            }
                             Text(
-                                text = "View All",
-                                style = MaterialTheme.typography.labelSmall.copy(
+                                text = "Categories",
+                                style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
+                                    fontSize = 20.sp
                                 ),
-                                color = PrimaryAccent,
-                                modifier = Modifier.clickable { onNavigateToDocuments(null) }
+                                color = colors.textPrimary
                             )
+
+                            // "View All >" Frosted Glass Pill (matching demo mockup)
+                            Box(
+                                modifier = Modifier
+                                    .clip(ShapePill)
+                                    .background(if (isDark) Color(0x331E293B) else Color(0x4DFFFFFF))
+                                    .then(
+                                        if (isDark) Modifier
+                                        else Modifier.border(1.dp, Color(0x99FFFFFF), ShapePill)
+                                    )
+                                    .clickable { onNavigateToDocuments(null) }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "View All",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp
+                                        ),
+                                        color = PrimaryAccent
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         val displayCategories = remember(state.categoryCounts) {
                             val defaultCategories = listOf(
@@ -531,8 +696,8 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    .padding(vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 pair.forEach { cat ->
                                     val realCount = state.categoryCounts[cat.id] ?: 0
@@ -565,55 +730,24 @@ fun HomeScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = "My Folders",
-                                    style = MaterialTheme.typography.titleMedium.copy(
+                                    style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp
+                                        fontSize = 20.sp
                                     ),
                                     color = colors.textPrimary
                                 )
-                                if (state.folders.isNotEmpty()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(ShapePill)
-                                            .background(PrimaryAccent.copy(alpha = 0.12f))
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "${state.folders.size}",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.sp
-                                            ),
-                                            color = PrimaryAccent
-                                        )
-                                    }
-                                }
-                            }
-
-                            // "+ New Folder" action button
-                            Box(
-                                modifier = Modifier
-                                    .clip(ShapePill)
-                                    .background(PrimaryAccent.copy(alpha = 0.1f))
-                                    .clickable { showCreateFolderDialog = true }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(PrimaryAccent.copy(alpha = 0.16f))
+                                        .padding(horizontal = 9.dp, vertical = 2.5.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "New Folder",
-                                        tint = PrimaryAccent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
                                     Text(
-                                        text = "New Folder",
+                                        text = "${state.folders.size}",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp
@@ -622,9 +756,61 @@ fun HomeScreen(
                                     )
                                 }
                             }
+
+                            // "+ New Folder" 3D Liquid Frosted Glass Pill Button (Zero white border in Dark Mode)
+                            Box(
+                                modifier = Modifier
+                                    .shadow(
+                                        elevation = if (isDark) 4.dp else 6.dp,
+                                        shape = ShapePill,
+                                        ambientColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color(0x282563EB),
+                                        spotColor = if (isDark) Color.Black.copy(alpha = 0.6f) else Color(0x1F0F172A)
+                                    )
+                                    .clip(ShapePill)
+                                    .background(
+                                        if (isDark) {
+                                            Brush.verticalGradient(listOf(Color(0x66162238), Color(0x4D0E1729)))
+                                        } else {
+                                            Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xCCFFFFFF)))
+                                        }
+                                    )
+                                    .then(
+                                        if (isDark) {
+                                            Modifier
+                                        } else {
+                                            Modifier.border(
+                                                width = 1.2.dp,
+                                                brush = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0x60FFFFFF))),
+                                                shape = ShapePill
+                                            )
+                                        }
+                                    )
+                                    .clickable { showCreateFolderDialog = true }
+                                    .padding(horizontal = 14.dp, vertical = 6.5.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "New Folder",
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "New Folder",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        ),
+                                        color = PrimaryAccent
+                                    )
+                                }
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         if (state.folders.isEmpty()) {
                             // Inviting Folder Creation Prompt Card
@@ -773,7 +959,21 @@ fun HomeScreen(
                                                     onNavigateToDetail(doc.id)
                                                 }
                                             },
-                                            onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) }
+                                            onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
+                                            onMoveToFolder = { documentToMove = doc },
+                                            onRename = {
+                                                documentToRename = doc
+                                                renameText = doc.displayName
+                                            },
+                                            onEdit = { onNavigateToDetail(doc.id) },
+                                            onHide = {
+                                                viewModel.hideDocument(doc)
+                                                Toast.makeText(context, "Hidden in Private Vault", Toast.LENGTH_SHORT).show()
+                                            },
+                                            onDelete = {
+                                                viewModel.moveToRecycleBin(doc)
+                                                Toast.makeText(context, "Moved to Recycle Bin", Toast.LENGTH_SHORT).show()
+                                            }
                                         )
                                     }
                                 }
@@ -837,6 +1037,8 @@ fun HomeScreen(
                     }
                 }
 
+
+
                 // 7. BOTTOM ADMOB BANNER (Conservative, non-intrusive)
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -847,6 +1049,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
 
         // Complete Multi-Page Document Scanner Sheet
         if (showScannerSheet) {
@@ -1013,6 +1216,211 @@ fun HomeScreen(
                 }
             )
         }
+
+        // Move to Folder Dialog
+        if (documentToMove != null) {
+            val doc = documentToMove!!
+            var showNewFolderInput by remember { mutableStateOf(false) }
+            var newFolderName by remember { mutableStateOf("") }
+
+            AlertDialog(
+                onDismissRequest = { documentToMove = null },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = null,
+                            tint = PrimaryAccent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "Move to Folder",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Choose destination for: ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+
+                        if (!showNewFolderInput) {
+                            Button(
+                                onClick = { showNewFolderInput = true },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent.copy(alpha = 0.12f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CreateNewFolder,
+                                    contentDescription = null,
+                                    tint = PrimaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "+ Create New Folder",
+                                    color = PrimaryAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = newFolderName,
+                                    onValueChange = { newFolderName = it },
+                                    label = { Text("New Folder Name") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+                                Button(
+                                    onClick = {
+                                        if (newFolderName.isNotBlank()) {
+                                            viewModel.createFolderAndMoveDocument(newFolderName, doc.id)
+                                            documentToMove = null
+                                        }
+                                    },
+                                    enabled = newFolderName.isNotBlank()
+                                ) {
+                                    Text("Move")
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Existing Folders:",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.textPrimary
+                        )
+
+                        if (state.folders.isEmpty()) {
+                            Text(
+                                text = "No folders created yet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        } else {
+                            state.folders.forEach { folder ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            viewModel.moveDocumentToFolder(doc.id, folder.id)
+                                            documentToMove = null
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Folder,
+                                                contentDescription = null,
+                                                tint = try {
+                                                    Color(android.graphics.Color.parseColor(folder.colorHex.ifBlank { "#3B82F6" }))
+                                                } catch (_: Exception) {
+                                                    PrimaryAccent
+                                                },
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = folder.name,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = colors.textPrimary
+                                            )
+                                        }
+                                        Text(
+                                            text = " items",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { documentToMove = null }) {
+                        Text(text = "Cancel", color = colors.textSecondary)
+                    }
+                }
+            )
+        }
+
+        ConfettiCelebration(
+            isActive = showConfettiCelebration,
+            onFinished = { showConfettiCelebration = false }
+        )
+
+        // Rename Document Dialog (triggered from 3-dot options menu)
+        if (documentToRename != null) {
+            AlertDialog(
+                onDismissRequest = { documentToRename = null },
+                title = {
+                    Text(
+                        text = "Rename Document",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary
+                    )
+                },
+                text = {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text("Document Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val target = documentToRename
+                            if (target != null && renameText.isNotBlank()) {
+                                viewModel.renameDocument(target.id, renameText.trim())
+                            }
+                            documentToRename = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                    ) {
+                        Text("Save", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { documentToRename = null }) {
+                        Text("Cancel", color = colors.textSecondary)
+                    }
+                },
+                containerColor = colors.surface
+            )
+        }
     }
 }
 
@@ -1026,42 +1434,50 @@ private fun HomeFolderCard(
     modifier: Modifier = Modifier
 ) {
     val colors = ZenvoraTheme.colors
-    val folderColor = remember(folder.colorHex) {
-        try {
-            Color(android.graphics.Color.parseColor(folder.colorHex))
-        } catch (_: Exception) {
-            Color(0xFF3B82F6)
-        }
-    }
+    val isDark = colors.isDark
 
     ZenvoraCard(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        level = ZenvoraElevationLevel.LEVEL_1
+            .height(78.dp),
+        shape = RoundedCornerShape(22.dp),
+        level = ZenvoraElevationLevel.LEVEL_1,
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            FolderThumbnailView(
-                folderName = folder.name,
-                colorHex = folder.colorHex,
-                coverUri = folder.coverUri,
-                size = 44.dp
-            )
+            Box(
+                modifier = Modifier
+                    .shadow(
+                        elevation = if (isDark) 0.dp else 3.dp,
+                        shape = RoundedCornerShape(12.dp),
+                        ambientColor = Color(0x1F2563EB),
+                        spotColor = Color(0x140F172A)
+                    )
+                    .clip(RoundedCornerShape(12.dp))
+            ) {
+                FolderThumbnailView(
+                    folderName = folder.name,
+                    colorHex = folder.colorHex,
+                    coverUri = folder.coverUri,
+                    size = 40.dp
+                )
+            }
 
             Column(
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 13.sp
                     ),
                     color = colors.textPrimary,
                     maxLines = 1,
@@ -1072,13 +1488,16 @@ private fun HomeFolderCard(
 
                 val docText = if (folder.documentCount == 1) "1 doc" else "${folder.documentCount} docs"
                 val subtitleText = if (folder.subfolderCount > 0) {
-                    "$docText · ${folder.subfolderCount} sub"
+                    "$docText • ${folder.subfolderCount} sub"
                 } else {
                     docText
                 }
                 Text(
                     text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1167,87 +1586,110 @@ private fun CategoryGridCard(
     modifier: Modifier = Modifier
 ) {
     val colors = ZenvoraTheme.colors
-    val bg = if (colors.isDark) category.darkBg.copy(alpha = 0.6f) else category.lightBg
+    val isDark = colors.isDark
 
     ZenvoraCard(
         modifier = modifier
             .fillMaxWidth()
-            .height(96.dp),
+            .height(108.dp),
+        shape = RoundedCornerShape(26.dp),
         level = ZenvoraElevationLevel.LEVEL_1,
         onClick = onClick
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(bg)
-                .border(
-                    width = 1.dp,
-                    color = if (colors.isDark) colors.border.copy(alpha = 0.4f) else category.accentColor.copy(alpha = 0.18f),
-                    shape = ShapeCard
-                )
-                .padding(14.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Circular Frosted Icon Container (matching demo mockup)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .shadow(
+                            elevation = if (isDark) 2.dp else 3.dp,
+                            shape = CircleShape,
+                            ambientColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x141E40AF),
+                            spotColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color(0x0F0F172A)
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            if (isDark) category.accentColor.copy(alpha = 0.18f)
+                            else Color(0x73FFFFFF)
+                        )
+                        .then(
+                            if (isDark) Modifier
+                            else Modifier.border(
+                                width = 1.dp,
+                                color = Color(0xB3FFFFFF),
+                                shape = CircleShape
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(if (colors.isDark) colors.surfaceVariant else Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = category.icon,
-                            contentDescription = category.title,
-                            tint = category.accentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(ShapePill)
-                            .background(category.accentColor.copy(alpha = 0.15f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = "$count",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            ),
-                            color = category.accentColor
-                        )
-                    }
+                    Icon(
+                        imageVector = category.icon,
+                        contentDescription = category.title,
+                        tint = category.accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
-                Column {
+                // Frosted Pill Count Badge (matching demo mockup)
+                Box(
+                    modifier = Modifier
+                        .clip(ShapePill)
+                        .background(
+                            if (isDark) category.accentColor.copy(alpha = 0.20f)
+                            else Color(0x40FFFFFF)
+                        )
+                        .then(
+                            if (isDark) Modifier
+                            else Modifier.border(
+                                width = 1.dp,
+                                color = Color(0x80FFFFFF),
+                                shape = ShapePill
+                            )
+                        )
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                ) {
                     Text(
-                        text = category.title,
-                        style = MaterialTheme.typography.titleSmall.copy(
+                        text = "$count",
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 12.sp
                         ),
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (count == 1) "1 document" else "$count documents",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.sp
-                        ),
-                        color = colors.textSecondary,
-                        maxLines = 1
+                        color = if (isDark) Color.White else category.accentColor
                     )
                 }
+            }
+
+            Column {
+                Text(
+                    text = category.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = if (count == 1) "1 document" else "$count documents",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = colors.textSecondary,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -1256,42 +1698,50 @@ private fun CategoryGridCard(
 
 
 /**
- * Recent Document Row with Thumbnail and Room Favorite Toggle
+ * Recent Document Row with Thumbnail, Star Favorite, and Dropdown Options Menu
  */
 @Composable
 private fun RecentDocumentRow(
     document: DocumentEntity,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
+    onRename: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    onHide: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val colors = ZenvoraTheme.colors
+    var showMenu by remember { mutableStateOf(false) }
 
     val isPdf = document.mimeType.contains("pdf", ignoreCase = true)
 
     ZenvoraCard(
         modifier = modifier.fillMaxWidth(),
         level = ZenvoraElevationLevel.LEVEL_1,
-        onClick = onClick
+        onClick = null
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onClick),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Real Document Thumbnail Preview
                 DocumentThumbnailView(
                     document = document,
-                    width = 46.dp,
-                    height = 54.dp
+                    width = 38.dp,
+                    height = 44.dp
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -1299,14 +1749,14 @@ private fun RecentDocumentRow(
                         text = document.displayName,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 13.5.sp
                         ),
                         color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1317,7 +1767,7 @@ private fun RecentDocumentRow(
                             modifier = Modifier
                                 .clip(ShapePill)
                                 .background(PrimaryAccent.copy(alpha = 0.12f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
                         ) {
                             Text(
                                 text = document.categoryId.replaceFirstChar { it.uppercase() },
@@ -1325,48 +1775,138 @@ private fun RecentDocumentRow(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 10.sp
                                 ),
-                                color = PrimaryAccent
+                                color = PrimaryAccent,
+                                maxLines = 1
                             )
                         }
 
                         Text(
-                            text = "•",
-                            fontSize = 10.sp,
-                            color = colors.textSecondary
-                        )
-
-                        Text(
-                            text = Formatters.formatShortTimestamp(document.createdAt),
+                            text = "${Formatters.formatShortTimestamp(document.createdAt)} • ${Formatters.formatFileSize(document.sizeBytes)}",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = colors.textSecondary
-                        )
-
-                        Text(
-                            text = "•",
-                            fontSize = 10.sp,
-                            color = colors.textSecondary
-                        )
-
-                        Text(
-                            text = Formatters.formatFileSize(document.sizeBytes),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = colors.textSecondary
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            // Star Favorite Toggle
-            IconButton(
-                onClick = onToggleFavorite,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = if (document.isFavorite) Icons.Default.Star else Icons.Outlined.StarOutline,
-                    contentDescription = "Favorite",
-                    tint = if (document.isFavorite) Color(0xFFF59E0B) else colors.textSecondary.copy(alpha = 0.6f),
-                    modifier = Modifier.size(20.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 1. Star Favorite Toggle (Where folder icon used to be)
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = if (document.isFavorite) Icons.Default.Star else Icons.Outlined.StarOutline,
+                        contentDescription = "Favorite",
+                        tint = if (document.isFavorite) Color(0xFFF59E0B) else colors.textSecondary.copy(alpha = 0.6f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // 2. Three Vertical Dots (⋮) (Where star used to be) with DropdownMenu
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Document Options",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        modifier = Modifier.background(colors.surface)
+                    ) {
+                        if (onMoveToFolder != null) {
+                            DropdownMenuItem(
+                                text = { Text("Move to Folder", color = colors.textPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.DriveFileMove,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onMoveToFolder()
+                                }
+                            )
+                        }
+                        if (onRename != null) {
+                            DropdownMenuItem(
+                                text = { Text("Rename", color = colors.textPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onRename()
+                                }
+                            )
+                        }
+                        if (onEdit != null) {
+                            DropdownMenuItem(
+                                text = { Text("Edit / Details", color = colors.textPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onEdit()
+                                }
+                            )
+                        }
+                        if (onHide != null) {
+                            DropdownMenuItem(
+                                text = { Text("Hide in Private Vault", color = colors.textPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onHide()
+                                }
+                            )
+                        }
+                        if (onDelete != null) {
+                            DropdownMenuItem(
+                                text = { Text("Move to Recycle Bin", color = Color(0xFFE11D48)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = Color(0xFFE11D48)
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onDelete()
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1665,3 +2205,173 @@ private fun PrimaryActionCard(
 }
 
 
+
+@Composable
+fun SavedChecklistHomeCard(
+    checklist: SavedChecklist,
+    onOpenPdfViewer: (String) -> Unit,
+    onNavigateToDetail: (String) -> Unit,
+    onDelete: () -> Unit,
+    onToggleItem: (Int) -> Unit = {}
+) {
+    val colors = ZenvoraTheme.colors
+    var expanded by rememberSaveable(checklist.id) { mutableStateOf(false) }
+    val totalCount = checklist.items.size
+    val attachedCount = checklist.items.count { it.isPresent }
+    val progress = if (totalCount > 0) attachedCount.toFloat() / totalCount else 0f
+    val isComplete = attachedCount == totalCount && totalCount > 0
+
+    ZenvoraCard(
+        modifier = Modifier.fillMaxWidth(),
+        level = ZenvoraElevationLevel.LEVEL_1
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { expanded = !expanded }
+                        .padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isComplete) Color(0xFF005C3E).copy(alpha = 0.12f)
+                                else PrimaryAccent.copy(alpha = 0.12f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isComplete) Icons.Default.Check else Icons.Default.Description,
+                            contentDescription = null,
+                            tint = if (isComplete) Color(0xFF005C3E) else PrimaryAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = checklist.title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            ),
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isComplete) "All documents ready ($totalCount of $totalCount)" else "$attachedCount of $totalCount documents ready",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = if (isComplete) Color(0xFF005C3E) else colors.textSecondary
+                        )
+                    }
+
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Delete checklist",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            // Progress bar
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = if (isComplete) Color(0xFF005C3E) else PrimaryAccent,
+                trackColor = if (colors.isDark) Color(0xFF1E2738) else Color(0xFFE2E8F0)
+            )
+
+            // Expanded view of items - Clean interactive to-do checklist
+            if (expanded) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    checklist.items.forEachIndexed { index, item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (item.isPresent) {
+                                        if (colors.isDark) Color(0xFF0F2A1D) else Color(0xFFECFDF5)
+                                    } else {
+                                        if (colors.isDark) Color(0xFF1B2438) else Color(0xFFF8FAFC)
+                                    }
+                                )
+                                .clickable { onToggleItem(index) }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(if (item.isPresent) Color(0xFF005C3E) else Color.Transparent)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (item.isPresent) Color(0xFF005C3E) else colors.textSecondary.copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(5.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (item.isPresent) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (item.isPresent) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontSize = 13.sp
+                                ),
+                                color = colors.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

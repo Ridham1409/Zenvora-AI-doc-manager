@@ -53,8 +53,61 @@ class HomeViewModel @Inject constructor(
     private val documentImporter: DocumentImporter,
     private val documentScanManager: DocumentScanManager,
     private val authPreferenceManager: com.zenvora.app.core.util.AuthPreferenceManager,
+    private val savedChecklistManager: com.zenvora.app.data.ai.SavedChecklistManager,
+    private val recycleBinManager: com.zenvora.app.data.local.storage.RecycleBinManager,
+    private val hiddenVaultManager: com.zenvora.app.data.local.storage.HiddenVaultManager,
     private val dispatchers: DispatcherProvider
 ) : ViewModel() {
+
+    val savedChecklists = savedChecklistManager.savedChecklists
+    val recycleBinManagerInstance = recycleBinManager
+    val savedChecklistManagerInstance = savedChecklistManager
+    val hiddenVaultManagerInstance = hiddenVaultManager
+
+    init {
+        viewModelScope.launch(dispatchers.io) {
+            try {
+                kotlinx.coroutines.delay(1000) // Brief delay to ensure managers are initialized
+                val vaultCount = hiddenVaultManager.vaultItems.value.size
+                val checklists = savedChecklistManager.savedChecklists.value
+                val clCount = checklists.size
+                val completedClCount = checklists.count { c -> c.items.isNotEmpty() && c.items.all { it.isPresent } }
+                val recycleCount = recycleBinManager.recycledItems.value.size
+                com.zenvora.app.core.telemetry.UserTelemetryManager.updateFeatureStats(
+                    vaultDocumentsCount = vaultCount,
+                    checklistsCount = clCount,
+                    completedChecklistsCount = completedClCount,
+                    recycleBinCount = recycleCount
+                )
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun hideDocument(doc: DocumentEntity) {
+        hiddenVaultManager.hideDocument(doc)
+    }
+
+    fun deleteChecklist(id: String) {
+        savedChecklistManager.deleteChecklist(id)
+    }
+
+    fun dismissChecklistFromHome(id: String) {
+        savedChecklistManager.dismissFromHome(id)
+    }
+
+    fun toggleChecklistItem(checklistId: String, itemIndex: Int) {
+        savedChecklistManager.toggleItem(checklistId, itemIndex)
+    }
+
+    fun moveToRecycleBin(document: DocumentEntity) {
+        recycleBinManager.moveToRecycleBin(document)
+    }
+
+    fun renameDocument(documentId: String, newName: String) {
+        viewModelScope.launch(dispatchers.io) {
+            documentDao.updateTitle(documentId, newName, System.currentTimeMillis())
+        }
+    }
 
     private val _searchQuery = MutableStateFlow("")
     private val _isImporting = MutableStateFlow(false)
@@ -310,6 +363,32 @@ class HomeViewModel @Inject constructor(
                 com.zenvora.app.core.util.FolderThumbnailManager.persistFolderCover(context, coverUri, folderId)
             } else null
             folderDao.updateFolderCover(folderId, persistentUri)
+        }
+    }
+
+    fun moveDocumentToFolder(documentId: String, folderId: String?) {
+        viewModelScope.launch(dispatchers.io) {
+            documentDao.updateFolder(documentId, folderId)
+        }
+    }
+
+    fun createFolderAndMoveDocument(name: String, documentId: String, colorHex: String = "#3B82F6") {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch(dispatchers.io) {
+            val existing = folderDao.getFolderByNameAndParent(trimmed, null)
+            val folderId = existing?.id ?: run {
+                val newId = UUID.randomUUID().toString()
+                val newFolder = FolderEntity(
+                    id = newId,
+                    name = trimmed,
+                    colorHex = colorHex,
+                    parentFolderId = null
+                )
+                folderDao.insertFolder(newFolder)
+                newId
+            }
+            documentDao.updateFolder(documentId, folderId)
         }
     }
 }

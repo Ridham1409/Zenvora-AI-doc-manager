@@ -4,6 +4,7 @@ import * as admin from "firebase-admin";
 interface AdminInitResult {
   app: admin.app.App | null;
   auth: admin.auth.Auth | null;
+  firestore: admin.firestore.Firestore | null;
   isConfigured: boolean;
   statusMessage: string;
 }
@@ -25,6 +26,7 @@ export function getFirebaseAdmin(): AdminInitResult {
       cachedInitResult = {
         app,
         auth: admin.auth(app),
+        firestore: admin.firestore(app),
         isConfigured: true,
         statusMessage: "Firebase Admin SDK initialized successfully.",
       };
@@ -53,6 +55,7 @@ export function getFirebaseAdmin(): AdminInitResult {
       cachedInitResult = {
         app,
         auth: admin.auth(app),
+        firestore: admin.firestore(app),
         isConfigured: true,
         statusMessage: "Firebase Admin SDK initialized with service account.",
       };
@@ -69,6 +72,7 @@ export function getFirebaseAdmin(): AdminInitResult {
       cachedInitResult = {
         app,
         auth: admin.auth(app),
+        firestore: admin.firestore(app),
         isConfigured: true,
         statusMessage: "Firebase Admin SDK initialized with Application Default Credentials.",
       };
@@ -80,6 +84,7 @@ export function getFirebaseAdmin(): AdminInitResult {
     cachedInitResult = {
       app: null,
       auth: null,
+      firestore: null,
       isConfigured: false,
       statusMessage:
         "Firebase Admin credentials not configured. Please set FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env.local.",
@@ -91,6 +96,7 @@ export function getFirebaseAdmin(): AdminInitResult {
     cachedInitResult = {
       app: null,
       auth: null,
+      firestore: null,
       isConfigured: false,
       statusMessage: `Failed to initialize Firebase Admin SDK: ${errorMsg}`,
     };

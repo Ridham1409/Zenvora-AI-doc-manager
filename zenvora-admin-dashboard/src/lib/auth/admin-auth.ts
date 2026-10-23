@@ -6,7 +6,7 @@ import { AuthVerificationResult, AdminUser } from "./types";
  * Retrieves the normalized admin emails allowlist from environment variables.
  */
 export function getAdminAllowlist(): string[] {
-  const envEmails = process.env.ADMIN_EMAILS || "";
+  const envEmails = process.env.ADMIN_EMAILS || "ridhambhavnagariya@gmail.com,help@xpeartz.com";
   return envEmails
     .split(",")
     .map((e) => e.trim().toLowerCase())

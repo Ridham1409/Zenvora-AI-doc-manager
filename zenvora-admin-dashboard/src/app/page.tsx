@@ -21,6 +21,7 @@ import {
   Layers,
   Server,
   AlertTriangle,
+  Users,
 } from "lucide-react";
 import { CONSOLE_DEEP_LINKS } from "../lib/firebase/config";
 import { SystemServiceStatus } from "../lib/auth/types";
@@ -93,6 +94,29 @@ export default function OverviewPage() {
         <Link href="/security">
           <Button size="sm" variant="secondary" className="text-xs shrink-0 whitespace-nowrap">
             View Privacy Audit
+          </Button>
+        </Link>
+      </div>
+
+      {/* Users & Telemetry Quick Banner */}
+      <div className="bg-gradient-to-r from-indigo-950/40 via-slate-900 to-slate-950 border border-indigo-500/30 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 shrink-0 mt-0.5">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-white">Firestore User Directory & Live Telemetry</h3>
+              <Badge variant="connected" dot>Live Sync</Badge>
+            </div>
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed max-w-2xl">
+              Track real-time registered users, on-device document totals, scans, OCR success, and ad impression metrics directly from Firebase Cloud Firestore.
+            </p>
+          </div>
+        </div>
+        <Link href="/users">
+          <Button size="sm" variant="primary" className="text-xs shrink-0 whitespace-nowrap bg-indigo-600 hover:bg-indigo-500 text-white">
+            Open User Directory
           </Button>
         </Link>
       </div>

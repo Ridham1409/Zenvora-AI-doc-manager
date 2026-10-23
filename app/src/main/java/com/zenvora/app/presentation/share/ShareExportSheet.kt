@@ -504,7 +504,19 @@ private suspend fun prepareExportFile(
                     pdDoc.close()
                     tempPdf.delete()
                 } else {
-                    tempPdf.renameTo(outputFile)
+                    // Apply Zenvora branding footer for clean shared PDF copy
+                    val branded = com.zenvora.app.core.util.PdfBrandingManager.createBrandedPdfCopy(
+                        context = context,
+                        sourceUriString = tempPdf.absolutePath,
+                        displayName = sourceDoc.displayName
+                    )
+                    if (branded != null && branded.exists()) {
+                        branded.copyTo(outputFile, overwrite = true)
+                        branded.delete()
+                        tempPdf.delete()
+                    } else {
+                        tempPdf.renameTo(outputFile)
+                    }
                 }
             } else {
                 // Image to PDF conversion with sizing
@@ -540,7 +552,19 @@ private suspend fun prepareExportFile(
                     pdDoc.close()
                     tempPdf.delete()
                 } else {
-                    tempPdf.renameTo(outputFile)
+                    // Apply Zenvora branding footer for clean shared PDF copy
+                    val branded = com.zenvora.app.core.util.PdfBrandingManager.createBrandedPdfCopy(
+                        context = context,
+                        sourceUriString = tempPdf.absolutePath,
+                        displayName = sourceDoc.displayName
+                    )
+                    if (branded != null && branded.exists()) {
+                        branded.copyTo(outputFile, overwrite = true)
+                        branded.delete()
+                        tempPdf.delete()
+                    } else {
+                        tempPdf.renameTo(outputFile)
+                    }
                 }
             }
         } else {

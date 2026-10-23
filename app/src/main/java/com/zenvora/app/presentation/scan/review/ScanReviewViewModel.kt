@@ -42,6 +42,7 @@ data class ReviewPage(
     var rotation: Int = 0,
     var filter: ScanFilterMode = ScanFilterMode.DOCUMENT_CLEAN,
     var cropPreset: ScanCropPreset = ScanCropPreset.FULL_FRAME,
+    var keepBackground: Boolean = false,
     var baseBitmap: Bitmap? = null,
     var editedBitmap: Bitmap? = null,
     var thumbnailBitmap: Bitmap? = null
@@ -243,10 +244,29 @@ class ScanReviewViewModel @Inject constructor(
         if (fromIndex in pages.indices && toIndex in pages.indices && fromIndex != toIndex) {
             val item = pages.removeAt(fromIndex)
             pages.add(toIndex, item)
+            ScanSessionRepository.movePage(fromIndex, toIndex)
             _uiState.value = _uiState.value.copy(
                 pages = pages,
                 activePageIndex = toIndex
             )
+        }
+    }
+
+    fun toggleKeepBackground() {
+        val idx = _uiState.value.activePageIndex
+        val pages = _uiState.value.pages.toMutableList()
+        if (idx in pages.indices) {
+            val page = pages[idx]
+            val newKeep = !page.keepBackground
+            pages[idx] = page.copy(keepBackground = newKeep)
+            val baseFile = if (newKeep && page.rawOriginalFile != null && page.rawOriginalFile.exists()) {
+                page.rawOriginalFile
+            } else {
+                page.sourceFile
+            }
+            pages[idx].baseBitmap = ImageOrientationHelper.decodeOrientedBitmap(baseFile)
+            _uiState.value = _uiState.value.copy(pages = pages)
+            processActivePage(idx)
         }
     }
 

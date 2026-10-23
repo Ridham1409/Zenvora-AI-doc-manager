@@ -50,6 +50,8 @@ data class SettingsUiState(
     val hideInAppSwitcher: Boolean = true,
     val autoCategorize: Boolean = true,
     val autoRename: Boolean = true,
+    val defaultSaveFolderPath: String = "Android / Documents / Zenvora",
+    val defaultSaveFolderUri: String? = null,
 
     // Local Backup & Restore state
     val isBackupRunning: Boolean = false,
@@ -89,6 +91,7 @@ class SettingsViewModel @Inject constructor(
             isBiometricAvailable = biometricAuthManager.isBiometricHardwareAvailable(),
             userName = authPreferenceManager.customDisplayName.value
                 ?: firebaseAuthRepository.currentUser?.displayName
+                ?: firebaseAuthRepository.currentUser?.email?.substringBefore('@')?.replaceFirstChar { it.uppercase() }
                 ?: firebaseAuthRepository.currentUser?.phoneNumber
                 ?: "Zenvora User",
             userEmail = firebaseAuthRepository.currentUser?.email
@@ -101,6 +104,14 @@ class SettingsViewModel @Inject constructor(
                 ?: firebaseAuthRepository.currentUser?.photoUrl?.toString(),
             authMethod = firebaseAuthRepository.userAuthMethod,
             isUserSignedIn = firebaseAuthRepository.isUserSignedIn || authPreferenceManager.isSignedIn.value,
+            defaultSaveFolderPath = try {
+                context.getSharedPreferences(PREFS_STORAGE, Context.MODE_PRIVATE)
+                    .getString(KEY_DEFAULT_SAVE_FOLDER_PATH, DEFAULT_FOLDER_DISPLAY) ?: DEFAULT_FOLDER_DISPLAY
+            } catch (_: Exception) { DEFAULT_FOLDER_DISPLAY },
+            defaultSaveFolderUri = try {
+                context.getSharedPreferences(PREFS_STORAGE, Context.MODE_PRIVATE)
+                    .getString(KEY_DEFAULT_SAVE_FOLDER_URI, null)
+            } catch (_: Exception) { null },
             suggestedBackupFileName = backupManager.generateBackupFileName()
         )
     )
@@ -121,6 +132,7 @@ class SettingsViewModel @Inject constructor(
                     it.copy(
                         userName = authPreferenceManager.customDisplayName.value
                             ?: user?.displayName
+                            ?: user?.email?.substringBefore('@')?.replaceFirstChar { it.uppercase() }
                             ?: user?.phoneNumber
                             ?: "Zenvora User",
                         userEmail = user?.email ?: user?.phoneNumber ?: "Private On-Device Account",
@@ -205,6 +217,14 @@ class SettingsViewModel @Inject constructor(
         authPreferenceManager.savePin(pin)
         _uiState.update { it.copy(appLockEnabled = true) }
     }
+
+    fun verifyMainAppPin(pin: String): Boolean = authPreferenceManager.verifyPin(pin)
+
+    fun saveVaultPin(pin: String) = authPreferenceManager.saveVaultPin(pin)
+
+    fun isVaultPinSameAsAppPin(pin: String): Boolean = authPreferenceManager.isVaultPinSameAsAppPin(pin)
+
+    fun isVaultPinSet(): Boolean = authPreferenceManager.isVaultPinSet.value
 
     fun toggleBiometric() {
         val next = !_uiState.value.biometricEnabled
@@ -398,6 +418,40 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setDefaultSaveFolder(uri: Uri) {
+        val displayPath = formatFolderDisplayPath(uri)
+        try {
+            context.getSharedPreferences(PREFS_STORAGE, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_DEFAULT_SAVE_FOLDER_URI, uri.toString())
+                .putString(KEY_DEFAULT_SAVE_FOLDER_PATH, displayPath)
+                .apply()
+        } catch (_: Exception) {}
+        _uiState.update {
+            it.copy(
+                defaultSaveFolderUri = uri.toString(),
+                defaultSaveFolderPath = displayPath
+            )
+        }
+    }
+
+    private fun formatFolderDisplayPath(uri: Uri): String {
+        val raw = Uri.decode(uri.toString())
+        val docSegment = Uri.decode(uri.lastPathSegment ?: "")
+        return when {
+            raw.contains("primary:") -> {
+                val sub = raw.substringAfter("primary:").trim('/')
+                if (sub.isNotBlank()) "Storage / " + sub.replace("/", " / ") else "Internal Storage"
+            }
+            docSegment.contains(":") -> {
+                val sub = docSegment.substringAfter(":").trim('/')
+                if (sub.isNotBlank()) "Storage / " + sub.replace("/", " / ") else "Internal Storage"
+            }
+            docSegment.isNotBlank() -> docSegment.replace("/", " / ")
+            else -> "Selected Folder"
+        }
+    }
+
     private fun getDirSize(dir: File): Long {
         if (!dir.exists()) return 0L
         return try {
@@ -408,5 +462,12 @@ class SettingsViewModel @Inject constructor(
         } catch (_: Exception) {
             0L
         }
+    }
+
+    companion object {
+        private const val PREFS_STORAGE = "zenvora_storage_prefs"
+        private const val KEY_DEFAULT_SAVE_FOLDER_PATH = "key_default_save_folder_path"
+        private const val KEY_DEFAULT_SAVE_FOLDER_URI = "key_default_save_folder_uri"
+        private const val DEFAULT_FOLDER_DISPLAY = "Android / Documents / Zenvora"
     }
 }

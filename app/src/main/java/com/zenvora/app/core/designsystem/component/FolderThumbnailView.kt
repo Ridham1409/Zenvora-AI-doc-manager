@@ -33,7 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
 import java.io.File
 
 /**
@@ -132,33 +132,13 @@ fun FolderThumbnailView(
         contentAlignment = Alignment.Center
     ) {
         if (isAccessible && !coverUri.isNullOrBlank()) {
-            SubcomposeAsyncImage(
+            AsyncImage(
                 model = coverUri,
                 contentDescription = "$folderName Cover",
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(shape),
-                contentScale = ContentScale.Crop,
-                loading = {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = defaultIcon,
-                            contentDescription = null,
-                            tint = folderColor,
-                            modifier = Modifier.size(iconSize)
-                        )
-                    }
-                },
-                error = {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = defaultIcon,
-                            contentDescription = null,
-                            tint = folderColor,
-                            modifier = Modifier.size(iconSize)
-                        )
-                    }
-                }
+                contentScale = ContentScale.Crop
             )
         } else {
             Icon(

@@ -27,4 +27,6 @@ node_modules/
 security-audit/
 *.jks
 *.keystore
+live_device_screen*.png
+*.tsbuildinfo
 

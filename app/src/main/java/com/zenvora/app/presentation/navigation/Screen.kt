@@ -42,7 +42,7 @@ sealed class Screen(
 
     data object ZenAi : Screen(
         route = "zen_ai",
-        title = "Zen AI",
+        title = "Xpeartz",
         unselectedIcon = Icons.Filled.AutoAwesome,
         selectedIcon = Icons.Filled.AutoAwesome
     )
@@ -87,10 +87,11 @@ sealed class Screen(
     }
 
     data object PdfEditor : Screen(
-        route = "pdf_editor/{documentId}",
+        route = "pdf_editor/{documentId}?initialPage={initialPage}",
         title = "PDF Editor"
     ) {
-        fun createRoute(documentId: String) = "pdf_editor/${java.net.URLEncoder.encode(documentId, "UTF-8")}"
+        fun createRoute(documentId: String, initialPage: Int = 0) =
+            "pdf_editor/${java.net.URLEncoder.encode(documentId, "UTF-8")}?initialPage=$initialPage"
     }
 
     data object SmartScanner : Screen(
@@ -161,7 +162,13 @@ sealed class Screen(
         fun createRoute(phoneNumber: String) = "otp_verification/${android.net.Uri.encode(phoneNumber)}"
     }
 
+    data object PrivateVault : Screen(
+        route = "private_vault",
+        title = "Private Vault"
+    )
+
     companion object {
-        val bottomNavItems = listOf(Home, Documents, ZenAi, Settings)
+        val bottomNavItems: List<Screen>
+            get() = listOf(Home, Documents, ZenAi, Settings)
     }
 }

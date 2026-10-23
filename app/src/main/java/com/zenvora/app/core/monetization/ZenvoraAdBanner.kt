@@ -1,19 +1,10 @@
 package com.zenvora.app.core.monetization
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,11 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
@@ -34,13 +23,14 @@ import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 
 /**
- * Standardized, privacy-first advertisement banner for Zenvora.
+ * Standardized, privacy-first advertisement banner for Zenvora with 3-Tier Waterfall
+ * (High Floor -> Medium Floor -> All Prices).
  *
- * Integrates Google Mobile Ads SDK (AdMob) with strict test-first guarantees:
- * - Uses official Google Test Banner Ad Unit ID during development and verification.
- * - Enforces screen placement policies (refuses to render on prohibited screens like PDF viewer, PIN, or backup).
- * - Zero document keywords, paths, OCR snippets, or metadata ever passed to ad requests.
- * - Prevents recomposition thrashing by isolating AdView instance in AndroidView factory.
+ * Strict Display Rules:
+ * - Only renders the real Google AdMob banner when it has successfully loaded.
+ * - Completely collapses to 0.dp height when loading, failed, or when inventory is unavailable.
+ * - Zero placeholder boxes, zero dark/black rectangles, zero borders, and zero fake labels.
+ * - Fully isolated from document contents and OCR metadata.
  */
 @Composable
 fun ZenvoraAdBanner(
@@ -52,100 +42,63 @@ fun ZenvoraAdBanner(
     }
 
     var isAdLoaded by remember { mutableStateOf(false) }
-    var adLoadError by remember { mutableStateOf<String?>(null) }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF131B2E).copy(alpha = 0.85f))
-            .border(0.5.dp, Color(0xFF384A6E).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-            .padding(8.dp),
+            .then(
+                if (isAdLoaded) {
+                    Modifier.wrapContentHeight()
+                } else {
+                    Modifier
+                        .height(0.dp)
+                        .clipToBounds()
+                        .alpha(0f)
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Privacy-Preserving Ad Badge Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF202B42))
-                            .border(0.5.dp, Color(0xFF384A6E), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "AD",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF94A3B8)
-                            )
-                        )
+        AndroidView(
+            modifier = Modifier
+                .fillMaxWidth()
+                .requiredHeight(50.dp),
+            factory = { ctx ->
+                val tiers = AdMobConfig.getBannerWaterfallUnitIds()
+                var currentTierIndex = 0
+
+                fun loadTier(adView: AdView, tierIndex: Int) {
+                    if (tierIndex >= tiers.size) {
+                        isAdLoaded = false
+                        return
                     }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = if (AdMobConfig.isTestMode) "Test Ad Unit • AdMob" else "Sponsored",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFCBD5E1)
-                        )
-                    )
+                    adView.adUnitId = tiers[tierIndex]
+                    adView.loadAd(AdRequest.Builder().build())
                 }
 
-                Text(
-                    text = "Zero Data Sharing",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        color = Color(0xFF64748B)
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Real Google Mobile Ads Banner
-            AndroidView(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                factory = { ctx ->
-                    AdView(ctx).apply {
-                        setAdSize(AdSize.BANNER)
-                        adUnitId = AdMobConfig.getActiveBannerAdUnitId()
-                        adListener = object : AdListener() {
-                            override fun onAdLoaded() {
-                                isAdLoaded = true
-                                adLoadError = null
-                            }
-
-                            override fun onAdFailedToLoad(loadAdError: LoadAdError) {
-                                isAdLoaded = false
-                                adLoadError = loadAdError.message
-                            }
+                AdView(ctx).apply {
+                    setAdSize(AdSize.BANNER)
+                    adListener = object : AdListener() {
+                        override fun onAdLoaded() {
+                            isAdLoaded = true
+                            com.zenvora.app.core.telemetry.UserTelemetryManager.incrementAdImpression()
                         }
 
-                        // Build sanitized ad request (asserting zero doc leakage via AdPrivacyGuard)
-                        AdPrivacyGuard.assertZeroDocumentLeakage(emptyMap())
-                        val request = AdRequest.Builder().build()
-                        loadAd(request)
+                        override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                            currentTierIndex++
+                            if (currentTierIndex < tiers.size) {
+                                loadTier(this@apply, currentTierIndex)
+                            } else {
+                                isAdLoaded = false
+                            }
+                        }
                     }
-                },
-                update = { /* Avoid reload cycles on recomposition */ }
-            )
-        }
+
+                    // Strict privacy assertion: zero document data leakage
+                    AdPrivacyGuard.assertZeroDocumentLeakage(emptyMap())
+                    loadTier(this, 0)
+                }
+            },
+            update = { /* Avoid reload cycles on recomposition */ }
+        )
     }
 }

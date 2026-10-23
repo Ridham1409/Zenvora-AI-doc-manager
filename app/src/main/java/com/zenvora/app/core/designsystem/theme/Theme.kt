@@ -138,6 +138,16 @@ fun ZenvoraTheme(
     if (!view.isInEditMode && activity != null) {
         SideEffect {
             val window = activity.window
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            val windowBg = if (darkTheme) {
+                android.graphics.Color.parseColor("#070B16")
+            } else {
+                android.graphics.Color.parseColor("#A1D0FE")
+            }
+            window.decorView.setBackgroundColor(windowBg)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowBg))
+            WindowCompat.setDecorFitsSystemWindows(window, false)
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme

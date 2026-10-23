@@ -21,6 +21,8 @@ import com.zenvora.app.presentation.auth.unlock.UnlockScreen
 import com.zenvora.app.presentation.detail.DocumentDetailScreen
 import com.zenvora.app.presentation.documents.DocumentsScreen
 import com.zenvora.app.presentation.home.HomeScreen
+import com.zenvora.app.presentation.home.PrivateVaultScreen
+import com.zenvora.app.data.local.storage.HiddenVaultManager
 import com.zenvora.app.presentation.pdfviewer.PdfViewerScreen
 import com.zenvora.app.presentation.settings.SettingsScreen
 import com.zenvora.app.presentation.splash.SplashScreen
@@ -40,6 +42,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 
 @Composable
 fun ZenvoraNavHost(
@@ -47,39 +51,169 @@ fun ZenvoraNavHost(
     modifier: Modifier = Modifier,
     authPreferenceManager: AuthPreferenceManager? = null,
     scanPreferences: ScanPreferences? = null,
-    documentScanManager: DocumentScanManager? = null
+    documentScanManager: DocumentScanManager? = null,
+    hiddenVaultManager: HiddenVaultManager? = null,
+    onOpenDrawer: () -> Unit = {},
+    onOpenChecklists: () -> Unit = {},
+    onOpenRecycleBin: () -> Unit = {},
+    onOpenHiddenVault: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val authManager = authPreferenceManager ?: remember { AuthPreferenceManager(context) }
     val scanPrefs = scanPreferences ?: remember { ScanPreferences(context) }
 
+    val getTabOrder: (String?) -> Int? = { route ->
+        when {
+            route == Screen.Home.route -> 0
+            route?.startsWith("documents") == true -> 1
+            route == Screen.ZenAi.route -> 2
+            route == Screen.Settings.route -> 3
+            else -> null
+        }
+    }
+
+    val initialDestination = remember {
+        when {
+            !authManager.isOnboardingDone.value -> Screen.Onboarding.route
+            !authManager.isSignedIn.value -> Screen.SignIn.route
+            authManager.isAppLockEnabled.value && authManager.isPinSet.value -> Screen.Unlock.route
+            else -> Screen.Home.route
+        }
+    }
+
     NavHost(
         navController = navController,
-        startDestination = Screen.Splash.route,
+        startDestination = initialDestination,
         modifier = modifier,
         enterTransition = {
-            slideInHorizontally(
-                initialOffsetX = { (it * 0.12f).toInt() },
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(durationMillis = 280))
+            val fromTab = getTabOrder(initialState.destination.route)
+            val toTab = getTabOrder(targetState.destination.route)
+            when {
+                // Switching between bottom tabs: Natural horizontal slide based on tab order
+                fromTab != null && toTab != null -> {
+                    if (toTab > fromTab) {
+                        slideInHorizontally(
+                            initialOffsetX = { it },
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        ) + fadeIn(animationSpec = tween(durationMillis = 200))
+                    } else {
+                        slideInHorizontally(
+                            initialOffsetX = { -it },
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        ) + fadeIn(animationSpec = tween(durationMillis = 200))
+                    }
+                }
+                // Opening Plus / Scanner Screen: Smooth slide-up from bottom
+                targetState.destination.route?.startsWith("smart_scanner") == true -> {
+                    slideInVertically(
+                        initialOffsetY = { it },
+                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 200))
+                }
+                // Forward navigation into sub-destinations (Detail, Viewer, etc.): Slide in from right
+                else -> {
+                    slideInHorizontally(
+                        initialOffsetX = { (it * 0.90f).toInt() },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 200))
+                }
+            }
         },
         exitTransition = {
-            slideOutHorizontally(
-                targetOffsetX = { (-it * 0.12f).toInt() },
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(durationMillis = 220))
+            val fromTab = getTabOrder(initialState.destination.route)
+            val toTab = getTabOrder(targetState.destination.route)
+            when {
+                // Switching between bottom tabs: Current tab slides away
+                fromTab != null && toTab != null -> {
+                    if (toTab > fromTab) {
+                        slideOutHorizontally(
+                            targetOffsetX = { -it },
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        ) + fadeOut(animationSpec = tween(durationMillis = 200))
+                    } else {
+                        slideOutHorizontally(
+                            targetOffsetX = { it },
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        ) + fadeOut(animationSpec = tween(durationMillis = 200))
+                    }
+                }
+                // Navigating to scanner: underlying screen stays steady under the slide-up
+                targetState.destination.route?.startsWith("smart_scanner") == true -> {
+                    fadeOut(animationSpec = tween(durationMillis = 200))
+                }
+                // Navigating forward to sub-destination: current screen subtly pushes left (parallax)
+                else -> {
+                    slideOutHorizontally(
+                        targetOffsetX = { (-it * 0.25f).toInt() },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 200))
+                }
+            }
         },
         popEnterTransition = {
-            slideInHorizontally(
-                initialOffsetX = { (-it * 0.12f).toInt() },
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(durationMillis = 280))
+            val fromTab = getTabOrder(initialState.destination.route)
+            val toTab = getTabOrder(targetState.destination.route)
+            when {
+                // Popping between bottom tabs
+                fromTab != null && toTab != null -> {
+                    if (toTab > fromTab) {
+                        slideInHorizontally(
+                            initialOffsetX = { it },
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        ) + fadeIn(animationSpec = tween(durationMillis = 200))
+                    } else {
+                        slideInHorizontally(
+                            initialOffsetX = { -it },
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        ) + fadeIn(animationSpec = tween(durationMillis = 200))
+                    }
+                }
+                // Returning from scanner
+                initialState.destination.route?.startsWith("smart_scanner") == true -> {
+                    fadeIn(animationSpec = tween(durationMillis = 220))
+                }
+                // Returning back from sub-destination: previous screen smoothly returns from left parallax
+                else -> {
+                    slideInHorizontally(
+                        initialOffsetX = { (-it * 0.25f).toInt() },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 200))
+                }
+            }
         },
         popExitTransition = {
-            slideOutHorizontally(
-                targetOffsetX = { (it * 0.12f).toInt() },
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(durationMillis = 220))
+            val fromTab = getTabOrder(initialState.destination.route)
+            val toTab = getTabOrder(targetState.destination.route)
+            when {
+                // Popping between bottom tabs
+                fromTab != null && toTab != null -> {
+                    if (toTab > fromTab) {
+                        slideOutHorizontally(
+                            targetOffsetX = { -it },
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        ) + fadeOut(animationSpec = tween(durationMillis = 200))
+                    } else {
+                        slideOutHorizontally(
+                            targetOffsetX = { it },
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        ) + fadeOut(animationSpec = tween(durationMillis = 200))
+                    }
+                }
+                // Dismissing scanner: slides down to bottom
+                initialState.destination.route?.startsWith("smart_scanner") == true -> {
+                    slideOutVertically(
+                        targetOffsetY = { it },
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 180))
+                }
+                // Top screen smoothly slides back out to the right (natural reverse animation)
+                else -> {
+                    slideOutHorizontally(
+                        targetOffsetX = { (it * 0.90f).toInt() },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 200))
+                }
+            }
         }
     ) {
         composable(Screen.Splash.route) {
@@ -117,7 +251,14 @@ fun ZenvoraNavHost(
                 },
                 onOpenSmartScanner = {
                     navController.navigate(Screen.SmartScanner.createRoute())
-                }
+                },
+                onNavigateToSettings = {
+                    navController.navigate(Screen.Settings.route)
+                },
+                onOpenDrawer = onOpenDrawer,
+                onOpenChecklists = onOpenChecklists,
+                onOpenRecycleBin = onOpenRecycleBin,
+                onOpenHiddenVault = onOpenHiddenVault
             )
         }
 
@@ -128,6 +269,12 @@ fun ZenvoraNavHost(
                 },
                 onOpenPdfViewer = { docId ->
                     navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                },
+                onLaunchScanner = {
+                    navController.navigate(Screen.SmartScanner.route)
+                },
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }
@@ -167,6 +314,16 @@ fun ZenvoraNavHost(
                 onOpenPdfViewer = { docId ->
                     navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
+                onNavigateToSettings = {
+                    navController.navigate(Screen.Settings.route)
+                },
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Home.route) { inclusive = true }
+                        }
+                    }
+                },
                 initialCategoryId = categoryId,
                 initialFolderId = folderId
             )
@@ -182,6 +339,20 @@ fun ZenvoraNavHost(
                 },
                 onNavigateToSetPassword = {
                     navController.navigate(Screen.SetPassword.route)
+                },
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Home.route) { inclusive = true }
+                        }
+                    }
+                },
+                onStartTour = {
+                    com.zenvora.app.core.util.OnboardingTourManager.startTourManually()
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.Home.route) { inclusive = false }
+                        launchSingleTop = true
+                    }
                 }
             )
         }
@@ -200,6 +371,9 @@ fun ZenvoraNavHost(
                 },
                 onOpenPdfViewer = { docId ->
                     navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                },
+                onOpenPdfEditor = { docId ->
+                    navController.navigate(Screen.PdfEditor.createRoute(docId, 0))
                 }
             )
         }
@@ -219,8 +393,8 @@ fun ZenvoraNavHost(
                 onOpenFullViewer = { docId ->
                     navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
-                onOpenPdfEditor = { docId ->
-                    navController.navigate(Screen.PdfEditor.createRoute(docId))
+                onOpenPdfEditor = { docId, pageIndex ->
+                    navController.navigate(Screen.PdfEditor.createRoute(docId, pageIndex))
                 }
             )
         }
@@ -271,6 +445,10 @@ fun ZenvoraNavHost(
             arguments = listOf(
                 navArgument("documentId") {
                     type = NavType.StringType
+                },
+                navArgument("initialPage") {
+                    type = NavType.IntType
+                    defaultValue = 0
                 }
             )
         ) {
@@ -383,9 +561,26 @@ fun ZenvoraNavHost(
                     }
                 },
                 onVerifyPin = { authManager.verifyPin(it) },
+                onForgotPassword = {
+                    navController.navigate(Screen.SignIn.route)
+                },
                 isBiometricEnabled = authManager.isBiometricEnabled.value,
                 targetPinLength = authManager.getStoredPinLength()
             )
+        }
+
+        composable(Screen.PrivateVault.route) {
+            val vaultManager = hiddenVaultManager
+            if (vaultManager != null) {
+                PrivateVaultScreen(
+                    authPreferenceManager = authManager,
+                    hiddenVaultManager = vaultManager,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenPdfViewer = { docId ->
+                        navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    }
+                )
+            }
         }
 
         composable(Screen.ScanPermission.route) {

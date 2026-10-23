@@ -503,7 +503,7 @@ fun SmartScanReviewSheet(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "100% on-device image processing. Scans never leave your device.",
+                    text = "Private on-device image processing. Your documents stay safe on your device.",
                     fontSize = 12.sp,
                     color = Color(0xFF007751),
                     fontWeight = FontWeight.Medium

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,6 +96,7 @@ import com.zenvora.app.core.designsystem.theme.StatusSuccess
 import com.zenvora.app.core.designsystem.theme.ZenvoraElectricBlue
 import com.zenvora.app.core.designsystem.theme.ZenvoraSpacing
 import com.zenvora.app.core.designsystem.theme.getCategoryAccentColor
+import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.util.DocumentShareManager
 import com.zenvora.app.core.util.Formatters
 import com.zenvora.app.core.util.PdfThumbnailHelper
@@ -104,6 +106,7 @@ import com.zenvora.app.core.util.PdfThumbnailHelper
 fun DocumentDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenPdfViewer: (String) -> Unit,
+    onOpenPdfEditor: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DocumentDetailViewModel = hiltViewModel()
 ) {
@@ -143,7 +146,9 @@ fun DocumentDetailScreen(
             }
 
             Column(
-                modifier = modifier.fillMaxSize(),
+                modifier = modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Top App Bar
@@ -172,6 +177,13 @@ fun DocumentDetailScreen(
                                 imageVector = if (doc.isFavorite) Icons.Default.Star else Icons.Outlined.StarBorder,
                                 contentDescription = "Favorite",
                                 tint = if (doc.isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onOpenPdfEditor(doc.id) }) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit Document",
+                                tint = MaterialTheme.colorScheme.onBackground
                             )
                         }
                         IconButton(
@@ -287,12 +299,13 @@ fun DocumentDetailScreen(
                         }
                     }
 
-                    // PRIMARY ACTION BUTTONS (Open, Share, OCR, Rename)
+                    // PRIMARY ACTION BUTTONS (Open, OCR, Rename)
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            // 1. OPEN Button
                             Button(
                                 onClick = {
                                     if (isPdf) {
@@ -315,7 +328,7 @@ fun DocumentDetailScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = ZenvoraElectricBlue),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
-                                    .weight(1.1f)
+                                    .weight(1f)
                                     .height(44.dp)
                             ) {
                                 Icon(
@@ -333,39 +346,16 @@ fun DocumentDetailScreen(
                                 )
                             }
 
-                            // SHARE Button
+                            // 2. OCR Button (triggers Interstitial Ad + opens OCR dialog)
                             OutlinedButton(
                                 onClick = {
-                                    DocumentShareManager.shareDocument(
+                                    com.zenvora.app.core.monetization.AdMobInterstitialManager.showInterstitialAd(
                                         context = context,
-                                        uriString = doc.uriString,
-                                        mimeType = doc.mimeType,
-                                        displayName = doc.displayName
+                                        contextTag = "ocr_button_click",
+                                        force = false
                                     )
+                                    showOcrDialog = true
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier
-                                    .weight(1.1f)
-                                    .height(44.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Share",
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-
-                            // OCR Button
-                            OutlinedButton(
-                                onClick = { showOcrDialog = true },
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
@@ -381,12 +371,13 @@ fun DocumentDetailScreen(
                                 Text(
                                     text = "OCR",
                                     fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
 
-                            // RENAME Button
+                            // 3. RENAME Button
                             OutlinedButton(
                                 onClick = {
                                     renameInput = doc.displayName
@@ -394,12 +385,22 @@ fun DocumentDetailScreen(
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(44.dp)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
-                                    contentDescription = "Rename",
+                                    contentDescription = null,
                                     modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Rename",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -739,7 +740,11 @@ fun DocumentDetailScreen(
                 ImageViewerDialog(
                     uriString = doc.uriString,
                     title = doc.displayName,
-                    onDismiss = { showImageViewer = false }
+                    onDismiss = { showImageViewer = false },
+                    onEdit = {
+                        showImageViewer = false
+                        onOpenPdfEditor(doc.id)
+                    }
                 )
             }
         }
@@ -750,7 +755,8 @@ fun DocumentDetailScreen(
 private fun ImageViewerDialog(
     uriString: String,
     title: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit = {}
 ) {
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -825,6 +831,13 @@ private fun ImageViewerDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit Image",
+                        tint = Color.White
+                    )
+                }
                 if (scale > 1.05f) {
                     TextButton(onClick = {
                         scale = 1f

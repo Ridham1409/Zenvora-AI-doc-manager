@@ -50,6 +50,9 @@ interface DocumentDao {
     @Query("UPDATE documents SET is_favorite = :isFavorite WHERE id = :id")
     suspend fun setFavorite(id: String, isFavorite: Boolean)
 
+    @Query("UPDATE documents SET folder_id = :folderId, modified_at = :timestamp WHERE id = :id")
+    suspend fun updateFolder(id: String, folderId: String?, timestamp: Long = System.currentTimeMillis())
+
     @Query("UPDATE documents SET category_id = :categoryId, confidence_score = 1.0 WHERE id = :id")
     suspend fun updateCategory(id: String, categoryId: String)
 

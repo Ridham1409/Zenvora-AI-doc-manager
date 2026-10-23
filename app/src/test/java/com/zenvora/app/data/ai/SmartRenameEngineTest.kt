@@ -33,10 +33,8 @@ class SmartRenameEngineTest {
         val suggestion = engine.suggestRename(doc)
 
         assertEquals("Driving Licence", suggestion.detectedType)
-        assertEquals("Ridham_Bhavnagariya", suggestion.detectedEntity)
-        assertEquals("Driving_Licence_Ridham_Bhavnagariya.pdf", suggestion.suggestedName)
+        assertEquals("Driving Licence.pdf", suggestion.suggestedName)
         assertTrue(suggestion.rationale.contains("Driving Licence"))
-        assertTrue(suggestion.rationale.contains("Ridham Bhavnagariya"))
     }
 
     @Test
@@ -57,8 +55,7 @@ class SmartRenameEngineTest {
         val suggestion = engine.suggestRename(doc)
 
         assertEquals("Electricity Bill", suggestion.detectedType)
-        assertTrue(suggestion.suggestedName.startsWith("Electricity_Bill_"))
-        assertTrue(suggestion.suggestedName.endsWith(".pdf"))
+        assertEquals("Electricity Bill.pdf", suggestion.suggestedName)
     }
 
     @Test
@@ -93,7 +90,7 @@ class SmartRenameEngineTest {
 
         val suggestion = engine.suggestRename(docJpg)
         assertTrue(suggestion.suggestedName.endsWith(".jpg"))
-        assertEquals("Voter_ID_Aarav_Patel.jpg", suggestion.suggestedName)
+        assertEquals("Voter ID.jpg", suggestion.suggestedName)
     }
 
     @Test

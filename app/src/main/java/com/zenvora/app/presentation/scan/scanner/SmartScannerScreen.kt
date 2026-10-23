@@ -12,15 +12,22 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -33,6 +40,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -160,6 +171,13 @@ object ScanSessionRepository {
         }
     }
 
+    fun movePage(fromIndex: Int, toIndex: Int) {
+        if (fromIndex in pages.indices && toIndex in pages.indices && fromIndex != toIndex) {
+            val item = pages.removeAt(fromIndex)
+            pages.add(toIndex, item)
+        }
+    }
+
     fun replacePage(
         index: Int,
         newFile: File,
@@ -282,10 +300,17 @@ fun SmartScannerScreen(
     var isPaused by remember { mutableStateOf(controller.isPaused) }
     var torchMode by remember { mutableStateOf(controller.torchMode) }
 
+    val haptic = LocalHapticFeedback.current
+
     var detectedBoundary by remember { mutableStateOf(DetectedBoundary.EMPTY) }
     var isCapturing by remember { mutableStateOf(false) }
+    var isShutterFlashing by remember { mutableStateOf(false) }
     var previewWidth by remember { mutableFloatStateOf(0f) }
     var previewHeight by remember { mutableFloatStateOf(0f) }
+
+    // Tap-to-focus state
+    var focusTarget by remember { mutableStateOf<Offset?>(null) }
+    var focusRingAlpha by remember { mutableFloatStateOf(0f) }
 
     // CameraX instance references
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -295,6 +320,24 @@ fun SmartScannerScreen(
     DisposableEffect(Unit) {
         onDispose {
             analysisExecutor.shutdown()
+        }
+    }
+
+    // Auto-fade focus ring after tap
+    LaunchedEffect(focusTarget) {
+        if (focusTarget != null) {
+            focusRingAlpha = 1f
+            kotlinx.coroutines.delay(1000)
+            focusRingAlpha = 0f
+            focusTarget = null
+        }
+    }
+
+    // Shutter flash reset
+    LaunchedEffect(isShutterFlashing) {
+        if (isShutterFlashing) {
+            kotlinx.coroutines.delay(100)
+            isShutterFlashing = false
         }
     }
 
@@ -318,12 +361,40 @@ fun SmartScannerScreen(
         }
     }
 
+    // Continuous Document Focus Metering when stabilizing
+    LaunchedEffect(scannerState) {
+        if (scannerState == ScannerState.STABILIZING && camera != null && previewWidth > 0f && previewHeight > 0f) {
+            try {
+                val center = detectedBoundary.center
+                val previewCenter = ScannerCoordinateMapper.mapImagePointToPreview(
+                    imagePoint = center,
+                    viewWidth = previewWidth,
+                    viewHeight = previewHeight,
+                    imageWidth = detectedBoundary.frameWidth.toFloat().coerceAtLeast(1f),
+                    imageHeight = detectedBoundary.frameHeight.toFloat().coerceAtLeast(1f),
+                    isFitCenter = true
+                )
+                val factory = SurfaceOrientedMeteringPointFactory(previewWidth, previewHeight)
+                val point = factory.createPoint(previewCenter.x * previewWidth, previewCenter.y * previewHeight)
+                val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+                    .setAutoCancelDuration(2, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                camera?.cameraControl?.startFocusAndMetering(action)
+            } catch (_: Exception) {}
+        }
+    }
+
     // Capture execution logic
     fun executeCapture() {
         if (isCapturing || controller.state == ScannerState.REVIEW_PAGE) return
         val capture = imageCapture ?: return
 
         isCapturing = true
+        isShutterFlashing = true
+        try {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        } catch (_: Exception) {}
+
         val snapshotBoundary = detectedBoundary
         val currentViewW = previewWidth
         val currentViewH = previewHeight
@@ -352,40 +423,31 @@ fun SmartScannerScreen(
                                 // 2. Perspective correction if authentic full boundary detected
                                 val isSafeToCrop = snapshotBoundary.isDetected &&
                                         snapshotBoundary.corners.size == 4 &&
-                                        snapshotBoundary.isValidCandidate &&
-                                        currentViewW > 0f && currentViewH > 0f
+                                        snapshotBoundary.isValidCandidate
 
-                                val previewCorners = if (isSafeToCrop && snapshotBoundary.frameWidth > 0 && snapshotBoundary.frameHeight > 0) {
+                                val previewCorners = if (isSafeToCrop && snapshotBoundary.frameWidth > 0 && snapshotBoundary.frameHeight > 0 && currentViewW > 0f && currentViewH > 0f) {
                                     ScannerCoordinateMapper.mapImageCornersToPreview(
                                         corners = snapshotBoundary.corners,
                                         viewWidth = currentViewW,
                                         viewHeight = currentViewH,
                                         imageWidth = snapshotBoundary.frameWidth.toFloat(),
-                                        imageHeight = snapshotBoundary.frameHeight.toFloat()
+                                        imageHeight = snapshotBoundary.frameHeight.toFloat(),
+                                        isFitCenter = true
                                     )
                                 } else {
                                     snapshotBoundary.corners
                                 }
 
                                 val finalBitmap = if (isSafeToCrop) {
-                                    val mappedCorners = ScannerCoordinateMapper.mapPreviewCornersToImage(
-                                        corners = previewCorners,
-                                        viewWidth = currentViewW,
-                                        viewHeight = currentViewH,
-                                        imageWidth = orientedBitmap.width.toFloat(),
-                                        imageHeight = orientedBitmap.height.toFloat()
-                                    )
-                                    // Expand corners slightly (1.02x) from center to avoid clipping edge content
-                                    val polyCenter = Offset(
-                                        x = (mappedCorners[0].x + mappedCorners[1].x + mappedCorners[2].x + mappedCorners[3].x) / 4f,
-                                        y = (mappedCorners[0].y + mappedCorners[1].y + mappedCorners[2].y + mappedCorners[3].y) / 4f
-                                    )
-                                    val expandedCorners = mappedCorners.map { pt ->
+                                    // Corners are normalized 0..1 in upright 4:3 sensor space.
+                                    // Expand corners slightly (1.5%) from centroid to avoid clipping printed margins.
+                                    val polyCenter = snapshotBoundary.center
+                                    val expandedCorners = snapshotBoundary.corners.map { pt ->
                                         val dx = pt.x - polyCenter.x
                                         val dy = pt.y - polyCenter.y
                                         Offset(
-                                            x = (polyCenter.x + dx * 1.02f).coerceIn(0f, 1f),
-                                            y = (polyCenter.y + dy * 1.02f).coerceIn(0f, 1f)
+                                            x = (polyCenter.x + dx * 1.015f).coerceIn(0f, 1f),
+                                            y = (polyCenter.y + dy * 1.015f).coerceIn(0f, 1f)
                                         )
                                     }
                                     val cornerFloats = floatArrayOf(
@@ -399,7 +461,7 @@ fun SmartScannerScreen(
                                     orientedBitmap
                                 }
 
-                                ImageOrientationHelper.saveBitmapNormalized(finalBitmap, outputFile)
+                                ImageOrientationHelper.saveBitmapNormalized(finalBitmap, outputFile, quality = 95)
 
                                 val thumbScale = 240f / maxOf(finalBitmap.width, finalBitmap.height)
                                 val thumb = Bitmap.createScaledBitmap(
@@ -504,79 +566,142 @@ fun SmartScannerScreen(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // 1. CameraX PreviewView
-        AndroidView(
-            factory = { ctx ->
-                PreviewView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    scaleType = PreviewView.ScaleType.FILL_CENTER
-
-                    val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                    cameraProviderFuture.addListener({
-                        val cameraProvider = cameraProviderFuture.get()
-
-                        val preview = Preview.Builder().build().also {
-                            it.setSurfaceProvider(surfaceProvider)
-                        }
-
-                        val capture = ImageCapture.Builder()
-                            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+        // 1. CameraX PreviewView with Tap-to-Focus
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(previewWidth, previewHeight) {
+                    detectTapGestures { offset ->
+                        val cam = camera ?: return@detectTapGestures
+                        focusTarget = offset
+                        val factory = SurfaceOrientedMeteringPointFactory(
+                            if (previewWidth > 0f) previewWidth else 1080f,
+                            if (previewHeight > 0f) previewHeight else 1920f
+                        )
+                        val point = factory.createPoint(offset.x, offset.y)
+                        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+                            .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS)
                             .build()
-                        imageCapture = capture
+                        cam.cameraControl.startFocusAndMetering(action)
+                    }
+                }
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    PreviewView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        // FIT_CENTER ensures 100% full sensor FOV with NO center zoom distortion (fixes 10cm vs 15cm bug)
+                        scaleType = PreviewView.ScaleType.FIT_CENTER
 
-                        val analysis = ImageAnalysis.Builder()
-                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                            .build()
-                            .also { imageAnalysis ->
-                                imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                                    try {
-                                        if (isCapturing || controller.state == ScannerState.REVIEW_PAGE || controller.state == ScannerState.CAPTURING) {
-                                            return@setAnalyzer
-                                        }
-                                        val boundary = detector.analyzeFrame(imageProxy)
+                        val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                        cameraProviderFuture.addListener({
+                            val cameraProvider = cameraProviderFuture.get()
 
-                                        // Post update to Compose state on Main thread
-                                        ContextCompat.getMainExecutor(ctx).execute {
+                            val previewResolutionSelector = ResolutionSelector.Builder()
+                                .setAspectRatioStrategy(
+                                    AspectRatioStrategy(
+                                        AspectRatio.RATIO_4_3,
+                                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                                    )
+                                )
+                                .build()
+
+                            val preview = Preview.Builder()
+                                .setResolutionSelector(previewResolutionSelector)
+                                .build().also {
+                                    it.setSurfaceProvider(surfaceProvider)
+                                }
+
+                            // Request maximum sensor resolution (12MP/48MP/50MP) with high-quality multi-frame processing
+                            val captureResolutionSelector = ResolutionSelector.Builder()
+                                .setAspectRatioStrategy(
+                                    AspectRatioStrategy(
+                                        AspectRatio.RATIO_4_3,
+                                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                                    )
+                                )
+                                .setResolutionStrategy(
+                                    ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY
+                                )
+                                .build()
+
+                            val capture = ImageCapture.Builder()
+                                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                                .setResolutionSelector(captureResolutionSelector)
+                                .build()
+                            imageCapture = capture
+
+                            // Crisp 1280x960 resolution for boundary analysis and motion detection
+                            val analysisResolutionSelector = ResolutionSelector.Builder()
+                                .setAspectRatioStrategy(
+                                    AspectRatioStrategy(
+                                        AspectRatio.RATIO_4_3,
+                                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                                    )
+                                )
+                                .setResolutionStrategy(
+                                    ResolutionStrategy(
+                                        android.util.Size(1280, 960),
+                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                                    )
+                                )
+                                .build()
+
+                            val analysis = ImageAnalysis.Builder()
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .setResolutionSelector(analysisResolutionSelector)
+                                .build()
+                                .also { imageAnalysis ->
+                                    imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                                        try {
                                             if (isCapturing || controller.state == ScannerState.REVIEW_PAGE || controller.state == ScannerState.CAPTURING) {
-                                                return@execute
+                                                return@setAnalyzer
                                             }
-                                            detectedBoundary = boundary
-                                            controller.processFrame(boundary) {
-                                                executeCapture()
+                                            val boundary = detector.analyzeFrame(imageProxy)
+
+                                            // Post update to Compose state on Main thread
+                                            ContextCompat.getMainExecutor(ctx).execute {
+                                                if (isCapturing || controller.state == ScannerState.REVIEW_PAGE || controller.state == ScannerState.CAPTURING) {
+                                                    return@execute
+                                                }
+                                                detectedBoundary = boundary
+                                                controller.processFrame(boundary) {
+                                                    executeCapture()
+                                                }
+                                                scannerState = controller.state
+                                                stabilityProgress = controller.stabilityProgress
                                             }
-                                            scannerState = controller.state
-                                            stabilityProgress = controller.stabilityProgress
+                                        } finally {
+                                            imageProxy.close()
                                         }
-                                    } finally {
-                                        imageProxy.close()
                                     }
                                 }
+
+                            val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+
+                            try {
+                                cameraProvider.unbindAll()
+                                camera = cameraProvider.bindToLifecycle(
+                                    lifecycleOwner,
+                                    cameraSelector,
+                                    preview,
+                                    capture,
+                                    analysis
+                                )
+                            } catch (e: Exception) {
+                                Toast.makeText(ctx, "Failed to initialize camera: ${e.message}", Toast.LENGTH_SHORT).show()
                             }
+                        }, ContextCompat.getMainExecutor(ctx))
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
-                        val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-
-                        try {
-                            cameraProvider.unbindAll()
-                            camera = cameraProvider.bindToLifecycle(
-                                lifecycleOwner,
-                                cameraSelector,
-                                preview,
-                                capture,
-                                analysis
-                            )
-                        } catch (e: Exception) {
-                            Toast.makeText(ctx, "Failed to initialize camera: ${e.message}", Toast.LENGTH_SHORT).show()
-                        }
-                    }, ContextCompat.getMainExecutor(ctx))
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // 2. Detection Overlay (Draws glowing outline around detected boundary)
+        // 2. Detection Overlay (Draws glowing outline around detected boundary & tap focus indicator)
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val canvasW = constraints.maxWidth.toFloat()
             val canvasH = constraints.maxHeight.toFloat()
@@ -605,7 +730,8 @@ fun SmartScannerScreen(
                             viewWidth = canvasW,
                             viewHeight = canvasH,
                             imageWidth = detectedBoundary.frameWidth.toFloat(),
-                            imageHeight = detectedBoundary.frameHeight.toFloat()
+                            imageHeight = detectedBoundary.frameHeight.toFloat(),
+                            isFitCenter = true
                         )
                     } else {
                         corners
@@ -667,6 +793,73 @@ fun SmartScannerScreen(
                     // Bottom-Left corner bracket
                     drawLine(outlineColor, p3, p3 + Offset(bracketLen, 0f), bracketStroke.width)
                     drawLine(outlineColor, p3, p3 + Offset(0f, -bracketLen), bracketStroke.width)
+                }
+
+                // Tap-to-focus visual bracket indicator
+                if (focusTarget != null && focusRingAlpha > 0.05f) {
+                    val target = focusTarget!!
+                    val boxSize = 56.dp.toPx()
+                    drawRoundRect(
+                        color = Color(0xFFFBBF24).copy(alpha = focusRingAlpha),
+                        topLeft = Offset(target.x - boxSize / 2f, target.y - boxSize / 2f),
+                        size = androidx.compose.ui.geometry.Size(boxSize, boxSize),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        // Shutter flash animation (tactile visual feedback on photo snap)
+        AnimatedVisibility(
+            visible = isShutterFlashing,
+            enter = fadeIn(tween(30)),
+            exit = fadeOut(tween(140))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White)
+            )
+        }
+
+        // Processing high-res scan overlay
+        if (isCapturing) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF1E293B).copy(alpha = 0.95f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = Color(0xFF38BDF8),
+                            strokeWidth = 2.5.dp
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column {
+                            Text(
+                                text = "Enhancing Scan...",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "Straightening & high-res output",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
             }
         }

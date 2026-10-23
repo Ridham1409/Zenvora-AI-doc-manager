@@ -1,5 +1,4 @@
 <resources>
     <string name="app_name">Zenvora</string>
     <string name="tagline">Documents, understood.</string>
-    <string name="default_web_client_id">199365697765-demo.apps.googleusercontent.com</string>
 </resources>

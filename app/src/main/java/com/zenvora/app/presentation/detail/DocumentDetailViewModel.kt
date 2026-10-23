@@ -34,6 +34,7 @@ class DocumentDetailViewModel @Inject constructor(
     private val categoryDao: CategoryDao,
     private val fileStorageManager: FileStorageManager,
     private val storageManager: com.zenvora.app.data.local.storage.DocumentStorageManager,
+    private val recycleBinManager: com.zenvora.app.data.local.storage.RecycleBinManager,
     private val ocrEngine: OcrEngine,
     private val dispatchers: DispatcherProvider,
     savedStateHandle: SavedStateHandle
@@ -87,13 +88,8 @@ class DocumentDetailViewModel @Inject constructor(
 
     fun deleteDocument(onDeleted: () -> Unit) {
         val current = uiState.value.document ?: return
-        viewModelScope.launch(dispatchers.io) {
-            storageManager.deleteDocumentStorage(current)
-            fileStorageManager.deleteFile(current.uriString)
-            documentDao.deleteDocument(current)
-            launch(dispatchers.main) {
-                onDeleted()
-            }
+        recycleBinManager.moveToRecycleBin(current) {
+            onDeleted()
         }
     }
 
@@ -112,6 +108,7 @@ class DocumentDetailViewModel @Inject constructor(
                 }
                 val result = ocrEngine.analyzeDocument(uri).getOrNull()
                 if (result != null && result.extractedText.isNotBlank()) {
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.incrementOcrSuccess()
                     val updated = current.copy(
                         extractedText = result.extractedText,
                         confidenceScore = result.confidenceScore,
