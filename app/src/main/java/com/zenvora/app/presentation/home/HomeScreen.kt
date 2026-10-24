@@ -361,52 +361,60 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // 1. Notification Bell Button (Towards the Center / Logo)
+                        // 1. Notification Bell Button (Towards the Center / Logo - Unclipped Outer Box)
                         Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .shadow(
-                                    elevation = if (isDark) 4.dp else 6.dp,
-                                    shape = CircleShape,
-                                    ambientColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color(0x202563EB),
-                                    spotColor = if (isDark) Color.Black.copy(alpha = 0.6f) else Color(0x180F172A)
-                                )
-                                .clip(CircleShape)
-                                .background(
-                                    if (isDark) {
-                                        Brush.verticalGradient(listOf(Color(0x66162238), Color(0x4D0E1729)))
-                                    } else {
-                                        Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x38FFFFFF)))
-                                    }
-                                )
-                                .then(
-                                    if (isDark) {
-                                        Modifier
-                                    } else {
-                                        Modifier.border(
-                                            width = 1.2.dp,
-                                            brush = Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0x66FFFFFF))),
-                                            shape = CircleShape
-                                        )
-                                    }
-                                )
-                                .clickable { onNavigateToNotifications() },
+                            modifier = Modifier.size(44.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                painter = androidx.compose.ui.res.painterResource(id = com.zenvora.app.R.drawable.ic_notification_bell),
-                                contentDescription = "Notifications",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .shadow(
+                                        elevation = if (isDark) 4.dp else 6.dp,
+                                        shape = CircleShape,
+                                        ambientColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color(0x202563EB),
+                                        spotColor = if (isDark) Color.Black.copy(alpha = 0.6f) else Color(0x180F172A)
+                                    )
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isDark) {
+                                            Brush.verticalGradient(listOf(Color(0x66162238), Color(0x4D0E1729)))
+                                        } else {
+                                            Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x38FFFFFF)))
+                                        }
+                                    )
+                                    .then(
+                                        if (isDark) {
+                                            Modifier
+                                        } else {
+                                            Modifier.border(
+                                                width = 1.2.dp,
+                                                brush = Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0x66FFFFFF))),
+                                                shape = CircleShape
+                                            )
+                                        }
+                                    )
+                                    .clickable { onNavigateToNotifications() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = androidx.compose.ui.res.painterResource(id = com.zenvora.app.R.drawable.ic_notification_bell),
+                                    contentDescription = "Notifications",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            // Solid Red Notification Badge (Unclipped, Crisp, Never Cut Off)
                             if (unreadNotifsCount > 0) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .offset(x = 2.dp, y = (-2).dp)
-                                        .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                                        .offset(x = 6.dp, y = (-5).dp)
+                                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                                         .clip(CircleShape)
                                         .background(Color(0xFFEF4444))
+                                        .border(1.5.dp, if (isDark) Color(0xFF0F172A) else Color.White, CircleShape)
                                         .padding(horizontal = 4.dp, vertical = 1.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -414,7 +422,7 @@ fun HomeScreen(
                                         text = if (unreadNotifsCount > 9) "9+" else unreadNotifsCount.toString(),
                                         color = Color.White,
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.ExtraBold,
                                         lineHeight = 12.sp
                                     )
                                 }
@@ -584,40 +592,37 @@ fun HomeScreen(
                     item {
                         DefaultPdfPromptCard(
                             onSetDefault = {
-                                try {
-                                    val sampleFile = java.io.File(context.cacheDir, "sample_preview.pdf")
-                                    if (!sampleFile.exists()) {
-                                        val minimalPdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]>>endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000052 00000 n \n0000000105 00000 n \ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n178\n%%EOF\n"
-                                        sampleFile.writeText(minimalPdf, Charsets.ISO_8859_1)
-                                    }
-                                    val contentUri = androidx.core.content.FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.fileprovider",
-                                        sampleFile
-                                    )
-                                    val viewIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                        setDataAndType(contentUri, "application/pdf")
-                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                    context.startActivity(android.content.Intent.createChooser(viewIntent, "Set Zenvora as Default PDF Reader"))
-                                } catch (_: Exception) {
+                                val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                                     try {
-                                        val settingsIntent = android.content.Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS).apply {
+                                        android.content.Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS).apply {
                                             data = android.net.Uri.parse("package:${context.packageName}")
+                                            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
                                         }
-                                        context.startActivity(settingsIntent)
                                     } catch (_: Exception) {
-                                        try {
-                                            val settingsIntent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
-                                            context.startActivity(settingsIntent)
-                                        } catch (_: Exception) {
-                                            val appSettings = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                data = android.net.Uri.fromParts("package", context.packageName, null)
-                                            }
-                                            context.startActivity(appSettings)
+                                        android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+                                            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
                                         }
                                     }
+                                } else {
+                                    try {
+                                        android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+                                            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                        }
+                                    } catch (_: Exception) {
+                                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            data = android.net.Uri.parse("package:${context.packageName}")
+                                            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                        }
+                                    }
+                                }
+                                try {
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {
+                                    val fallback = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = android.net.Uri.parse("package:${context.packageName}")
+                                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                    }
+                                    context.startActivity(fallback)
                                 }
                             },
                             onDismiss = {

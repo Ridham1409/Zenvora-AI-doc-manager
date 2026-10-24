@@ -137,7 +137,7 @@ class MainActivity : FragmentActivity() {
                 val incomingDocId by _incomingDocId.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(incomingDocId) {
                     incomingDocId?.let { docId ->
-                        navController.navigate(Screen.PdfPageGallery.createRoute(docId)) {
+                        navController.navigate(Screen.PdfViewer.createRoute(docId)) {
                             launchSingleTop = true
                         }
                         _incomingDocId.value = null

@@ -67,6 +67,11 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.zenvora.app.presentation.ai.ZenAiChatSheet
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCut
@@ -225,6 +230,9 @@ fun PdfViewerScreen(
     // In-Document Search State
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var showZenAiSheet by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showToolsBar by remember { mutableStateOf(false) }
 
     ZenvoraBackground {
         Box(modifier = modifier.fillMaxSize()) {
@@ -265,70 +273,49 @@ fun PdfViewerScreen(
                     },
                     actions = {
                         state.document?.let { doc ->
-                            // Favorite Toggle
-                            IconButton(onClick = viewModel::toggleFavorite) {
-                                Icon(
-                                    imageVector = if (doc.isFavorite) Icons.Default.Star else Icons.Outlined.StarOutline,
-                                    contentDescription = "Favorite",
-                                    tint = if (doc.isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-
-                            // View / Extract OCR Text
-                            if (!doc.extractedText.isNullOrBlank()) {
-                                IconButton(onClick = { showOcrSheet = true }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Description,
-                                        contentDescription = "View Extracted Text",
-                                        tint = PrimaryAccent
-                                    )
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = { viewModel.extractOcr(context) },
-                                    enabled = !state.isExtractingOcr
-                                ) {
-                                    if (state.isExtractingOcr) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = PrimaryAccent
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Default.DocumentScanner,
-                                            contentDescription = "Extract Text (OCR)",
-                                            tint = PrimaryAccent
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Convert PDF to Images
-                            if (state.pageCount > 0) {
-                                IconButton(onClick = { viewModel.convertToImages(context) }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Image,
-                                        contentDescription = "Convert PDF to Images",
-                                        tint = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
-                            }
-
-                            // Export to Device (SAF)
-                            IconButton(
+                            // 1. Prominent "Ask AI" Google Drive / ChatGPT style Action Pill
+                            Surface(
                                 onClick = {
-                                    exportLauncher.launch(doc.displayName)
-                                }
+                                    if (doc.extractedText.isNullOrBlank()) {
+                                        viewModel.extractOcr(context)
+                                    }
+                                    showZenAiSheet = true
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = PrimaryAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, PrimaryAccent.copy(alpha = 0.5f)),
+                                modifier = Modifier.padding(end = 4.dp)
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = "Ask with AI",
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Ask AI",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PrimaryAccent
+                                    )
+                                }
+                            }
+
+                            // 2. Edit PDF Button
+                            IconButton(onClick = { onOpenPdfEditor(doc.id) }) {
                                 Icon(
-                                    imageVector = Icons.Default.Download,
-                                    contentDescription = "Export to Device",
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit PDF",
                                     tint = MaterialTheme.colorScheme.onBackground
                                 )
                             }
 
-                            // Share
+                            // 3. Share Button
                             IconButton(
                                 onClick = {
                                     DocumentShareManager.shareDocument(
@@ -346,17 +333,79 @@ fun PdfViewerScreen(
                                 )
                             }
 
-                            // Open Advanced PDF Editor
-                            IconButton(
-                                onClick = {
-                                    onOpenPdfEditor(doc.id)
+                            // 4. More Options Dropdown Menu
+                            Box {
+                                IconButton(onClick = { showMoreMenu = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More Options",
+                                        tint = MaterialTheme.colorScheme.onBackground
+                                    )
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Edit PDF",
-                                    tint = PrimaryAccent
-                                )
+                                DropdownMenu(
+                                    expanded = showMoreMenu,
+                                    onDismissRequest = { showMoreMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (showToolsBar) "Hide Quick Tools Bar" else "Show Quick Tools Bar") },
+                                        leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showToolsBar = !showToolsBar
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Search in Document") },
+                                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showSearchBar = !showSearchBar
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Export to Device") },
+                                        leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            exportLauncher.launch(doc.displayName)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (doc.isFavorite) "Remove from Favorites" else "Add to Favorites") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (doc.isFavorite) Icons.Default.Star else Icons.Outlined.StarOutline,
+                                                contentDescription = null,
+                                                tint = if (doc.isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onBackground
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            viewModel.toggleFavorite()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("View Extracted Text (OCR)") },
+                                        leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            if (doc.extractedText.isNullOrBlank()) {
+                                                viewModel.extractOcr(context)
+                                            }
+                                            showOcrSheet = true
+                                        }
+                                    )
+                                    if (state.pageCount > 0) {
+                                        DropdownMenuItem(
+                                            text = { Text("Convert PDF to Images") },
+                                            leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                                            onClick = {
+                                                showMoreMenu = false
+                                                viewModel.convertToImages(context)
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     },
@@ -580,7 +629,7 @@ fun PdfViewerScreen(
                 }
 
                 // Bottom Action Toolbar (Horizontally scrollable with 11 tools)
-                if (!state.isLoading && state.errorMessage == null) {
+                if (showToolsBar && !state.isLoading && state.errorMessage == null) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -971,6 +1020,14 @@ fun PdfViewerScreen(
                         }
                     },
                     confirmButton = {}
+                )
+            }
+
+            // Zen AI Conversational Sheet for This PDF
+            if (showZenAiSheet) {
+                ZenAiChatSheet(
+                    onDismissRequest = { showZenAiSheet = false },
+                    onOpenDocument = { /* Already viewing */ }
                 )
             }
 

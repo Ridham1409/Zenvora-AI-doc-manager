@@ -248,7 +248,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.ReviewDocuments.route)
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
                 onOpenSmartScanner = {
                     navController.navigate(Screen.SmartScanner.createRoute())
@@ -278,7 +278,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
                 onLaunchScanner = {
                     navController.navigate(Screen.SmartScanner.route)
@@ -295,7 +295,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 }
             )
         }
@@ -322,7 +322,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.DocumentDetail.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
                 onNavigateToSettings = {
                     navController.navigate(Screen.Settings.route)
@@ -380,7 +380,7 @@ fun ZenvoraNavHost(
                     navController.popBackStack()
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
                 onOpenPdfEditor = { docId ->
                     navController.navigate(Screen.PdfEditor.createRoute(docId, 0))
@@ -587,8 +587,8 @@ fun ZenvoraNavHost(
                     hiddenVaultManager = vaultManager,
                     onNavigateBack = { navController.popBackStack() },
                     onOpenPdfViewer = { docId ->
-                        navController.navigate(Screen.PdfPageGallery.createRoute(docId))
-                    }
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                }
                 )
             }
         }

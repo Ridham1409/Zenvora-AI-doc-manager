@@ -338,7 +338,7 @@ class PdfViewerViewModel @Inject constructor(
                         val pageW = page.width
                         val pageH = page.height
 
-                        val effectiveWidth = targetWidth.coerceIn(360, 2400)
+                        val effectiveWidth = (targetWidth * 1.8f).toInt().coerceIn(1080, 2400)
                         val scale = effectiveWidth.toFloat() / pageW.toFloat()
                         val targetHeight = (pageH * scale).toInt().coerceAtLeast(100)
 
