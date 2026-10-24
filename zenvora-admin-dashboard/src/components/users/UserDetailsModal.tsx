@@ -22,6 +22,8 @@ import {
   Star,
   Hourglass,
   Layers,
+  Bell,
+  BellOff,
 } from "lucide-react";
 import { UserTelemetryItem } from "../../lib/services/user-telemetry-store";
 import { Badge } from "../ui/Badge";
@@ -279,6 +281,28 @@ export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProp
               <Sparkles className="w-3.5 h-3.5" />
               <span>{user.zenAiQuestionsCount} Zen AI Questions</span>
             </span>
+            {user.isDefaultPdfViewer ? (
+              <span className="px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                <span>Default PDF Viewer Set</span>
+              </span>
+            ) : (
+              <span className="px-3 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                <span>Not Default PDF Viewer</span>
+              </span>
+            )}
+            {user.hasNotificationPermission || user.fcmToken ? (
+              <span className="px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 flex items-center gap-1.5">
+                <Bell className="w-3.5 h-3.5" />
+                <span>Notifications Enabled</span>
+              </span>
+            ) : (
+              <span className="px-3 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 flex items-center gap-1.5">
+                <BellOff className="w-3.5 h-3.5" />
+                <span>Notifications Disabled</span>
+              </span>
+            )}
           </div>
 
           {/* Technical UID */}

@@ -37,6 +37,7 @@ export interface UserTelemetryItem {
   isPremium: boolean;
   hasReviewedOnPlayStore: boolean;
   isDefaultPdfViewer?: boolean;
+  hasNotificationPermission?: boolean;
   fcmToken?: string;
 }
 
@@ -147,6 +148,7 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           isPremium: Boolean(d.isPremium || false),
           hasReviewedOnPlayStore: Boolean(d.hasReviewedOnPlayStore || false),
           isDefaultPdfViewer: Boolean(d.isDefaultPdfViewer || false),
+          hasNotificationPermission: Boolean(d.hasNotificationPermission !== undefined ? d.hasNotificationPermission : Boolean(d.fcmToken)),
           fcmToken: d.fcmToken || undefined,
         });
       });

@@ -5,7 +5,7 @@ import * as admin from "firebase-admin";
 export const dynamic = "force-dynamic";
 
 interface SendNotificationBody {
-  targetType: "all" | "inactive" | "specific";
+  targetType: "all" | "inactive" | "not_default_pdf" | "no_permission" | "specific";
   targetUserIds?: string[];
   title: string;
   body: string;
@@ -47,7 +47,8 @@ export async function POST(request: NextRequest) {
         chunks.push(targetUserIds.slice(i, i + 30));
       }
       // For specific users query
-      usersQuery = firestore.collection("users").where(admin.firestore.FieldPath.documentId(), "in", chunks[0]);
+      // Handled via in-memory filter
+      usersQuery = firestore.collection("users");
     }
 
     const snapshot = await usersQuery.get();
@@ -71,8 +72,19 @@ export async function POST(request: NextRequest) {
       if (!fcmToken) return; // Skip users without token
 
       if (targetType === "inactive") {
-        // Only target inactive users (no activity in 7+ days)
         if (now - lastActiveAt >= sevenDaysMs) {
+          recipients.push({ uid: doc.id, fcmToken, displayName });
+        }
+      } else if (targetType === "not_default_pdf") {
+        if (u.isDefaultPdfViewer !== true) {
+          recipients.push({ uid: doc.id, fcmToken, displayName });
+        }
+      } else if (targetType === "no_permission") {
+        if (u.hasNotificationPermission !== true) {
+          recipients.push({ uid: doc.id, fcmToken, displayName });
+        }
+      } else if (targetType === "specific") {
+        if (!targetUserIds || targetUserIds.includes(doc.id)) {
           recipients.push({ uid: doc.id, fcmToken, displayName });
         }
       } else {

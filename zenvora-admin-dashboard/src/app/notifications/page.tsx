@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Bell,
   Send,
@@ -12,6 +12,10 @@ import {
   CheckCircle2,
   Search,
   Filter,
+  FileText,
+  BellOff,
+  Phone,
+  Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
@@ -19,12 +23,17 @@ interface UserOption {
   id: string;
   displayName: string;
   email?: string;
+  phoneNumber?: string;
   hasFcmToken: boolean;
+  isDefaultPdfViewer?: boolean;
+  hasNotificationPermission?: boolean;
   lastActiveAt?: number;
 }
 
 export default function NotificationsPage() {
-  const [targetType, setTargetType] = useState<"all" | "inactive" | "specific">("all");
+  const [targetType, setTargetType] = useState<
+    "all" | "inactive" | "not_default_pdf" | "no_permission" | "specific"
+  >("all");
   const [title, setTitle] = useState("Your documents are safe with Zenvora 🛡️");
   const [body, setBody] = useState("Hey {{name}}, don't forget to organize your latest receipts and documents today!");
   const [actionType, setActionType] = useState<"general" | "reminder" | "security" | "update">("reminder");
@@ -33,6 +42,7 @@ export default function NotificationsPage() {
   const [users, setUsers] = useState<UserOption[]>([]);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [searchUserQuery, setSearchUserQuery] = useState("");
+  const [userListFilter, setUserListFilter] = useState<"all" | "not_default_pdf" | "no_permission" | "has_token">("all");
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [resultMessage, setResultMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -46,10 +56,13 @@ export default function NotificationsPage() {
         if (res.ok) {
           const data = await res.json();
           const items: UserOption[] = (data.users || []).map((u: any) => ({
-            id: u.id,
-            displayName: u.customDisplayName || u.displayName || u.email?.split("@")[0] || "User " + u.id.slice(0, 5),
+            id: u.uid || u.id,
+            displayName: u.customDisplayName || u.displayName || u.name || u.email?.split("@")[0] || "User " + (u.uid || u.id).slice(0, 5),
             email: u.email,
+            phoneNumber: u.phoneNumber || "",
             hasFcmToken: Boolean(u.fcmToken),
+            isDefaultPdfViewer: Boolean(u.isDefaultPdfViewer),
+            hasNotificationPermission: Boolean(u.hasNotificationPermission !== undefined ? u.hasNotificationPermission : Boolean(u.fcmToken)),
             lastActiveAt: u.lastActiveAt,
           }));
           setUsers(items);
@@ -62,6 +75,30 @@ export default function NotificationsPage() {
     }
     fetchUsers();
   }, []);
+
+  const notDefaultPdfUsers = useMemo(() => users.filter((u) => !u.isDefaultPdfViewer), [users]);
+  const noPermissionUsers = useMemo(() => users.filter((u) => !u.hasNotificationPermission), [users]);
+  const inactiveUsers = useMemo(() => {
+    const now = Date.now();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    return users.filter((u) => u.lastActiveAt && now - u.lastActiveAt >= sevenDaysMs);
+  }, [users]);
+
+  const applyPresetTemplate = (type: "default_pdf" | "permission" | "security") => {
+    if (type === "default_pdf") {
+      setTitle("⚡ Set Zenvora as Default PDF Viewer");
+      setBody("Hey {{name}}, make Zenvora your default PDF viewer to open documents instantly with 5ms zero lag!");
+      setActionType("update");
+    } else if (type === "permission") {
+      setTitle("🔔 Stay updated with Zenvora");
+      setBody("Hey {{name}}, enable notifications so you never miss important document updates and security alerts!");
+      setActionType("reminder");
+    } else {
+      setTitle("🛡️ Keep your documents organized");
+      setBody("Hey {{name}}, don't forget to organize and encrypt your latest receipts and documents in Zenvora today!");
+      setActionType("security");
+    }
+  };
 
   const handleSend = async () => {
     if (!title.trim() || !body.trim()) {
@@ -113,15 +150,44 @@ export default function NotificationsPage() {
     }
   };
 
-  const filteredUsers = users.filter((u) => {
-    const q = searchUserQuery.toLowerCase();
-    return u.displayName.toLowerCase().includes(q) || (u.email && u.email.toLowerCase().includes(q));
-  });
+  const filteredUsers = useMemo(() => {
+    let result = users;
+
+    if (userListFilter === "not_default_pdf") {
+      result = result.filter((u) => !u.isDefaultPdfViewer);
+    } else if (userListFilter === "no_permission") {
+      result = result.filter((u) => !u.hasNotificationPermission);
+    } else if (userListFilter === "has_token") {
+      result = result.filter((u) => u.hasFcmToken);
+    }
+
+    if (searchUserQuery.trim()) {
+      const q = searchUserQuery.toLowerCase().trim();
+      result = result.filter(
+        (u) =>
+          u.displayName.toLowerCase().includes(q) ||
+          (u.email && u.email.toLowerCase().includes(q)) ||
+          (u.phoneNumber && u.phoneNumber.includes(q))
+      );
+    }
+
+    return result;
+  }, [users, userListFilter, searchUserQuery]);
 
   const toggleUserSelection = (userId: string) => {
     setSelectedUserIds((prev) =>
       prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
     );
+  };
+
+  const selectAllFiltered = () => {
+    const filteredIds = filteredUsers.map((u) => u.id);
+    const allSelected = filteredIds.every((id) => selectedUserIds.includes(id));
+    if (allSelected) {
+      setSelectedUserIds((prev) => prev.filter((id) => !filteredIds.includes(id)));
+    } else {
+      setSelectedUserIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
+    }
   };
 
   return (
@@ -130,7 +196,7 @@ export default function NotificationsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-            <Bell className="w-7 h-7 text-zenvora-cyan" />
+            <Bell className="w-7 h-7 text-cyan-400" />
             Push Notification Command Center
           </h1>
           <p className="text-sm text-slate-400 mt-1">
@@ -162,74 +228,155 @@ export default function NotificationsPage() {
           {/* Target Audience Selector */}
           <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 backdrop-blur-sm space-y-4">
             <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-              1. Choose Target Audience
+              1. Choose Target Audience Segment
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
               <button
                 type="button"
                 onClick={() => setTargetType("all")}
-                className={`p-4 rounded-xl border text-left transition-all ${
+                className={`p-3.5 rounded-xl border text-left transition-all ${
                   targetType === "all"
                     ? "bg-blue-600/20 border-blue-500 text-white shadow-lg shadow-blue-500/10"
                     : "bg-slate-800/40 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                 }`}
               >
-                <Users className="w-5 h-5 mb-2 text-blue-400" />
-                <div className="font-semibold text-sm">All Users</div>
-                <div className="text-xs text-slate-400 mt-0.5">Broadcast to entire user base</div>
+                <Users className="w-4 h-4 mb-1.5 text-blue-400" />
+                <div className="font-semibold text-xs text-white">All Users ({users.length})</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">Broadcast to entire user base</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTargetType("not_default_pdf");
+                  applyPresetTemplate("default_pdf");
+                }}
+                className={`p-3.5 rounded-xl border text-left transition-all ${
+                  targetType === "not_default_pdf"
+                    ? "bg-amber-600/20 border-amber-500 text-white shadow-lg shadow-amber-500/10"
+                    : "bg-slate-800/40 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                }`}
+              >
+                <FileText className="w-4 h-4 mb-1.5 text-amber-400" />
+                <div className="font-semibold text-xs text-amber-300">
+                  ❌ Not Default PDF ({notDefaultPdfUsers.length})
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">Prompt users to set Zenvora as default</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTargetType("no_permission");
+                  applyPresetTemplate("permission");
+                }}
+                className={`p-3.5 rounded-xl border text-left transition-all ${
+                  targetType === "no_permission"
+                    ? "bg-rose-600/20 border-rose-500 text-white shadow-lg shadow-rose-500/10"
+                    : "bg-slate-800/40 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                }`}
+              >
+                <BellOff className="w-4 h-4 mb-1.5 text-rose-400" />
+                <div className="font-semibold text-xs text-rose-300">
+                  ⚠️ Blocked / Missing ({noPermissionUsers.length})
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">Users who haven't granted permission</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setTargetType("inactive")}
-                className={`p-4 rounded-xl border text-left transition-all ${
+                className={`p-3.5 rounded-xl border text-left transition-all ${
                   targetType === "inactive"
-                    ? "bg-amber-600/20 border-amber-500 text-white shadow-lg shadow-amber-500/10"
+                    ? "bg-violet-600/20 border-violet-500 text-white shadow-lg shadow-violet-500/10"
                     : "bg-slate-800/40 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                 }`}
               >
-                <Clock className="w-5 h-5 mb-2 text-amber-400" />
-                <div className="font-semibold text-sm">Inactive Users</div>
-                <div className="text-xs text-slate-400 mt-0.5">7+ days inactive retention</div>
+                <Clock className="w-4 h-4 mb-1.5 text-violet-400" />
+                <div className="font-semibold text-xs text-white">Inactive 7d+ ({inactiveUsers.length})</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">Re-engage silent users</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setTargetType("specific")}
-                className={`p-4 rounded-xl border text-left transition-all ${
+                className={`p-3.5 rounded-xl border text-left transition-all sm:col-span-2 ${
                   targetType === "specific"
                     ? "bg-cyan-600/20 border-cyan-500 text-white shadow-lg shadow-cyan-500/10"
                     : "bg-slate-800/40 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                 }`}
               >
-                <UserCheck className="w-5 h-5 mb-2 text-cyan-400" />
-                <div className="font-semibold text-sm">Specific Users</div>
-                <div className="text-xs text-slate-400 mt-0.5">Select individual accounts</div>
+                <UserCheck className="w-4 h-4 mb-1.5 text-cyan-400" />
+                <div className="font-semibold text-xs text-white">Pick Specific Users ({selectedUserIds.length} selected)</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">Filter & select custom user accounts</div>
               </button>
             </div>
 
             {/* Granular User Picker if 'specific' is selected */}
             {targetType === "specific" && (
               <div className="mt-4 pt-4 border-t border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-400">
-                    Selected: <span className="font-bold text-white">{selectedUserIds.length}</span> user(s)
-                  </span>
-                  <div className="relative w-48 sm:w-64">
-                    <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
-                    <input
-                      type="text"
-                      placeholder="Search users..."
-                      value={searchUserQuery}
-                      onChange={(e) => setSearchUserQuery(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-                    />
+                {/* Filter and Bulk Action Row */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400 mr-1">Filter list:</span>
+                    <button
+                      type="button"
+                      onClick={() => setUserListFilter("all")}
+                      className={`px-2 py-0.5 rounded-md border ${
+                        userListFilter === "all"
+                          ? "bg-slate-800 border-cyan-500 text-cyan-300 font-semibold"
+                          : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      All ({users.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUserListFilter("not_default_pdf")}
+                      className={`px-2 py-0.5 rounded-md border ${
+                        userListFilter === "not_default_pdf"
+                          ? "bg-amber-950/60 border-amber-500 text-amber-300 font-semibold"
+                          : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      ❌ Not Default ({notDefaultPdfUsers.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUserListFilter("no_permission")}
+                      className={`px-2 py-0.5 rounded-md border ${
+                        userListFilter === "no_permission"
+                          ? "bg-rose-950/60 border-rose-500 text-rose-300 font-semibold"
+                          : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      ⚠️ Blocked ({noPermissionUsers.length})
+                    </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={selectAllFiltered}
+                    className="text-xs text-cyan-400 hover:text-cyan-300 font-medium underline underline-offset-2"
+                  >
+                    Select/Deselect All Filtered ({filteredUsers.length})
+                  </button>
                 </div>
 
-                <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
+                  <input
+                    type="text"
+                    placeholder="Search name, email, phone number..."
+                    value={searchUserQuery}
+                    onChange={(e) => setSearchUserQuery(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
                   {filteredUsers.length === 0 ? (
-                    <div className="text-center py-6 text-xs text-slate-500">No users found</div>
+                    <div className="text-center py-6 text-xs text-slate-500">No users found matching current filters</div>
                   ) : (
                     filteredUsers.map((u) => {
                       const isSelected = selectedUserIds.includes(u.id);
@@ -252,16 +399,33 @@ export default function NotificationsPage() {
                             />
                             <div className="truncate">
                               <span className="font-semibold text-white block truncate">{u.displayName}</span>
-                              <span className="text-[10px] text-slate-400 block truncate">{u.email || u.id}</span>
+                              <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                                {u.email && <span>{u.email}</span>}
+                                {u.phoneNumber && (
+                                  <span className="text-cyan-400 font-mono flex items-center gap-0.5">
+                                    <Phone className="w-2.5 h-2.5" />
+                                    {u.phoneNumber}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
-                          <div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {u.isDefaultPdfViewer ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950/60 text-emerald-400 border border-emerald-800/50">
+                                ✓ Default PDF
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-amber-950/60 text-amber-400 border border-amber-800/50">
+                                ✕ Not Default
+                              </span>
+                            )}
                             {u.hasFcmToken ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-950/60 text-emerald-400 border border-emerald-800/50">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950/60 text-emerald-400 border border-emerald-800/50">
                                 🔔 Push Ready
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-500">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-500">
                                 No Token
                               </span>
                             )}
@@ -281,15 +445,41 @@ export default function NotificationsPage() {
               <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
                 2. Message Content & Personalization
               </label>
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-zenvora-cyan">
+              <label className="flex items-center gap-2 cursor-pointer text-xs text-cyan-400">
                 <input
                   type="checkbox"
                   checked={useUserNameTemplate}
                   onChange={(e) => setUseUserNameTemplate(e.target.checked)}
-                  className="rounded border-slate-700 text-zenvora-cyan focus:ring-0 cursor-pointer"
+                  className="rounded border-slate-700 text-cyan-500 focus:ring-0 cursor-pointer"
                 />
                 Auto-replace <code className="bg-slate-800 px-1.5 py-0.5 rounded text-[11px] font-mono text-cyan-300">&#123;&#123;name&#125;&#125;</code> with User's Name
               </label>
+            </div>
+
+            {/* Quick Template Presets */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-400 text-[11px]">Quick Templates:</span>
+              <button
+                type="button"
+                onClick={() => applyPresetTemplate("default_pdf")}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-[11px]"
+              >
+                ⚡ Default PDF Reminder
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPresetTemplate("permission")}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-[11px]"
+              >
+                🔔 Notification Permission
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPresetTemplate("security")}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-[11px]"
+              >
+                🛡️ Security & Privacy
+              </button>
             </div>
 
             <div>
@@ -299,7 +489,7 @@ export default function NotificationsPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Your documents are safe 🛡️"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-zenvora-cyan"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
               />
             </div>
 
@@ -310,7 +500,7 @@ export default function NotificationsPage() {
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="Write your notification message here. Use {{name}} to insert the recipient's name..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-zenvora-cyan resize-none"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 resize-none"
               />
               <p className="text-[11px] text-slate-500 mt-1">
                 Tip: Typing <span className="text-cyan-400 font-mono">&#123;&#123;name&#125;&#125;</span> will dynamically insert the user's real name (e.g., "Hey Ridham, ...").
@@ -325,7 +515,7 @@ export default function NotificationsPage() {
                   onClick={() => setActionType(type)}
                   className={`py-2 px-3 rounded-lg border text-xs capitalize transition-all ${
                     actionType === type
-                      ? "bg-slate-800 border-zenvora-cyan text-white font-semibold"
+                      ? "bg-slate-800 border-cyan-500 text-white font-semibold"
                       : "bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700"
                   }`}
                 >
@@ -368,13 +558,25 @@ export default function NotificationsPage() {
               </div>
             </div>
 
+            {/* Summary info */}
+            <div className="text-xs text-slate-400 bg-slate-950/60 p-3 rounded-xl border border-slate-800 space-y-1">
+              <div className="flex justify-between">
+                <span>Target Mode:</span>
+                <span className="text-white font-medium capitalize">{targetType.replace(/_/g, " ")}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Personalization:</span>
+                <span className="text-emerald-400">{useUserNameTemplate ? "Active ({{name}})" : "Disabled"}</span>
+              </div>
+            </div>
+
             {/* Dispatch Action Button */}
             <div className="pt-2">
               <Button
                 variant="primary"
                 onClick={handleSend}
                 disabled={isSending}
-                className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-blue-600 to-zenvora-cyan hover:from-blue-500 hover:to-cyan-400 font-semibold shadow-lg shadow-blue-500/20 text-sm"
+                className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 font-semibold shadow-lg shadow-blue-500/20 text-sm"
               >
                 <Send className="w-4 h-4" />
                 {isSending ? "Dispatching..." : "Send Push Notification Now"}

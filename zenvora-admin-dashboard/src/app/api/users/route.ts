@@ -42,6 +42,7 @@ export interface UserTelemetryItem {
   isPremium: boolean;
   hasReviewedOnPlayStore: boolean;
   isDefaultPdfViewer?: boolean;
+  hasNotificationPermission?: boolean;
   fcmToken?: string;
 }
 
@@ -125,6 +126,7 @@ export async function GET(req: NextRequest) {
           isPremium: Boolean(data.isPremium || false),
           hasReviewedOnPlayStore: Boolean(data.hasReviewedOnPlayStore || false),
           isDefaultPdfViewer: Boolean(data.isDefaultPdfViewer || false),
+          hasNotificationPermission: Boolean(data.hasNotificationPermission !== undefined ? data.hasNotificationPermission : Boolean(data.fcmToken)),
           fcmToken: data.fcmToken || undefined,
         };
 
@@ -189,6 +191,7 @@ export async function GET(req: NextRequest) {
               isPremium: Boolean(parseFirestoreValue(fields.isPremium) || false),
               hasReviewedOnPlayStore: Boolean(parseFirestoreValue(fields.hasReviewedOnPlayStore) || false),
               isDefaultPdfViewer: Boolean(parseFirestoreValue(fields.isDefaultPdfViewer) || false),
+              hasNotificationPermission: Boolean(parseFirestoreValue(fields.hasNotificationPermission) !== undefined ? parseFirestoreValue(fields.hasNotificationPermission) : Boolean(parseFirestoreValue(fields.fcmToken))),
               fcmToken: parseFirestoreValue(fields.fcmToken) || undefined,
             };
 
