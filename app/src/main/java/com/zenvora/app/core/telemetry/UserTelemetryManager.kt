@@ -33,6 +33,7 @@ object UserTelemetryManager {
     var isAdsDisabledForUser: Boolean = false
         private set
 
+    private var appContext: Context? = null
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var sessionStartTime: Long = 0L
     private var lastRecordedTime: Long = 0L
@@ -122,6 +123,29 @@ object UserTelemetryManager {
                     .collection(USERS_COLLECTION)
                     .document(uid)
                     .set(data, SetOptions.merge())
+
+                // If user was referred by a friend, reward the friend with +5 AI credits upon 1st doc upload
+                appContext?.let { ctx ->
+                    val refPrefs = ctx.getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
+                    val referrerUid = refPrefs.getString("referred_by_code", null)
+                    val rewardProcessed = refPrefs.getBoolean("referral_reward_processed", false)
+                    if (!referrerUid.isNullOrBlank() && referrerUid != uid && !rewardProcessed) {
+                        refPrefs.edit().putBoolean("referral_reward_processed", true).apply()
+                        FirebaseFirestore.getInstance()
+                            .collection(USERS_COLLECTION)
+                            .document(referrerUid)
+                            .update(
+                                "aiCreditsRemaining", FieldValue.increment(5),
+                                "totalReferralsCount", FieldValue.increment(1)
+                            )
+                            .addOnSuccessListener {
+                                Log.d(TAG, "Successfully credited referrer $referrerUid with +5 AI credits!")
+                            }
+                            .addOnFailureListener { err ->
+                                Log.w(TAG, "Failed to reward referrer: ${err.message}")
+                            }
+                    }
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to record last added doc: ${e.message}")
             }
@@ -137,6 +161,7 @@ object UserTelemetryManager {
      * Synchronizes user identity, device model, and launch timestamps with Firestore.
      */
     fun syncUserSession(context: Context) {
+        appContext = context.applicationContext
         scope.launch {
             try {
                 val uid = getTargetDocumentId() ?: return@launch
@@ -177,6 +202,7 @@ object UserTelemetryManager {
                 val pendingReferrer = refPrefs.getString("referred_by_code", null)
                 if (!pendingReferrer.isNullOrBlank() && pendingReferrer != uid) {
                     userData["referredBy"] = pendingReferrer
+                    userData["referredByCode"] = pendingReferrer
                 }
 
                 val userDocRef = FirebaseFirestore.getInstance()

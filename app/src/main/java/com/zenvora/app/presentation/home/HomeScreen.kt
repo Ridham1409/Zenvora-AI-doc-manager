@@ -587,6 +587,14 @@ fun HomeScreen(
             } else {
                 // NORMAL DASHBOARD CONTENT (when not searching)
 
+                // AI Credits Quest & Progress Card
+                item {
+                    AiCreditQuestCard(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        onOpenDefaultPdfDialog = { showDefaultPdfDialog = true }
+                    )
+                }
+
                 // Default PDF prompt handled via modal popup DefaultPdfViewerDialog below
 
                 // 1. YOUR CHECKLISTS (Placed at the very TOP as requested)

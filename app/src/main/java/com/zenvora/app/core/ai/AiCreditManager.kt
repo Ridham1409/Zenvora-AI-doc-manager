@@ -25,7 +25,13 @@ object AiCreditManager {
     private const val KEY_USED_CREDITS = "ai_used_credits"
     private const val KEY_HAS_INITIALIZED = "ai_has_initialized"
 
-    const val INITIAL_FREE_CREDITS = 3
+    const val KEY_CLAIMED_NOTIFICATION_BONUS = "quest_claimed_notification_bonus"
+    const val KEY_CLAIMED_DEFAULT_PDF_BONUS = "quest_claimed_default_pdf_bonus"
+    const val KEY_CLAIMED_REFERRAL_BONUS = "quest_claimed_referral_bonus"
+
+    const val INITIAL_FREE_CREDITS = 1
+    const val NOTIFICATION_BONUS = 1
+    const val DEFAULT_PDF_BONUS = 3
     const val REWARDED_AD_BONUS = 1
     const val REFERRAL_BONUS = 5
 
@@ -165,6 +171,48 @@ object AiCreditManager {
 
         syncToFirestore(updatedRemaining, currentUsed)
         Log.d(TAG, "Granted $amount credits! New balance: $updatedRemaining")
+    }
+
+    fun isNotificationBonusClaimed(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_CLAIMED_NOTIFICATION_BONUS, false)
+    }
+
+    fun claimNotificationBonus(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_CLAIMED_NOTIFICATION_BONUS, false)) return false
+        prefs.edit().putBoolean(KEY_CLAIMED_NOTIFICATION_BONUS, true).apply()
+        addCredits(context, 1)
+        syncQuestToFirestore("questNotificationClaimed" to true)
+        return true
+    }
+
+    fun isDefaultPdfBonusClaimed(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_CLAIMED_DEFAULT_PDF_BONUS, false)
+    }
+
+    fun claimDefaultPdfBonus(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_CLAIMED_DEFAULT_PDF_BONUS, false)) return false
+        prefs.edit().putBoolean(KEY_CLAIMED_DEFAULT_PDF_BONUS, true).apply()
+        addCredits(context, 3)
+        syncQuestToFirestore("questDefaultPdfClaimed" to true)
+        return true
+    }
+
+    private fun syncQuestToFirestore(vararg entries: Pair<String, Any>) {
+        scope.launch {
+            try {
+                val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@launch
+                FirebaseFirestore.getInstance().collection("users").document(uid).set(
+                    entries.toMap(),
+                    SetOptions.merge()
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to sync quest to Firestore: ${e.message}")
+            }
+        }
     }
 
     private fun syncToFirestore(remaining: Int, used: Int) {

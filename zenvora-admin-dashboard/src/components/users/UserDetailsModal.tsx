@@ -218,7 +218,7 @@ export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProp
               <FileText className="w-4 h-4 text-cyan-400" />
               Document & Library Statistics
             </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
                 <div className="text-[11px] text-slate-400">Total Documents</div>
                 <div className="text-xl font-bold text-white mt-0.5">{user.totalDocumentsCount}</div>
@@ -249,6 +249,16 @@ export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProp
                   {credits} Left
                 </div>
                 <div className="text-[10px] text-slate-500 mt-0.5">{user.zenAiQuestionsCount || user.aiCreditsUsed || 0} Questions asked</div>
+              </div>
+
+              <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Referrals Made</div>
+                <div className="text-xl font-bold text-violet-400 mt-0.5">
+                  {user.totalReferralsCount || 0}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5 truncate" title={user.referredByCode ? ("Referred by: " + user.referredByCode) : "Organic User"}>
+                  {user.referredByCode ? ("From: " + user.referredByCode.slice(0, 10) + "...") : "Organic User"}
+                </div>
               </div>
             </div>
           </div>

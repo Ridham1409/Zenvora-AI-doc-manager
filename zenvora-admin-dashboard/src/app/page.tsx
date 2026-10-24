@@ -44,6 +44,7 @@ import {
   getCachedUsers,
   loadUserTelemetry,
   subscribeUserTelemetry,
+  updateUserRemoteControls,
 } from "../lib/services/user-telemetry-store";
 import { UserDetailsModal } from "../components/users/UserDetailsModal";
 
@@ -680,6 +681,9 @@ export default function UserCommandCenter() {
                     <th className="pb-3 px-3">Chelle Kyare Open Kryu</th>
                     <th className="pb-3 px-3">24h Active Time</th>
                     <th className="pb-3 px-3">Device & Version</th>
+                    <th className="pb-3 px-3 text-center">Referrals</th>
+                    <th className="pb-3 px-3 text-center">Ads Control</th>
+                    <th className="pb-3 px-3 text-center">AI Credits</th>
                     <th className="pb-3 pr-2 text-right">Action</th>
                   </tr>
                 </thead>
@@ -830,7 +834,98 @@ export default function UserCommandCenter() {
                           </div>
                         </td>
 
-                        {/* 7. Action Button */}
+                        {/* 7. Referrals */}
+                        <td className="py-3.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          <div className="space-y-0.5">
+                            <div className="flex items-center justify-center gap-1 font-bold text-slate-100">
+                              <span className="text-violet-400 font-mono text-sm">{u.totalReferralsCount || 0}</span>
+                              <span className="text-[10px] text-slate-400 font-normal">invited</span>
+                            </div>
+                            {u.referredByCode ? (
+                              <div className="text-[10px] text-cyan-400 font-mono truncate max-w-[110px] mx-auto" title={"Referred by: " + u.referredByCode}>
+                                From: {u.referredByCode.slice(0, 6)}...
+                              </div>
+                            ) : (
+                              <div className="text-[10px] text-slate-600 italic">Organic</div>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* 8. 1-Click Remote Ads Toggle */}
+                        <td className="py-3.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const next = !u.adsDisabled;
+                              await updateUserRemoteControls(u.uid, { adsDisabled: next });
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all inline-flex items-center gap-1 shadow-sm ${
+                              u.adsDisabled
+                                ? "bg-rose-950/60 border-rose-500/50 text-rose-300 hover:bg-rose-900/60"
+                                : "bg-emerald-950/60 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/60"
+                            }`}
+                            title={u.adsDisabled ? "Click to Enable Ads for this user" : "Click to Disable All Ads (VIP)"}
+                          >
+                            {u.adsDisabled ? (
+                              <>
+                                <span>🚫</span>
+                                <span>Ads OFF</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>✅</span>
+                                <span>Ads ON</span>
+                              </>
+                            )}
+                          </button>
+                        </td>
+
+                        {/* 9. AI Credits Quick 1-Click Adjuster */}
+                        <td className="py-3.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1 bg-slate-900/80 border border-slate-800 rounded-lg p-1">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const cur = typeof u.aiCreditsRemaining === "number" ? u.aiCreditsRemaining : 1;
+                                const next = Math.max(0, cur - 1);
+                                await updateUserRemoteControls(u.uid, { aiCreditsRemaining: next });
+                              }}
+                              className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold text-xs"
+                              title="Minus 1 Credit"
+                            >
+                              -
+                            </button>
+                            <span className="font-mono font-bold text-violet-300 text-xs px-1 min-w-[20px] text-center">
+                              {typeof u.aiCreditsRemaining === "number" ? u.aiCreditsRemaining : 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const cur = typeof u.aiCreditsRemaining === "number" ? u.aiCreditsRemaining : 1;
+                                const next = cur + 1;
+                                await updateUserRemoteControls(u.uid, { aiCreditsRemaining: next });
+                              }}
+                              className="w-5 h-5 rounded bg-violet-900/50 hover:bg-violet-800 text-violet-200 flex items-center justify-center font-bold text-xs"
+                              title="Add 1 Credit"
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const cur = typeof u.aiCreditsRemaining === "number" ? u.aiCreditsRemaining : 1;
+                                const next = cur + 5;
+                                await updateUserRemoteControls(u.uid, { aiCreditsRemaining: next });
+                              }}
+                              className="px-1.5 h-5 rounded bg-indigo-900/50 hover:bg-indigo-800 text-[10px] text-indigo-200 font-semibold flex items-center justify-center"
+                              title="Add 5 Credits"
+                            >
+                              +5
+                            </button>
+                          </div>
+                        </td>
+
+                        {/* 10. Action Button */}
                         <td className="py-3.5 pr-2 text-right">
                           <button
                             onClick={(e) => {

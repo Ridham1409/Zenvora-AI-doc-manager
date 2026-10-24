@@ -43,6 +43,8 @@ export interface UserTelemetryItem {
   hasNotificationPermission?: boolean;
   fcmToken?: string;
   adsDisabled?: boolean;
+  totalReferralsCount?: number;
+  referredByCode?: string;
   recentActivity?: Array<{ action: string; details: string; timestamp: number }>;
 }
 
@@ -123,7 +125,7 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           email: d.email || "",
           phoneNumber: d.phoneNumber || "",
           previousPhoneNumbers: Array.isArray(d.previousPhoneNumbers) ? d.previousPhoneNumbers : [],
-          aiCreditsRemaining: typeof d.aiCreditsRemaining === "number" ? d.aiCreditsRemaining : 3,
+          aiCreditsRemaining: typeof d.aiCreditsRemaining === "number" ? d.aiCreditsRemaining : 1,
           aiCreditsUsed: typeof d.aiCreditsUsed === "number" ? d.aiCreditsUsed : 0,
           photoUrl: d.photoUrl || "",
           totalDocumentsCount: Number(d.totalDocumentsCount || 0),
@@ -159,6 +161,8 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           hasNotificationPermission: Boolean(d.hasNotificationPermission !== undefined ? d.hasNotificationPermission : Boolean(d.fcmToken)),
           fcmToken: d.fcmToken || undefined,
           adsDisabled: Boolean(d.adsDisabled || false),
+          totalReferralsCount: Number(d.totalReferralsCount || 0),
+          referredByCode: d.referredByCode || d.referredBy || "",
           recentActivity: Array.isArray(d.recentActivity) ? d.recentActivity.slice(-30) : [],
         });
       });

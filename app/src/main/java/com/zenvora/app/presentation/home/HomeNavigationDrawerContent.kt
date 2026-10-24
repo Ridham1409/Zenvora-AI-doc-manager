@@ -367,10 +367,12 @@ fun HomeNavigationDrawerContent(
                 }
             )
 
-            // 12. Share App
+            // 12. Refer a Friend & Get +5 Credits
             DrawerMenuItem(
                 icon = Icons.Default.Share,
-                title = "Share App",
+                title = "Refer Friend & Get +5 Credits",
+                subtitle = "When your friend uploads first document",
+                iconTint = PrimaryAccent,
                 onClick = {
                     onCloseDrawer()
                     shareApp(context)
@@ -416,6 +418,7 @@ private fun DrawerMenuItem(
     icon: ImageVector? = null,
     painter: androidx.compose.ui.graphics.painter.Painter? = null,
     title: String,
+    subtitle: String? = null,
     isSelected: Boolean = false,
     iconTint: Color? = null,
     onClick: () -> Unit
@@ -462,15 +465,25 @@ private fun DrawerMenuItem(
                 modifier = Modifier.size(21.dp)
             )
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 14.sp
-            ),
-            color = if (isSelected) PrimaryAccent else colors.textPrimary,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 14.sp
+                ),
+                color = if (isSelected) PrimaryAccent else colors.textPrimary
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.sp
+                    ),
+                    color = colors.textSecondary
+                )
+            }
+        }
     }
 }
 
@@ -478,15 +491,17 @@ private fun DrawerMenuItem(
  * Triggers native Android system share sheet for sharing the app with the verified Play Store link.
  */
 fun shareApp(context: Context) {
+    val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "user"
+    val referralUrl = "https://zenvora-ai-doc-manager.vercel.app/refer?code=$uid"
     val shareIntent = Intent().apply {
         action = Intent.ACTION_SEND
         putExtra(
             Intent.EXTRA_TEXT,
-            "Manage, scan, and organize your documents securely with Zenvora - On-Device AI Document Manager!\n\nDownload on Google Play: https://play.google.com/store/apps/details?id=com.xpeartz.zenvora"
+            "Manage, scan, and chat with your documents using on-device AI on Zenvora!\n\nUse my invite link to install Zenvora and unlock AI Document Chat:\n👉 $referralUrl"
         )
         type = "text/plain"
     }
-    context.startActivity(Intent.createChooser(shareIntent, "Share Zenvora"))
+    context.startActivity(Intent.createChooser(shareIntent, "Refer a Friend & Get +5 Credits"))
 }
 
 /**

@@ -48,6 +48,8 @@ export interface UserTelemetryItem {
   aiCreditsRemaining?: number;
   aiCreditsUsed?: number;
   adsDisabled?: boolean;
+  totalReferralsCount?: number;
+  referredByCode?: string;
   recentActivity?: Array<{ action: string; details: string; timestamp: number }>;
 }
 
@@ -101,9 +103,11 @@ export async function GET(req: NextRequest) {
           email: data.email || "",
           phoneNumber: data.phoneNumber || "",
           previousPhoneNumbers: Array.isArray(data.previousPhoneNumbers) ? data.previousPhoneNumbers : [],
-          aiCreditsRemaining: typeof data.aiCreditsRemaining === "number" ? data.aiCreditsRemaining : 3,
+          aiCreditsRemaining: typeof data.aiCreditsRemaining === "number" ? data.aiCreditsRemaining : 1,
           aiCreditsUsed: typeof data.aiCreditsUsed === "number" ? data.aiCreditsUsed : 0,
           adsDisabled: Boolean(data.adsDisabled || false),
+          totalReferralsCount: Number(data.totalReferralsCount || 0),
+          referredByCode: data.referredByCode || data.referredBy || "",
           recentActivity: Array.isArray(data.recentActivity) ? data.recentActivity.slice(-30) : [],
           photoUrl: data.photoUrl || "",
           totalDocumentsCount: Number(data.totalDocumentsCount || 0),
@@ -203,6 +207,11 @@ export async function GET(req: NextRequest) {
               isDefaultPdfViewer: Boolean(parseFirestoreValue(fields.isDefaultPdfViewer) || false),
               hasNotificationPermission: Boolean(parseFirestoreValue(fields.hasNotificationPermission) !== undefined ? parseFirestoreValue(fields.hasNotificationPermission) : Boolean(parseFirestoreValue(fields.fcmToken))),
               fcmToken: parseFirestoreValue(fields.fcmToken) || undefined,
+              aiCreditsRemaining: typeof parseFirestoreValue(fields.aiCreditsRemaining) === "number" ? Number(parseFirestoreValue(fields.aiCreditsRemaining)) : 1,
+              aiCreditsUsed: typeof parseFirestoreValue(fields.aiCreditsUsed) === "number" ? Number(parseFirestoreValue(fields.aiCreditsUsed)) : 0,
+              adsDisabled: Boolean(parseFirestoreValue(fields.adsDisabled) || false),
+              totalReferralsCount: Number(parseFirestoreValue(fields.totalReferralsCount) || 0),
+              referredByCode: parseFirestoreValue(fields.referredByCode) || parseFirestoreValue(fields.referredBy) || "",
             };
 
             users.push(userItem);
