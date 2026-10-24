@@ -492,7 +492,7 @@ private fun DrawerMenuItem(
  */
 fun shareApp(context: Context) {
     val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "user"
-    val referralUrl = "https://xpeartz.com/zenvora/?ref=$uid"
+    val referralUrl = "https://play.google.com/store/apps/details?id=com.xpeartz.zenvora&referrer=utm_source%3Dzenvora%26utm_campaign%3D$uid"
     val shareIntent = Intent().apply {
         action = Intent.ACTION_SEND
         putExtra(

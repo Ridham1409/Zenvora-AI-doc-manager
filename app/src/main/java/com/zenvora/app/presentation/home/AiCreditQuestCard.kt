@@ -307,12 +307,12 @@ fun AiCreditQuestCard(
                         isClaimed = false,
                         actionLabel = "Invite",
                         onClick = {
-                            val officialLink = "https://xpeartz.com/zenvora/?ref=$currentUid"
+                            val officialLink = "https://play.google.com/store/apps/details?id=com.xpeartz.zenvora&referrer=utm_source%3Dzenvora%26utm_campaign%3D$currentUid"
                             val shareIntent = Intent().apply {
                                 action = Intent.ACTION_SEND
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "📄 Read, search, and chat with PDFs using AI on Zenvora!\n\nDownload Zenvora using my official link:\n👉 $officialLink"
+                                    "📄 Read, search, and chat with PDFs using AI on Zenvora!\n\nDownload Zenvora directly on Google Play:\n👉 $officialLink"
                                 )
                                 type = "text/plain"
                             }

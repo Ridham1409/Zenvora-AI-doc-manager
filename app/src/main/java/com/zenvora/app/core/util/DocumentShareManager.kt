@@ -119,7 +119,7 @@ object DocumentShareManager {
                 putExtra(Intent.EXTRA_SUBJECT, displayName)
                 val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
                 val refSuffix = if (uid.isNotBlank()) "?code=" + uid else ""
-                val shareCaption = "📄 Shared via Zenvora AI Document Manager\n⚡ The sender uses Zenvora to read, search and chat with PDFs using AI!\n👉 Download Zenvora on Google Play: https://xpeartz.com/zenvora/" + (if (uid != null) "?ref=$uid" else "")
+                val shareCaption = "📄 Shared via Zenvora AI Document Manager\n⚡ The sender uses Zenvora to read, search and chat with PDFs using AI!\n👉 Download Zenvora on Google Play: https://play.google.com/store/apps/details?id=com.xpeartz.zenvora" + (if (uid != null) "&referrer=utm_source%3Dzenvora%26utm_campaign%3D$uid" else "")
                 putExtra(Intent.EXTRA_TEXT, shareCaption)
                 clipData = ClipData.newRawUri(displayName, shareUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

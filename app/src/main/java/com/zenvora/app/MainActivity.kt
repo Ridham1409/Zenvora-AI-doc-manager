@@ -127,6 +127,9 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        // Query Google Play Install Referrer API for users installing from Google Play Store referral links
+        com.zenvora.app.core.util.InstallReferrerHelper.checkAndRecordInstallReferrer(this)
+
         // Handle target URL from push notification action button or tap
         val targetUrl = intent?.getStringExtra("TARGET_URL")
         if (!targetUrl.isNullOrBlank()) {
