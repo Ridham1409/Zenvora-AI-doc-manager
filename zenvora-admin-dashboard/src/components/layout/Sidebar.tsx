@@ -11,6 +11,7 @@ import {
   Zap,
   DollarSign,
   ShieldCheck,
+  Bell,
   LogOut,
   ExternalLink,
   Lock,
@@ -28,6 +29,7 @@ interface SidebarProps {
 const NAV_ITEMS = [
   { label: "User Command Center", href: "/", icon: LayoutDashboard },
   { label: "All Users Directory", href: "/users", icon: Users },
+  { label: "Push Notifications", href: "/notifications", icon: Bell },
   { label: "Security & Privacy", href: "/security", icon: ShieldCheck },
 ];
 

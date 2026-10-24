@@ -1,0 +1,162 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import * as admin from "firebase-admin";
+
+export const dynamic = "force-dynamic";
+
+interface SendNotificationBody {
+  targetType: "all" | "inactive" | "specific";
+  targetUserIds?: string[];
+  title: string;
+  body: string;
+  useUserNameTemplate?: boolean; // If true, replaces {{name}} with user's actual display name
+  actionType?: "general" | "reminder" | "security" | "update";
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const data: SendNotificationBody = await request.json();
+    const { targetType, targetUserIds, title, body, useUserNameTemplate, actionType } = data;
+
+    if (!title || !body) {
+      return NextResponse.json(
+        { success: false, error: "Title and body are required." },
+        { status: 400 }
+      );
+    }
+
+    const { firestore, isConfigured, app } = getFirebaseAdmin();
+
+    if (!isConfigured || !firestore || !app) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Firebase Admin is not configured. Please ensure FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY are set.",
+        },
+        { status: 500 }
+      );
+    }
+
+    // 1. Fetch target users from Firestore
+    let usersQuery: admin.firestore.Query = firestore.collection("users");
+
+    if (targetType === "specific" && targetUserIds && targetUserIds.length > 0) {
+      // In Firestore, 'in' queries support up to 30 items
+      const chunks = [];
+      for (let i = 0; i < targetUserIds.length; i += 30) {
+        chunks.push(targetUserIds.slice(i, i + 30));
+      }
+      // For specific users query
+      usersQuery = firestore.collection("users").where(admin.firestore.FieldPath.documentId(), "in", chunks[0]);
+    }
+
+    const snapshot = await usersQuery.get();
+    const now = Date.now();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+    interface Recipient {
+      uid: string;
+      fcmToken: string;
+      displayName: string;
+    }
+
+    const recipients: Recipient[] = [];
+
+    snapshot.forEach((doc) => {
+      const u = doc.data();
+      const fcmToken = u.fcmToken;
+      const lastActiveAt = u.lastActiveAt || 0;
+      const displayName = u.displayName || u.customDisplayName || "Zenvora User";
+
+      if (!fcmToken) return; // Skip users without token
+
+      if (targetType === "inactive") {
+        // Only target inactive users (no activity in 7+ days)
+        if (now - lastActiveAt >= sevenDaysMs) {
+          recipients.push({ uid: doc.id, fcmToken, displayName });
+        }
+      } else {
+        recipients.push({ uid: doc.id, fcmToken, displayName });
+      }
+    });
+
+    if (recipients.length === 0) {
+      return NextResponse.json({
+        success: true,
+        sentCount: 0,
+        message: "No users with active push notification tokens matched the target criteria.",
+      });
+    }
+
+    // 2. Dispatch Push Notifications via Firebase Cloud Messaging
+    const messaging = admin.messaging(app);
+    let successCount = 0;
+    let failureCount = 0;
+
+    // Send messages (individual personalized payloads if useUserNameTemplate, else multicast)
+    const sendPromises = recipients.map(async (recipient) => {
+      let personalizedTitle = title;
+      let personalizedBody = body;
+
+      if (useUserNameTemplate) {
+        personalizedTitle = personalizedTitle.replace(/\{\{name\}\}/gi, recipient.displayName);
+        personalizedBody = personalizedBody.replace(/\{\{name\}\}/gi, recipient.displayName);
+      }
+
+      const message: admin.messaging.Message = {
+        token: recipient.fcmToken,
+        notification: {
+          title: personalizedTitle,
+          body: personalizedBody,
+        },
+        data: {
+          title: personalizedTitle,
+          body: personalizedBody,
+          actionType: actionType || "general",
+          timestamp: Date.now().toString(),
+        },
+        android: {
+          priority: "high",
+          notification: {
+            channelId: "zenvora_notifications_channel",
+            sound: "default",
+            priority: "max",
+            defaultVibrateTimings: true,
+          },
+        },
+      };
+
+      try {
+        await messaging.send(message);
+        successCount++;
+      } catch (err: any) {
+        failureCount++;
+        // If token is invalid or unregistered, clean it up
+        if (
+          err.code === "messaging/invalid-registration-token" ||
+          err.code === "messaging/registration-token-not-registered"
+        ) {
+          await firestore.collection("users").doc(recipient.uid).update({
+            fcmToken: admin.firestore.FieldValue.delete(),
+          }).catch(() => {});
+        }
+      }
+    });
+
+    await Promise.allSettled(sendPromises);
+
+    return NextResponse.json({
+      success: true,
+      sentCount: successCount,
+      failedCount: failureCount,
+      totalRecipients: recipients.length,
+      message: `Successfully dispatched notifications to ${successCount} user(s).`,
+    });
+  } catch (error: any) {
+    console.error("Failed to send push notifications:", error);
+    return NextResponse.json(
+      { success: false, error: error.message || "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
