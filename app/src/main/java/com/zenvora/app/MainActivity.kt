@@ -372,16 +372,17 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        com.zenvora.app.core.telemetry.UserTelemetryManager.onSessionStart()
-    }
-
     override fun onResume() {
         super.onResume()
+        com.zenvora.app.core.telemetry.UserTelemetryManager.onSessionStart()
         if (!authPreferenceManager.isAppLockEnabled.value) {
             AppOpenAdManager.showAdIfAvailable(this)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.zenvora.app.core.telemetry.UserTelemetryManager.onSessionEnd()
     }
 
     override fun onStop() {

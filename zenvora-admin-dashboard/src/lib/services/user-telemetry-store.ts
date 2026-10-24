@@ -106,17 +106,8 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
         const d = doc.data();
         const lastActive = Number(d.lastActiveAt || d.updatedAt || 0);
         const createdAt = Number(d.createdAt || 0);
-        let activeSec = Number(d.totalActiveTimeSeconds || 0);
-        let dailySec = Number(d.dailyActiveTimeSeconds || 0);
-
-        // Smart fallback: if totalActiveTimeSeconds was not explicitly synced yet, calculate from active window
-        if (activeSec <= 0 && lastActive > 0 && createdAt > 0 && lastActive >= createdAt) {
-          const diffSec = Math.floor((lastActive - createdAt) / 1000);
-          if (diffSec > 0 && diffSec < 86400) {
-            activeSec = diffSec;
-            dailySec = diffSec;
-          }
-        }
+        const activeSec = Math.max(0, Number(d.totalActiveTimeSeconds || 0));
+        const dailySec = Math.max(0, Number(d.dailyActiveTimeSeconds || 0));
 
         loadedUsers.push({
           uid: doc.id,

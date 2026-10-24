@@ -84,16 +84,8 @@ export async function GET(req: NextRequest) {
         const data = doc.data();
         const lastActive = Number(data.lastActiveAt || data.updatedAt || 0);
         const createdAt = Number(data.createdAt || 0);
-        let activeSec = Number(data.totalActiveTimeSeconds || 0);
-        let dailySec = Number(data.dailyActiveTimeSeconds || 0);
-
-        if (activeSec <= 0 && lastActive > 0 && createdAt > 0 && lastActive >= createdAt) {
-          const diffSec = Math.floor((lastActive - createdAt) / 1000);
-          if (diffSec > 0 && diffSec < 86400) {
-            activeSec = diffSec;
-            dailySec = diffSec;
-          }
-        }
+        const activeSec = Math.max(0, Number(data.totalActiveTimeSeconds || 0));
+        const dailySec = Math.max(0, Number(data.dailyActiveTimeSeconds || 0));
 
         const userItem: UserTelemetryItem = {
           uid: doc.id,
@@ -154,16 +146,8 @@ export async function GET(req: NextRequest) {
             const uid = doc.name ? doc.name.split("/").pop() : "user";
             const lastActive = Number(parseFirestoreValue(fields.lastActiveAt) || 0);
             const createdAt = Number(parseFirestoreValue(fields.createdAt) || 0);
-            let activeSec = Number(parseFirestoreValue(fields.totalActiveTimeSeconds) || 0);
-            let dailySec = Number(parseFirestoreValue(fields.dailyActiveTimeSeconds) || 0);
-
-            if (activeSec <= 0 && lastActive > 0 && createdAt > 0 && lastActive >= createdAt) {
-              const diffSec = Math.floor((lastActive - createdAt) / 1000);
-              if (diffSec > 0 && diffSec < 86400) {
-                activeSec = diffSec;
-                dailySec = diffSec;
-              }
-            }
+            const activeSec = Math.max(0, Number(parseFirestoreValue(fields.totalActiveTimeSeconds) || 0));
+            const dailySec = Math.max(0, Number(parseFirestoreValue(fields.dailyActiveTimeSeconds) || 0));
 
             const userItem: UserTelemetryItem = {
               uid,

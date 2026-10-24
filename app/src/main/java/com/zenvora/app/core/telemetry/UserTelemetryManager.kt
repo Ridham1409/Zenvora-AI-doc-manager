@@ -30,16 +30,50 @@ object UserTelemetryManager {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var sessionStartTime: Long = 0L
+    private var lastRecordedTime: Long = 0L
+    private var heartbeatJob: kotlinx.coroutines.Job? = null
 
+    /**
+     * Called when the app enters the interactive foreground (Activity.onResume).
+     * Starts foreground timer and real-time 30-second heartbeat.
+     */
+    @Synchronized
     fun onSessionStart() {
-        sessionStartTime = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        sessionStartTime = now
+        lastRecordedTime = now
+
+        heartbeatJob?.cancel()
+        heartbeatJob = scope.launch {
+            while (kotlinx.coroutines.isActive && sessionStartTime > 0L) {
+                kotlinx.coroutines.delay(30_000L) // Flush every 30 seconds of active screen time
+                flushSessionDelta(force = false)
+            }
+        }
     }
 
+    /**
+     * Called when the app leaves interactive foreground (Activity.onPause / onStop / Recent Apps).
+     * Flushes remaining seconds and completely stops timing. Background or recent tabs are NEVER counted.
+     */
+    @Synchronized
     fun onSessionEnd() {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
         if (sessionStartTime <= 0L) return
-        val now = System.currentTimeMillis()
-        val durationSec = ((now - sessionStartTime) / 1000L).coerceIn(1L, 86400L)
+        flushSessionDelta(force = true)
         sessionStartTime = 0L
+        lastRecordedTime = 0L
+    }
+
+    private fun flushSessionDelta(force: Boolean) {
+        val now = System.currentTimeMillis()
+        val prev = lastRecordedTime
+        if (prev <= 0L) return
+        val elapsedSec = (now - prev) / 1000L
+        if (elapsedSec < 3L && !force) return
+        val safeDelta = elapsedSec.coerceIn(1L, 3600L)
+        lastRecordedTime = now
 
         scope.launch {
             try {
@@ -48,8 +82,8 @@ object UserTelemetryManager {
                 val todayStr = sdf.format(java.util.Date(now))
 
                 val updates = hashMapOf<String, Any>(
-                    "totalActiveTimeSeconds" to FieldValue.increment(durationSec),
-                    "dailyActiveTimeSeconds" to FieldValue.increment(durationSec),
+                    "totalActiveTimeSeconds" to FieldValue.increment(safeDelta),
+                    "dailyActiveTimeSeconds" to FieldValue.increment(safeDelta),
                     "lastActiveDateStr" to todayStr,
                     "lastActiveAt" to now,
                     "lastOpenedAt" to now
@@ -60,7 +94,7 @@ object UserTelemetryManager {
                     .document(uid)
                     .set(updates, SetOptions.merge())
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to sync session active time: ${e.message}")
+                Log.w(TAG, "Failed to flush session active time: ${e.message}")
             }
         }
     }
