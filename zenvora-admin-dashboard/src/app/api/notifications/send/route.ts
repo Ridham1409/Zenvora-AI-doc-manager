@@ -9,6 +9,8 @@ interface SendNotificationBody {
   targetUserIds?: string[];
   title: string;
   body: string;
+  buttonText?: string;
+  targetUrl?: string;
   useUserNameTemplate?: boolean; // If true, replaces {{name}} with user's actual display name
   actionType?: "general" | "reminder" | "security" | "update";
 }
@@ -16,7 +18,7 @@ interface SendNotificationBody {
 export async function POST(request: NextRequest) {
   try {
     const data: SendNotificationBody = await request.json();
-    const { targetType, targetUserIds, title, body, useUserNameTemplate, actionType } = data;
+    const { targetType, targetUserIds, title, body, buttonText, targetUrl, useUserNameTemplate, actionType } = data;
 
     if (!title || !body) {
       return NextResponse.json(
@@ -25,13 +27,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { firestore, isConfigured, app } = getFirebaseAdmin();
+    const adminInit = getFirebaseAdmin();
+    const { firestore, isConfigured, app, statusMessage } = adminInit;
 
     if (!isConfigured || !firestore || !app) {
       return NextResponse.json(
         {
           success: false,
-          error: "Firebase Admin is not configured. Please ensure FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY are set.",
+          error: statusMessage || "Firebase Admin is not configured. Please ensure FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY are set.",
         },
         { status: 500 }
       );
@@ -41,13 +44,6 @@ export async function POST(request: NextRequest) {
     let usersQuery: admin.firestore.Query = firestore.collection("users");
 
     if (targetType === "specific" && targetUserIds && targetUserIds.length > 0) {
-      // In Firestore, 'in' queries support up to 30 items
-      const chunks = [];
-      for (let i = 0; i < targetUserIds.length; i += 30) {
-        chunks.push(targetUserIds.slice(i, i + 30));
-      }
-      // For specific users query
-      // Handled via in-memory filter
       usersQuery = firestore.collection("users");
     }
 
@@ -115,18 +111,28 @@ export async function POST(request: NextRequest) {
         personalizedBody = personalizedBody.replace(/\{\{name\}\}/gi, recipient.displayName);
       }
 
+      const dataPayload: Record<string, string> = {
+        title: personalizedTitle,
+        body: personalizedBody,
+        actionType: actionType || "general",
+        timestamp: Date.now().toString(),
+      };
+
+      if (buttonText) {
+        dataPayload.buttonText = buttonText;
+      }
+      if (targetUrl) {
+        dataPayload.targetUrl = targetUrl;
+        dataPayload.actionUrl = targetUrl;
+      }
+
       const message: admin.messaging.Message = {
         token: recipient.fcmToken,
         notification: {
           title: personalizedTitle,
           body: personalizedBody,
         },
-        data: {
-          title: personalizedTitle,
-          body: personalizedBody,
-          actionType: actionType || "general",
-          timestamp: Date.now().toString(),
-        },
+        data: dataPayload,
         android: {
           priority: "high",
           notification: {

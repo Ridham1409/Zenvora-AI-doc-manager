@@ -34,12 +34,40 @@ export function getFirebaseAdmin(): AdminInitResult {
     }
 
     const projectId = process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "zenvora-ai-document-manager";
-    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+    let clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
     let privateKey = process.env.FIREBASE_PRIVATE_KEY;
 
+    // Check if full JSON service account was provided in an env variable
+    const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+    if (serviceAccountJson) {
+      try {
+        const parsed = JSON.parse(serviceAccountJson);
+        if (parsed.client_email && parsed.private_key) {
+          clientEmail = parsed.client_email;
+          privateKey = parsed.private_key;
+        }
+      } catch (_e) {
+        // Not valid JSON, ignore
+      }
+    }
+
     if (privateKey) {
+      // Strip surrounding quotes if present (common when copy-pasting into Vercel)
+      privateKey = privateKey.trim();
+      if ((privateKey.startsWith('"') && privateKey.endsWith('"')) || 
+          (privateKey.startsWith("'") && privateKey.endsWith("'"))) {
+        privateKey = privateKey.substring(1, privateKey.length - 1);
+      }
       // Normalize escaped newlines in environment variable
-      privateKey = privateKey.replace(/\\n/g, "\n");
+      privateKey = privateKey.replace(/\\n/g, "\n").trim();
+    }
+
+    if (clientEmail) {
+      clientEmail = clientEmail.trim();
+      if ((clientEmail.startsWith('"') && clientEmail.endsWith('"')) || 
+          (clientEmail.startsWith("'") && clientEmail.endsWith("'"))) {
+        clientEmail = clientEmail.substring(1, clientEmail.length - 1);
+      }
     }
 
     if (clientEmail && privateKey) {
@@ -87,7 +115,7 @@ export function getFirebaseAdmin(): AdminInitResult {
       firestore: null,
       isConfigured: false,
       statusMessage:
-        "Firebase Admin credentials not configured. Please set FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env.local.",
+        "Firebase Admin credentials not configured. Please set FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in .env.local or Vercel.",
     };
     return cachedInitResult;
   } catch (err: unknown) {

@@ -117,6 +117,10 @@ object DocumentShareManager {
                 type = resolvedMime
                 putExtra(Intent.EXTRA_STREAM, shareUri)
                 putExtra(Intent.EXTRA_SUBJECT, displayName)
+                val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                val refSuffix = if (uid.isNotBlank()) "?code=" + uid else ""
+                val shareCaption = "📄 Shared via Zenvora AI Document Manager\n⚡ The sender uses Zenvora to read, search and chat with PDFs using AI!\n👉 Download Zenvora on Google Play: https://zenvora-ai-doc-manager.vercel.app/refer" + refSuffix
+                putExtra(Intent.EXTRA_TEXT, shareCaption)
                 clipData = ClipData.newRawUri(displayName, shareUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

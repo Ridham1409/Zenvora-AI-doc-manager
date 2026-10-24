@@ -115,6 +115,12 @@ fun ZenAiChatSheet(
     val colors = ZenvoraTheme.colors
     val listState = rememberLazyListState()
     val keyboardController = LocalSoftwareKeyboardController.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    // Preload rewarded video ad so credit refill is instant
+    LaunchedEffect(Unit) {
+        com.zenvora.app.core.monetization.AdMobRewardedManager.preloadAd(context)
+    }
 
     // Scroll to bottom on new message
     LaunchedEffect(state.messages.size) {

@@ -136,6 +136,17 @@ type SortOption = "lastActive" | "activeTime" | "docsCount" | "storage" | "creat
 
 export default function UserCommandCenter() {
   const { getIdToken } = useAuth();
+
+  // Instant redirect to Google Play referral page if accessed with ?ref= or ?code=
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const ref = params.get('ref') || params.get('code');
+      if (ref) {
+        window.location.replace('/refer?code=' + encodeURIComponent(ref));
+      }
+    }
+  }, []);
   const [users, setUsers] = useState<UserTelemetryItem[]>(() => getCachedUsers().users);
   const [summary, setSummary] = useState<UsersSummary | null>(() => getCachedUsers().summary);
   const [loading, setLoading] = useState(() => getCachedUsers().users.length === 0);

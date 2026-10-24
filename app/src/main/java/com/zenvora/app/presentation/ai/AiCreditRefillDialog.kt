@@ -28,12 +28,14 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +71,12 @@ fun AiCreditRefillDialog(
     val colors = ZenvoraTheme.colors
     val activity = context as? Activity
     var showDnsWarningDialog by remember { mutableStateOf(false) }
+    var isAdLoading by remember { mutableStateOf(false) }
+
+    // Proactively preload rewarded ad in memory so it opens instantly with zero delay
+    LaunchedEffect(Unit) {
+        AdMobRewardedManager.preloadAd(context)
+    }
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -155,19 +163,23 @@ fun AiCreditRefillDialog(
                         .clip(RoundedCornerShape(16.dp))
                         .border(
                             1.dp,
-                            PrimaryAccent.copy(alpha = 0.4f),
+                            PrimaryAccent.copy(alpha = if (isAdLoading) 0.8f else 0.4f),
                             RoundedCornerShape(16.dp)
                         )
-                        .clickable {
+                        .clickable(enabled = !isAdLoading) {
+                            if (isAdLoading) return@clickable
+
                             if (NetworkAdblockDetector.isPrivateDnsOrAdBlockActive(context)) {
                                 showDnsWarningDialog = true
                                 return@clickable
                             }
 
                             if (activity != null) {
+                                isAdLoading = true
                                 AdMobRewardedManager.showRewardedAd(
                                     activity = activity,
                                     onRewardEarned = {
+                                        isAdLoading = false
                                         AiCreditManager.addCredits(context, AiCreditManager.REWARDED_AD_BONUS)
                                         com.zenvora.app.core.telemetry.UserTelemetryManager.logUserAction(
                                             "REWARDED_AD_COMPLETED",
@@ -182,10 +194,10 @@ fun AiCreditRefillDialog(
                                         onDismissRequest()
                                     },
                                     onAdDismissed = {
-                                        // Dismissed callback
+                                        isAdLoading = false
                                     },
                                     onAdUnavailable = {
-                                        // Strict: Do NOT grant reward when ad is blocked or unavailable!
+                                        isAdLoading = false
                                         if (NetworkAdblockDetector.isPrivateDnsOrAdBlockActive(context)) {
                                             showDnsWarningDialog = true
                                         } else {
@@ -219,23 +231,31 @@ fun AiCreditRefillDialog(
                                     .background(PrimaryAccent.copy(alpha = 0.15f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayCircle,
-                                    contentDescription = null,
-                                    tint = PrimaryAccent,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                if (isAdLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = PrimaryAccent
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayCircle,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
 
                             Column {
                                 Text(
-                                    text = "Watch 1 Short Video Ad",
+                                    text = if (isAdLoading) "Opening Video Ad..." else "Watch 1 Short Video Ad",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.textPrimary
                                 )
                                 Text(
-                                    text = "Instant +1 AI Question Credit",
+                                    text = if (isAdLoading) "Please wait a moment" else "Instant +1 AI Question Credit",
                                     fontSize = 11.sp,
                                     color = PrimaryAccent,
                                     fontWeight = FontWeight.Medium
@@ -243,12 +263,14 @@ fun AiCreditRefillDialog(
                             }
                         }
 
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        if (!isAdLoading) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
 
@@ -266,7 +288,7 @@ fun AiCreditRefillDialog(
                         )
                         .clickable {
                             val uid = FirebaseAuth.getInstance().currentUser?.uid ?: "user"
-                            val referralText = "Hey! Check out Zenvora AI Document Manager. It lets you scan, organize, and chat with all your PDFs and documents with total privacy: https://zenvora-ai-doc-manager.vercel.app/?ref=$uid"
+                            val referralText = "⚡ Read, summarize & chat with any PDF using AI with 100% privacy!\n👉 Download Zenvora AI Document Manager: https://zenvora-ai-doc-manager.vercel.app/refer?code=$uid"
                             
                             val whatsappIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"

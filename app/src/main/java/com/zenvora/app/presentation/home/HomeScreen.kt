@@ -184,7 +184,7 @@ fun HomeScreen(
 
     var showZenAiSheet by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
-    var showDefaultPdfBanner by remember { mutableStateOf(!com.zenvora.app.core.telemetry.UserTelemetryManager.isDefaultPdfReader(context)) }
+    var showDefaultPdfDialog by remember { mutableStateOf(!com.zenvora.app.core.telemetry.UserTelemetryManager.isDefaultPdfReader(context)) }
     val unreadNotifsCount by NotificationCenter.unreadCount.collectAsState()
     androidx.compose.runtime.LaunchedEffect(Unit) { NotificationCenter.initialize(context) }
     var isSearchActive by remember { mutableStateOf(false) }
@@ -587,19 +587,7 @@ fun HomeScreen(
             } else {
                 // NORMAL DASHBOARD CONTENT (when not searching)
 
-                // 0. DEFAULT PDF VIEWER ENGAGEMENT CARD (Dismissible)
-                if (showDefaultPdfBanner) {
-                    item {
-                        DefaultPdfPromptCard(
-                            onSetDefault = {
-                                com.zenvora.app.core.telemetry.UserTelemetryManager.openDefaultPdfSettings(context)
-                            },
-                            onDismiss = {
-                                showDefaultPdfBanner = false
-                            }
-                        )
-                    }
-                }
+                // Default PDF prompt handled via modal popup DefaultPdfViewerDialog below
 
                 // 1. YOUR CHECKLISTS (Placed at the very TOP as requested)
                 if (pendingChecklists.isNotEmpty()) {
@@ -1121,6 +1109,14 @@ fun HomeScreen(
         }
     }
 
+
+        // Default PDF Viewer Onboarding Dialog
+        if (showDefaultPdfDialog) {
+            DefaultPdfViewerDialog(
+                context = context,
+                onDismiss = { showDefaultPdfDialog = false }
+            )
+        }
 
         // Complete Multi-Page Document Scanner Sheet
         if (showScannerSheet) {
@@ -2442,102 +2438,6 @@ fun SavedChecklistHomeCard(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DefaultPdfPromptCard(
-    onSetDefault: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = ZenvoraTheme.colors
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                if (colors.isDark) Color(0x331E293B) else Color(0x1A2563EB)
-            )
-            .border(
-                1.dp,
-                if (colors.isDark) Color(0x3338BDF8) else Color(0x4D2563EB),
-                RoundedCornerShape(20.dp)
-            )
-            .padding(14.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2563EB).copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "⚡",
-                            fontSize = 18.sp
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Set as Default PDF Viewer",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Open PDFs directly from WhatsApp & Chrome with 5ms zero lag.",
-                            fontSize = 12.sp,
-                            color = colors.textSecondary,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Dismiss",
-                        tint = colors.textSecondary.copy(alpha = 0.6f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Button(
-                onClick = onSetDefault,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryAccent,
-                    contentColor = Color.White
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Text(
-                    text = "Set Default",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
         }
     }

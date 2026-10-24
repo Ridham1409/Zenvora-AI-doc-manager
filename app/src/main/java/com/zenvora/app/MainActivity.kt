@@ -114,13 +114,24 @@ class MainActivity : FragmentActivity() {
         com.zenvora.app.core.telemetry.UserTelemetryManager.syncUserSession(this)
         com.zenvora.app.core.util.DynamicIconManager.resetToDefault(this)
 
-        // Capture incoming referral parameters if opened via invite link
+        // Capture incoming referral parameters if opened via invite link or deep link
         val refParam = intent?.data?.getQueryParameter("ref")
+            ?: intent?.data?.getQueryParameter("code")
+            ?: intent?.getStringExtra("ref")
+            ?: intent?.getStringExtra("code")
         if (!refParam.isNullOrBlank()) {
             val refPrefs = getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
             if (!refPrefs.contains("referred_by_code")) {
                 refPrefs.edit().putString("referred_by_code", refParam).apply()
                 com.zenvora.app.core.telemetry.UserTelemetryManager.logUserAction("REFERRAL_ATTRIBUTED", "User opened app via referral invite code: $refParam")
+            }
+        }
+
+        // Handle target URL from push notification action button or tap
+        val targetUrl = intent?.getStringExtra("TARGET_URL")
+        if (!targetUrl.isNullOrBlank()) {
+            if (targetUrl == "zenvora://settings/default_pdf") {
+                com.zenvora.app.core.telemetry.UserTelemetryManager.openDefaultPdfSettings(this)
             }
         }
 

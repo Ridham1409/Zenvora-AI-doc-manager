@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -23,6 +24,8 @@ import com.zenvora.app.R
  * Guarantees WhatsApp-style heads-up status bar notifications with sound,
  * vibration, and auto-wake capability even when the application is completely
  * closed or phone is locked.
+ *
+ * Supports interactive action buttons and custom deep links / target URLs.
  */
 class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
 
@@ -43,16 +46,27 @@ class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
             ?: remoteMessage.data["body"]
             ?: "Your documents are securely protected."
 
+        val buttonText = remoteMessage.data["buttonText"]
+        val targetUrl = remoteMessage.data["targetUrl"] ?: remoteMessage.data["actionUrl"]
+
         NotificationCenter.initialize(applicationContext)
         NotificationCenter.addNotification(title, body)
 
-        showSystemNotification(title, body)
+        showSystemNotification(title, body, buttonText, targetUrl)
     }
 
-    private fun showSystemNotification(title: String, body: String) {
+    private fun showSystemNotification(
+        title: String,
+        body: String,
+        buttonText: String? = null,
+        targetUrl: String? = null
+    ) {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra("OPEN_FROM_NOTIFICATION", true)
+            if (!targetUrl.isNullOrBlank()) {
+                putExtra("TARGET_URL", targetUrl)
+            }
         }
 
         val pendingIntent = PendingIntent.getActivity(
@@ -75,6 +89,36 @@ class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(pendingIntent)
+
+        // Add custom interactive action button if configured by Admin
+        if (!buttonText.isNullOrBlank()) {
+            val actionIntent = if (!targetUrl.isNullOrBlank() && (targetUrl.startsWith("http://") || targetUrl.startsWith("https://"))) {
+                Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            } else {
+                Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra("OPEN_FROM_NOTIFICATION", true)
+                    if (!targetUrl.isNullOrBlank()) {
+                        putExtra("TARGET_URL", targetUrl)
+                    }
+                }
+            }
+
+            val actionPendingIntent = PendingIntent.getActivity(
+                this,
+                (System.currentTimeMillis() + 1).toInt(),
+                actionIntent,
+                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            notificationBuilder.addAction(
+                R.drawable.ic_launcher_foreground,
+                buttonText,
+                actionPendingIntent
+            )
+        }
 
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
