@@ -79,7 +79,7 @@ function formatExactDate(timestamp?: number): string {
 
 function formatDuration(seconds?: number): string {
   const sec = seconds || 0;
-  if (sec <= 0) return "Just joined";
+  if (sec <= 0) return "< 1 min";
   if (sec < 60) return `${sec}s`;
   const m = Math.floor(sec / 60);
   const remainingSec = sec % 60;
