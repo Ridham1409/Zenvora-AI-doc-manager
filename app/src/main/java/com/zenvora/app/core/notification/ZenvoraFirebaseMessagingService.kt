@@ -43,6 +43,9 @@ class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
             ?: remoteMessage.data["body"]
             ?: "Your documents are securely protected."
 
+        NotificationCenter.initialize(applicationContext)
+        NotificationCenter.addNotification(title, body)
+
         showSystemNotification(title, body)
     }
 

@@ -1431,13 +1431,14 @@ fun DocumentsScreen(
 
 
         // Snackbar Host for import, duplicate & deletion feedback
+        // Snackbar Host lifted above BottomBar & Banner dock for clear visibility
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 120.dp)
         )
-
         // Smart Auto-Rename Dialog with AI Suggestion
         if (docToRename != null) {
             SmartRenameDialog(

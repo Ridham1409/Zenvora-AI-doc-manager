@@ -45,7 +45,7 @@ object UserTelemetryManager {
 
         heartbeatJob?.cancel()
         heartbeatJob = scope.launch {
-            while (kotlinx.coroutines.isActive && sessionStartTime > 0L) {
+            while (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isActive == true && sessionStartTime > 0L) {
                 kotlinx.coroutines.delay(30_000L) // Flush every 30 seconds of active screen time
                 flushSessionDelta(force = false)
             }

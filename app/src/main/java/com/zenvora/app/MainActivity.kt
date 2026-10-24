@@ -1,4 +1,12 @@
 package com.zenvora.app
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.auth.FirebaseAuth
 
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
@@ -143,6 +151,28 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                // Auto-sync FCM Token and request Android 13+ Notification permission
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { _ -> }
+
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                        if (task.isSuccessful) {
+                            val token = task.result
+                            val userId = FirebaseAuth.getInstance().currentUser?.uid
+                            if (!userId.isNullOrBlank() && !token.isNullOrBlank()) {
+                                FirebaseFirestore.getInstance()
+                                    .collection("users")
+                                    .document(userId)
+                                    .set(mapOf("fcmToken" to token), SetOptions.merge())
+                            }
+                        }
+                    }
+                }
                 // Automatically trigger first-time onboarding tour when landing on Home screen
                 androidx.compose.runtime.LaunchedEffect(currentRoute) {
                     if (currentRoute == Screen.Home.route) {

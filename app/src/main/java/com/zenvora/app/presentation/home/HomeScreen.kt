@@ -1,6 +1,8 @@
 package com.zenvora.app.presentation.home
 
 import android.app.Activity
+import com.zenvora.app.presentation.notification.NotificationsBottomSheet
+import com.zenvora.app.core.notification.NotificationCenter
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
@@ -178,6 +180,9 @@ fun HomeScreen(
     val isDark = colors.isDark
 
     var showZenAiSheet by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    val unreadNotifsCount by NotificationCenter.unreadCount.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { NotificationCenter.initialize(context) }
     var isSearchActive by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showScannerSheet by remember { mutableStateOf(false) }
@@ -411,6 +416,51 @@ fun HomeScreen(
                             )
                         }
 
+                        // Notification Bell Icon with Live Badge
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isDark) {
+                                        Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x1AFFFFFF)))
+                                    } else {
+                                        Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x38FFFFFF)))
+                                    }
+                                )
+                                .then(
+                                    if (isDark) {
+                                        Modifier
+                                    } else {
+                                        Modifier.border(
+                                            width = 1.2.dp,
+                                            brush = Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0x66FFFFFF))),
+                                            shape = CircleShape
+                                        )
+                                    }
+                                )
+                                .clickable { showNotificationsSheet = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.zenvora.app.R.drawable.ic_notification_bell),
+                                contentDescription = "Notifications",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (unreadNotifsCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 8.dp, end = 8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.primary)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
                         // User Avatar with Verified Green Badge
                         val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                         val effectivePhoto = state.customPhotoUri ?: currentUser?.photoUrl?.toString()
@@ -1051,6 +1101,12 @@ fun HomeScreen(
         }
     }
 
+        // In-App Notification Center Bottom Sheet
+        if (showNotificationsSheet) {
+            NotificationsBottomSheet(
+                onDismissRequest = { showNotificationsSheet = false }
+            )
+        }
         // Complete Multi-Page Document Scanner Sheet
         if (showScannerSheet) {
             CompleteScannerSheet(
