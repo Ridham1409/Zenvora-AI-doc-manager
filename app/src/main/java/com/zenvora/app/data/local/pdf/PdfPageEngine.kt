@@ -81,29 +81,21 @@ class PdfPageEngine @Inject constructor(
             require(pdfFile.exists() && pdfFile.canRead()) { "PDF file does not exist or cannot be read" }
             require(pdfFile.length() >= 32L) { "PDF file is empty or corrupted" }
 
-            // Check encryption via PDFBox
-            var isEncrypted = false
-            try {
-                val pdDoc = PDDocument.load(pdfFile)
-                isEncrypted = pdDoc.isEncrypted
-                pdDoc.close()
-            } catch (e: InvalidPasswordException) {
-                isEncrypted = true
-            } catch (_: Exception) {}
-
-            if (isEncrypted) {
-                return@runCatching PdfDocumentOverview(
-                    file = pdfFile,
-                    pageCount = 0,
-                    pages = emptyList(),
-                    isEncrypted = true
-                )
-            }
-
-            // Read pages and dimensions via native PdfRenderer
+            // Instant C++ PdfRenderer metadata inspection (replaces slow 20s Java PDFBox parsing)
             val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
             pfd.use { descriptor ->
-                val renderer = PdfRenderer(descriptor)
+                val renderer = try {
+                    PdfRenderer(descriptor)
+                } catch (e: SecurityException) {
+                    // Password-protected PDF detected instantly via native library
+                    return@runCatching PdfDocumentOverview(
+                        file = pdfFile,
+                        pageCount = 0,
+                        pages = emptyList(),
+                        isEncrypted = true
+                    )
+                }
+
                 renderer.use { pdfRenderer ->
                     val total = pdfRenderer.pageCount
                     val pages = ArrayList<PdfPageInfo>(total)

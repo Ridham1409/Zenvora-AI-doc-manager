@@ -36,6 +36,8 @@ export interface UserTelemetryItem {
   createdAt: number;
   isPremium: boolean;
   hasReviewedOnPlayStore: boolean;
+  isDefaultPdfViewer?: boolean;
+  fcmToken?: string;
 }
 
 export interface UsersSummary {
@@ -144,6 +146,8 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           createdAt: Number(d.createdAt || 0),
           isPremium: Boolean(d.isPremium || false),
           hasReviewedOnPlayStore: Boolean(d.hasReviewedOnPlayStore || false),
+          isDefaultPdfViewer: Boolean(d.isDefaultPdfViewer || false),
+          fcmToken: d.fcmToken || undefined,
         });
       });
     } catch (clientErr) {

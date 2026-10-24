@@ -10,7 +10,7 @@ object AdPlacementPolicy {
      * Ads must never interfere with critical user workflows, camera capture, reading, or security.
      */
     val FORBIDDEN_CONTEXTS: Set<String> = setOf(
-        "pdf_viewer",             // Never obstruct document reading/viewing
+        // "pdf_viewer" allowed for bottom banner and exit interstitial
         "document_detail",       // Never place ads over sensitive document metadata
         "pin_auth",              // Never display ads on security/authentication gates
         "pin_setup",             // Never display ads during PIN creation/enrollment

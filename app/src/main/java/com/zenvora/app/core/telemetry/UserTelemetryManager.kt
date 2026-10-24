@@ -293,6 +293,24 @@ object UserTelemetryManager {
         }
     }
 
+    /**
+     * Checks if Zenvora is currently set as the system default PDF viewer.
+     */
+    fun isDefaultPdfReader(context: Context): Boolean {
+        return try {
+            val testIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(android.net.Uri.parse("content://com.zenvora.app/sample.pdf"), "application/pdf")
+            }
+            val resolveInfo = context.packageManager.resolveActivity(
+                testIntent,
+                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+            )
+            resolveInfo?.activityInfo?.packageName == context.packageName
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun incrementField(fieldName: String, amount: Long = 1L) {
         scope.launch {
             try {

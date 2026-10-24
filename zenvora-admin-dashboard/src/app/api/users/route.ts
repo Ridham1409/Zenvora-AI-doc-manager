@@ -41,6 +41,8 @@ export interface UserTelemetryItem {
   createdAt: number;
   isPremium: boolean;
   hasReviewedOnPlayStore: boolean;
+  isDefaultPdfViewer?: boolean;
+  fcmToken?: string;
 }
 
 function parseFirestoreValue(field: any): any {
@@ -122,6 +124,8 @@ export async function GET(req: NextRequest) {
           createdAt: Number(data.createdAt || 0),
           isPremium: Boolean(data.isPremium || false),
           hasReviewedOnPlayStore: Boolean(data.hasReviewedOnPlayStore || false),
+          isDefaultPdfViewer: Boolean(data.isDefaultPdfViewer || false),
+          fcmToken: data.fcmToken || undefined,
         };
 
         users.push(userItem);
@@ -184,6 +188,8 @@ export async function GET(req: NextRequest) {
               createdAt: Number(parseFirestoreValue(fields.createdAt) || 0),
               isPremium: Boolean(parseFirestoreValue(fields.isPremium) || false),
               hasReviewedOnPlayStore: Boolean(parseFirestoreValue(fields.hasReviewedOnPlayStore) || false),
+              isDefaultPdfViewer: Boolean(parseFirestoreValue(fields.isDefaultPdfViewer) || false),
+              fcmToken: parseFirestoreValue(fields.fcmToken) || undefined,
             };
 
             users.push(userItem);

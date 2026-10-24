@@ -1,5 +1,7 @@
 package com.zenvora.app.core.monetization
 
+import android.util.Log
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,11 +28,10 @@ import com.google.android.gms.ads.LoadAdError
  * Standardized, privacy-first advertisement banner for Zenvora with 3-Tier Waterfall
  * (High Floor -> Medium Floor -> All Prices).
  *
- * Strict Display Rules:
- * - Only renders the real Google AdMob banner when it has successfully loaded.
- * - Completely collapses to 0.dp height when loading, failed, or when inventory is unavailable.
- * - Zero placeholder boxes, zero dark/black rectangles, zero borders, and zero fake labels.
- * - Fully isolated from document contents and OCR metadata.
+ * Cascading Guarantee:
+ * Uses a container FrameLayout so when a higher tier fails, a clean AdView instance
+ * is generated for the subsequent tier (avoiding AdMob single-adUnitId restriction),
+ * guaranteeing a near 100% fill rate.
  */
 @Composable
 fun ZenvoraAdBanner(
@@ -63,40 +64,46 @@ fun ZenvoraAdBanner(
                 .fillMaxWidth()
                 .requiredHeight(50.dp),
             factory = { ctx ->
+                val container = FrameLayout(ctx)
                 val tiers = AdMobConfig.getBannerWaterfallUnitIds()
-                var currentTierIndex = 0
 
-                fun loadTier(adView: AdView, tierIndex: Int) {
+                fun loadTier(tierIndex: Int) {
                     if (tierIndex >= tiers.size) {
                         isAdLoaded = false
                         return
                     }
-                    adView.adUnitId = tiers[tierIndex]
-                    adView.loadAd(AdRequest.Builder().build())
-                }
 
-                AdView(ctx).apply {
-                    setAdSize(AdSize.BANNER)
-                    adListener = object : AdListener() {
-                        override fun onAdLoaded() {
-                            isAdLoaded = true
-                            com.zenvora.app.core.telemetry.UserTelemetryManager.incrementAdImpression()
-                        }
+                    val currentUnitId = tiers[tierIndex]
+                    val adView = AdView(ctx).apply {
+                        setAdSize(AdSize.BANNER)
+                        adUnitId = currentUnitId
+                        adListener = object : AdListener() {
+                            override fun onAdLoaded() {
+                                isAdLoaded = true
+                                com.zenvora.app.core.telemetry.UserTelemetryManager.incrementAdImpression()
+                                Log.d("ZenvoraAdBanner", "Banner loaded at tier $tierIndex [Unit: $currentUnitId]")
+                            }
 
-                        override fun onAdFailedToLoad(loadAdError: LoadAdError) {
-                            currentTierIndex++
-                            if (currentTierIndex < tiers.size) {
-                                loadTier(this@apply, currentTierIndex)
-                            } else {
-                                isAdLoaded = false
+                            override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                                Log.d("ZenvoraAdBanner", "Banner tier $tierIndex failed: ${loadAdError.message}. Cascading to tier ${tierIndex + 1}...")
+                                try {
+                                    destroy()
+                                } catch (_: Exception) {}
+                                container.removeView(this@apply)
+                                loadTier(tierIndex + 1)
                             }
                         }
                     }
 
-                    // Strict privacy assertion: zero document data leakage
-                    AdPrivacyGuard.assertZeroDocumentLeakage(emptyMap())
-                    loadTier(this, 0)
+                    container.removeAllViews()
+                    container.addView(adView)
+                    adView.loadAd(AdRequest.Builder().build())
                 }
+
+                // Strict privacy assertion: zero document data leakage
+                AdPrivacyGuard.assertZeroDocumentLeakage(emptyMap())
+                loadTier(0)
+                container
             },
             update = { /* Avoid reload cycles on recomposition */ }
         )

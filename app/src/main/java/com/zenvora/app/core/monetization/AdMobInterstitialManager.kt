@@ -58,7 +58,8 @@ object AdMobInterstitialManager {
         val now = System.currentTimeMillis()
 
         // Rule 1: 25-second cooldown between consecutive interstitial displays
-        if (now - lastAdShownTimestamp < GLOBAL_COOLDOWN_MS) {
+        val effectiveCooldown = if (contextTag == "document_imported" || contextTag == "pdf_viewer_exit") 8_000L else GLOBAL_COOLDOWN_MS
+        if (now - lastAdShownTimestamp < effectiveCooldown) {
             val remainingSec = (GLOBAL_COOLDOWN_MS - (now - lastAdShownTimestamp)) / 1000
             Log.d(TAG, "Ad rejected: cooldown active ($remainingSec s remaining).")
             return false
@@ -128,6 +129,63 @@ object AdMobInterstitialManager {
             current = current.baseContext
         }
         return current as? Activity
+    }
+
+
+    /**
+     * Guarantees an interstitial ad display for milestone events (like import or viewer exit).
+     * If an ad is already preloaded, shows it instantly. If not, fast-cascades through the waterfall
+     * and shows as soon as the tier resolves.
+     */
+    fun showOrLoadInterstitial(
+        activity: Activity?,
+        contextTag: String? = null,
+        force: Boolean = false,
+        onDismissed: () -> Unit = {}
+    ) {
+        if (!AdMobConfig.isAdsEnabled || activity == null) {
+            onDismissed()
+            return
+        }
+        if (!canShowInterstitial(contextTag, force)) {
+            onDismissed()
+            return
+        }
+
+        if (interstitialAd != null) {
+            showInterstitialAd(activity, contextTag, force, onDismissed)
+            return
+        }
+
+        val tiers = AdMobConfig.getInterstitialWaterfallUnitIds()
+        fun cascadeLoadAndShow(tierIndex: Int) {
+            if (tierIndex >= tiers.size) {
+                preloadAd(activity)
+                onDismissed()
+                return
+            }
+            val unitId = tiers[tierIndex]
+            val request = AdRequest.Builder().build()
+            Handler(Looper.getMainLooper()).post {
+                InterstitialAd.load(
+                    activity.applicationContext,
+                    unitId,
+                    request,
+                    object : InterstitialAdLoadCallback() {
+                        override fun onAdLoaded(ad: InterstitialAd) {
+                            interstitialAd = ad
+                            showInterstitialAd(activity, contextTag, force = true, onDismissed)
+                        }
+
+                        override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                            Log.d(TAG, "Fast-waterfall tier $tierIndex failed. Trying next tier...")
+                            cascadeLoadAndShow(tierIndex + 1)
+                        }
+                    }
+                )
+            }
+        }
+        cascadeLoadAndShow(0)
     }
 
     fun showInterstitialAd(

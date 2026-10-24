@@ -156,6 +156,7 @@ dependencies {
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.perf)
     implementation(libs.firebase.config)
+    implementation(libs.firebase.messaging)
 
     // Google Play Services Auth
     implementation(libs.play.services.auth)

@@ -1,0 +1,111 @@
+package com.zenvora.app.core.notification
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.RingtoneManager
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import com.zenvora.app.MainActivity
+import com.zenvora.app.R
+
+/**
+ * Privacy-compliant Firebase Cloud Messaging Service for Zenvora.
+ *
+ * Guarantees WhatsApp-style heads-up status bar notifications with sound,
+ * vibration, and auto-wake capability even when the application is completely
+ * closed or phone is locked.
+ */
+class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
+
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        Log.d(TAG, "New FCM Token generated: $token")
+        syncFcmTokenToFirestore(token)
+    }
+
+    override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        super.onMessageReceived(remoteMessage)
+        Log.d(TAG, "FCM Message received from: ${remoteMessage.from}")
+
+        val title = remoteMessage.notification?.title
+            ?: remoteMessage.data["title"]
+            ?: "Zenvora Document Manager"
+        val body = remoteMessage.notification?.body
+            ?: remoteMessage.data["body"]
+            ?: "Your documents are securely protected."
+
+        showSystemNotification(title, body)
+    }
+
+    private fun showSystemNotification(title: String, body: String) {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra("OPEN_FROM_NOTIFICATION", true)
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            System.currentTimeMillis().toInt(),
+            intent,
+            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val channelId = CHANNEL_ID
+        val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+        val notificationBuilder = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setSound(defaultSoundUri)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setContentIntent(pendingIntent)
+
+        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Zenvora Announcements & Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Critical document status, updates, and reminders"
+                enableLights(true)
+                enableVibration(true)
+                setShowBadge(true)
+            }
+            notificationManager.createNotificationChannel(channel)
+        }
+
+        notificationManager.notify(System.currentTimeMillis().toInt(), notificationBuilder.build())
+    }
+
+    private fun syncFcmTokenToFirestore(token: String) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        try {
+            FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(uid)
+                .set(mapOf("fcmToken" to token, "tokenUpdatedAt" to System.currentTimeMillis()), SetOptions.merge())
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to sync FCM token: ${e.message}")
+        }
+    }
+
+    companion object {
+        private const val TAG = "ZenvoraFCM"
+        const val CHANNEL_ID = "zenvora_notifications_channel"
+    }
+}

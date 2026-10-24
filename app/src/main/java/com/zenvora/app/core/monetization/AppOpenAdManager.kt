@@ -18,7 +18,7 @@ object AppOpenAdManager {
 
     private const val TAG = "ZenvoraAppOpenAd"
     private const val FOUR_HOURS_MS = 4 * 60 * 60 * 1000L
-    private const val COOLDOWN_MS = 15 * 60 * 1000L // 15-minute frequency cooldown
+    private const val COOLDOWN_MS = 60_000L // 60-second cooldown between app open/resume displays
 
     private var appOpenAd: AppOpenAd? = null
     private var isLoadingAd: Boolean = false

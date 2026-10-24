@@ -279,6 +279,7 @@ class MainActivity : FragmentActivity() {
                         }
 
                         if (showAddSheet) {
+                            com.zenvora.app.core.monetization.AdMobInterstitialManager.preloadAd(context)
                             AddDocumentActionSheet(
                                 onDismissRequest = { showAddSheet = false },
                                 onOpenScanner = {
@@ -290,7 +291,7 @@ class MainActivity : FragmentActivity() {
                                     val message = when (result) {
                                         is com.zenvora.app.data.local.storage.ImportResult.Success -> {
                                             val folder = result.document.categoryId.replaceFirstChar { it.uppercase() }
-                                            AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
+                                            AdMobInterstitialManager.showOrLoadInterstitial(this@MainActivity, contextTag = "document_imported")
                                             com.zenvora.app.core.telemetry.UserTelemetryManager.incrementImportedDocs(1)
                                             "\"${result.document.displayName}\"\nSaved in: $folder"
                                         }
@@ -308,7 +309,7 @@ class MainActivity : FragmentActivity() {
                                     val imported = summary.imported.size
                                     val duplicates = summary.duplicates.size
                                     if (imported > 0) {
-                                        AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
+                                        AdMobInterstitialManager.showOrLoadInterstitial(this@MainActivity, contextTag = "document_imported")
                                         com.zenvora.app.core.telemetry.UserTelemetryManager.incrementImportedDocs(imported)
                                     }
                                     val message = when {
@@ -333,7 +334,7 @@ class MainActivity : FragmentActivity() {
                                 scope.launch(Dispatchers.IO) {
                                     val summary = documentImporter.importDocumentTree(context, treeUri)
                                     if (summary.documentsImported > 0) {
-                                        AdMobInterstitialManager.showInterstitialAd(this@MainActivity, contextTag = "document_imported")
+                                        AdMobInterstitialManager.showOrLoadInterstitial(this@MainActivity, contextTag = "document_imported")
                                         com.zenvora.app.core.telemetry.UserTelemetryManager.incrementImportedDocs(summary.documentsImported)
                                     }
                                     val msg = "Folder import complete: ${summary.documentsImported} imported, ${summary.foldersCreated} subfolders created (${summary.duplicatesSkipped} duplicates skipped)"

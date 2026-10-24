@@ -126,7 +126,7 @@ function getAvatarColor(name: string): string {
   return colors[initial] || "bg-indigo-600";
 }
 
-type FilterMode = "all" | "active24h" | "active7d" | "hasDocs" | "highDocs" | "reviewed";
+type FilterMode = "all" | "active24h" | "active7d" | "hasDocs" | "highDocs" | "reviewed" | "uninstalled" | "defaultApp";
 type SortOption = "lastActive" | "activeTime" | "docsCount" | "storage" | "createdAt" | "name";
 
 export default function UsersTelemetryPage() {
