@@ -42,6 +42,8 @@ export interface UserTelemetryItem {
   isDefaultPdfViewer?: boolean;
   hasNotificationPermission?: boolean;
   fcmToken?: string;
+  adsDisabled?: boolean;
+  recentActivity?: Array<{ action: string; details: string; timestamp: number }>;
 }
 
 export interface UsersSummary {
@@ -156,6 +158,8 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           isDefaultPdfViewer: Boolean(d.isDefaultPdfViewer || false),
           hasNotificationPermission: Boolean(d.hasNotificationPermission !== undefined ? d.hasNotificationPermission : Boolean(d.fcmToken)),
           fcmToken: d.fcmToken || undefined,
+          adsDisabled: Boolean(d.adsDisabled || false),
+          recentActivity: Array.isArray(d.recentActivity) ? d.recentActivity.slice(-30) : [],
         });
       });
     } catch (clientErr) {
@@ -248,4 +252,42 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
   }
 
   return { users: cachedUsers, summary: cachedSummary };
+}
+
+export async function updateUserRemoteControls(
+  uid: string,
+  updates: { aiCreditsRemaining?: number; adsDisabled?: boolean; isPremium?: boolean }
+) {
+  try {
+    const db = getClientFirestore();
+    const { doc, setDoc } = await import("firebase/firestore");
+    await setDoc(doc(db, "users", uid), { ...updates, updatedAt: Date.now() }, { merge: true });
+  } catch (clientErr) {
+    console.warn("Client Firestore update failed, trying server API:", clientErr);
+    try {
+      await fetch("/api/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uid, ...updates }),
+      });
+    } catch (apiErr) {
+      console.error("API update error:", apiErr);
+    }
+  }
+
+  // Update in-memory cache
+  cachedUsers = cachedUsers.map((u) => {
+    if (u.uid === uid) {
+      return {
+        ...u,
+        ...(typeof updates.aiCreditsRemaining === "number" ? { aiCreditsRemaining: updates.aiCreditsRemaining } : {}),
+        ...(typeof updates.adsDisabled === "boolean" ? { adsDisabled: updates.adsDisabled } : {}),
+        ...(typeof updates.isPremium === "boolean" ? { isPremium: updates.isPremium } : {}),
+      };
+    }
+    return u;
+  });
+
+  notifyListeners();
+  return true;
 }

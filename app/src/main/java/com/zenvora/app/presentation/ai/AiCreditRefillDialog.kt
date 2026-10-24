@@ -52,6 +52,13 @@ import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import com.zenvora.app.core.monetization.AdMobRewardedManager
+import com.zenvora.app.core.util.NetworkAdblockDetector
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 
 @Composable
 fun AiCreditRefillDialog(
@@ -61,6 +68,7 @@ fun AiCreditRefillDialog(
     val context = LocalContext.current
     val colors = ZenvoraTheme.colors
     val activity = context as? Activity
+    var showDnsWarningDialog by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -151,11 +159,20 @@ fun AiCreditRefillDialog(
                             RoundedCornerShape(16.dp)
                         )
                         .clickable {
+                            if (NetworkAdblockDetector.isPrivateDnsOrAdBlockActive(context)) {
+                                showDnsWarningDialog = true
+                                return@clickable
+                            }
+
                             if (activity != null) {
                                 AdMobRewardedManager.showRewardedAd(
                                     activity = activity,
                                     onRewardEarned = {
                                         AiCreditManager.addCredits(context, AiCreditManager.REWARDED_AD_BONUS)
+                                        com.zenvora.app.core.telemetry.UserTelemetryManager.logUserAction(
+                                            "REWARDED_AD_COMPLETED",
+                                            "Completed rewarded video ad; +1 credit awarded"
+                                        )
                                         Toast.makeText(
                                             context,
                                             "🎉 +1 AI Credit added successfully!",
@@ -164,22 +181,22 @@ fun AiCreditRefillDialog(
                                         onCreditAdded()
                                         onDismissRequest()
                                     },
+                                    onAdDismissed = {
+                                        // Dismissed callback
+                                    },
                                     onAdUnavailable = {
-                                        // Fallback if ad failed to load, grant reward so user isn't stuck
-                                        AiCreditManager.addCredits(context, AiCreditManager.REWARDED_AD_BONUS)
-                                        Toast.makeText(
-                                            context,
-                                            "🎉 +1 Credit granted!",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        onCreditAdded()
-                                        onDismissRequest()
+                                        // Strict: Do NOT grant reward when ad is blocked or unavailable!
+                                        if (NetworkAdblockDetector.isPrivateDnsOrAdBlockActive(context)) {
+                                            showDnsWarningDialog = true
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "⚠️ Video ad is currently unavailable. Please disable any ad-blockers / Private DNS and try again.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                     }
                                 )
-                            } else {
-                                AiCreditManager.addCredits(context, 1)
-                                onCreditAdded()
-                                onDismissRequest()
                             }
                         },
                     color = if (colors.isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9)
@@ -268,14 +285,16 @@ fun AiCreditRefillDialog(
                                 context.startActivity(Intent.createChooser(shareIntent, "Share Zenvora via"))
                             }
 
-                            // Award +5 Credits for referring
-                            AiCreditManager.addCredits(context, AiCreditManager.REFERRAL_BONUS)
+                            // Fraud-safe referral: credit is awarded ONLY when friend installs & imports 1st document
+                            com.zenvora.app.core.telemetry.UserTelemetryManager.logUserAction(
+                                "REFERRAL_LINK_SHARED",
+                                "Shared referral invite with UID $uid via WhatsApp"
+                            )
                             Toast.makeText(
                                 context,
-                                "🎉 5 Free AI Credits added for sharing!",
+                                "🚀 Referral invite shared! You'll receive +5 AI credits once your friend installs Zenvora and imports their first document.",
                                 Toast.LENGTH_LONG
                             ).show()
-                            onCreditAdded()
                             onDismissRequest()
                         },
                     color = if (colors.isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9)
@@ -341,5 +360,54 @@ fun AiCreditRefillDialog(
                 )
             }
         }
+    }
+
+    if (showDnsWarningDialog) {
+        AlertDialog(
+            onDismissRequest = { showDnsWarningDialog = false },
+            title = {
+                Text(
+                    text = "⚠️ Private DNS / Ad-Blocker Active",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "Rewarded video ads cannot load because Private DNS or an ad-blocker is currently enabled on your phone.\n\nTo unlock free AI credits with ads:\n1. Open Android Settings\n2. Go to Connections > More connection settings\n3. Set 'Private DNS' to 'Off'\n4. Return here to watch the ad and claim your credit!",
+                    fontSize = 13.sp,
+                    color = colors.textSecondary,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDnsWarningDialog = false
+                        try {
+                            val intent = Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        } catch (e: Exception) {
+                            try {
+                                context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                })
+                            } catch (_: Exception) {}
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                ) {
+                    Text("Open Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDnsWarningDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

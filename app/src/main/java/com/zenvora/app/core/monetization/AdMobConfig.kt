@@ -24,10 +24,15 @@ object AdMobConfig {
     const val TEST_APP_OPEN_AD_UNIT_ID = "ca-app-pub-3940256099942544/9257395921"
     const val TEST_NATIVE_AD_UNIT_ID = "ca-app-pub-3940256099942544/2247696110"
 
+    var internalAdsEnabled: Boolean = true
+
     /**
      * Global monetization toggle. Allows instantly disabling ads remotely or locally if required.
+     * Evaluates both the global toggle and user-specific remote override from Firestore.
      */
-    var isAdsEnabled: Boolean = true
+    var isAdsEnabled: Boolean
+        get() = internalAdsEnabled && !com.zenvora.app.core.telemetry.UserTelemetryManager.isAdsDisabledForUser
+        set(value) { internalAdsEnabled = value }
 
     /**
      * When true, only Google-provided test ad unit IDs are served.

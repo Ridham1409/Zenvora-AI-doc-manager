@@ -1,5 +1,15 @@
 package com.zenvora.app.presentation.pdfviewer
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.draw.clipToBounds
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -312,11 +322,14 @@ fun PdfViewerScreen(
                             }
 
                             // 2. Edit PDF Button
-                            IconButton(onClick = { onOpenPdfEditor(doc.id) }) {
+                            IconButton(onClick = {
+                                showToolsBar = !showToolsBar
+                                onOpenPdfEditor(doc.id)
+                            }) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = "Edit PDF",
-                                    tint = MaterialTheme.colorScheme.onBackground
+                                    tint = if (showToolsBar) PrimaryAccent else MaterialTheme.colorScheme.onBackground
                                 )
                             }
 
@@ -593,20 +606,100 @@ fun PdfViewerScreen(
                         }
 
                         state.pageCount > 0 -> {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            var docScale by remember { mutableFloatStateOf(1f) }
+                            var docOffsetX by remember { mutableFloatStateOf(0f) }
+                            val coroutineScope = rememberCoroutineScope()
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clipToBounds()
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(
+                                            onDoubleTap = {
+                                                coroutineScope.launch {
+                                                    val targetScale = if (docScale > 1.2f) 1f else 2.5f
+                                                    val anim = androidx.compose.animation.core.Animatable(docScale)
+                                                    val startOffset = docOffsetX
+                                                    anim.animateTo(targetScale, androidx.compose.animation.core.tween(220)) {
+                                                        docScale = value
+                                                        docOffsetX = if (value <= 1.05f) 0f else startOffset * (value - 1f) / (targetScale - 1f).coerceAtLeast(0.01f)
+                                                    }
+                                                    docScale = targetScale
+                                                    if (targetScale <= 1.01f) docOffsetX = 0f
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .pointerInput(Unit) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                            do {
+                                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                                val pressedCount = event.changes.count { it.pressed }
+
+                                                if (pressedCount >= 2) {
+                                                    val zoomDelta = event.calculateZoom()
+                                                    val panDelta = event.calculatePan()
+
+                                                    val newScale = (docScale * zoomDelta).coerceIn(1f, 4f)
+                                                    docScale = newScale
+
+                                                    val maxPanX = (size.width * (docScale - 1f)) / 2f
+                                                    docOffsetX = if (docScale > 1.01f) {
+                                                        (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
+                                                    } else {
+                                                        0f
+                                                    }
+
+                                                    event.changes.forEach {
+                                                        if (it.positionChanged()) {
+                                                            it.consume()
+                                                        }
+                                                    }
+                                                } else if (pressedCount == 1 && docScale > 1.05f) {
+                                                    val panDelta = event.calculatePan()
+                                                    if (kotlin.math.abs(panDelta.x) > kotlin.math.abs(panDelta.y) * 1.15f) {
+                                                        val maxPanX = (size.width * (docScale - 1f)) / 2f
+                                                        docOffsetX = (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
+                                                        event.changes.forEach {
+                                                            if (it.positionChanged()) {
+                                                                it.consume()
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            } while (event.changes.any { it.pressed })
+
+                                            if (docScale <= 1.05f) {
+                                                docScale = 1f
+                                                docOffsetX = 0f
+                                            }
+                                        }
+                                    }
                             ) {
-                                items(count = state.pageCount, key = { it }) { pageIdx ->
-                                    PdfPageCard(
-                                        pageIndex = pageIdx,
-                                        targetWidthPx = screenWidthPx,
-                                        loadPage = viewModel::getPageBitmap,
-                                        pageNumber = pageIdx + 1,
-                                        totalPages = state.pageCount
-                                    )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            scaleX = docScale
+                                            scaleY = docScale
+                                            translationX = docOffsetX
+                                            transformOrigin = TransformOrigin(0.5f, 0f)
+                                        },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(count = state.pageCount, key = { it }) { pageIdx ->
+                                        PdfPageCard(
+                                            pageIndex = pageIdx,
+                                            targetWidthPx = screenWidthPx,
+                                            loadPage = viewModel::getPageBitmap,
+                                            pageNumber = pageIdx + 1,
+                                            totalPages = state.pageCount
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1352,10 +1445,6 @@ private fun PdfPageCard(
         value = loadPage(pageIndex, targetWidthPx)
     }
 
-    var pageScale by remember { mutableFloatStateOf(1f) }
-    var pageOffsetX by remember { mutableFloatStateOf(0f) }
-    var pageOffsetY by remember { mutableFloatStateOf(0f) }
-
     val bitmap = bitmapState.value
     // Maintain strict aspect ratio consistency between placeholder and rendered page to eliminate layout jumping
     val pageAspectRatio = if (bitmap != null && bitmap.height > 0) {
@@ -1369,45 +1458,7 @@ private fun PdfPageCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-            // Discrete double-tap zoom gesture (toggle between 1.0x and 2.5x)
-            .pointerInput(pageIndex) {
-                detectTapGestures(
-                    onDoubleTap = {
-                        if (pageScale > 1.2f) {
-                            pageScale = 1f
-                            pageOffsetX = 0f
-                            pageOffsetY = 0f
-                        } else {
-                            pageScale = 2.5f
-                        }
-                    }
-                )
-            }
-            // Smooth two-finger pinch-to-zoom and pan when zoomed in
-            .pointerInput(pageIndex) {
-                detectTransformGestures(panZoomLock = false) { _, pan, zoom, _ ->
-                    val newScale = (pageScale * zoom).coerceIn(1f, 4f)
-                    pageScale = newScale
-                    if (pageScale > 1.05f) {
-                        val maxX = (size.width * (pageScale - 1f)) / 2f
-                        val maxY = (size.height * (pageScale - 1f)) / 2f
-                        pageOffsetX = (pageOffsetX + pan.x).coerceIn(-maxX, maxX)
-                        pageOffsetY = (pageOffsetY + pan.y).coerceIn(-maxY, maxY)
-                    } else {
-                        pageScale = 1f
-                        pageOffsetX = 0f
-                        pageOffsetY = 0f
-                    }
-                }
-            }
-            .clipToBounds()
-            .graphicsLayer(
-                scaleX = pageScale,
-                scaleY = pageScale,
-                translationX = pageOffsetX,
-                translationY = pageOffsetY
-            ),
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {

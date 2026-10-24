@@ -44,6 +44,11 @@ export interface UserTelemetryItem {
   isDefaultPdfViewer?: boolean;
   hasNotificationPermission?: boolean;
   fcmToken?: string;
+  previousPhoneNumbers?: string[];
+  aiCreditsRemaining?: number;
+  aiCreditsUsed?: number;
+  adsDisabled?: boolean;
+  recentActivity?: Array<{ action: string; details: string; timestamp: number }>;
 }
 
 function parseFirestoreValue(field: any): any {
@@ -95,6 +100,11 @@ export async function GET(req: NextRequest) {
           name: data.name || "Anonymous User",
           email: data.email || "",
           phoneNumber: data.phoneNumber || "",
+          previousPhoneNumbers: Array.isArray(data.previousPhoneNumbers) ? data.previousPhoneNumbers : [],
+          aiCreditsRemaining: typeof data.aiCreditsRemaining === "number" ? data.aiCreditsRemaining : 3,
+          aiCreditsUsed: typeof data.aiCreditsUsed === "number" ? data.aiCreditsUsed : 0,
+          adsDisabled: Boolean(data.adsDisabled || false),
+          recentActivity: Array.isArray(data.recentActivity) ? data.recentActivity.slice(-30) : [],
           photoUrl: data.photoUrl || "",
           totalDocumentsCount: Number(data.totalDocumentsCount || 0),
           totalFoldersCount: Number(data.totalFoldersCount || 0),
@@ -257,6 +267,44 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to query users from Firestore";
+    return errorResponse(message, 500);
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const authResult = await verifyAdminRequest(req);
+  if (!authResult.authorized) {
+    return errorResponse(authResult.error || "Unauthorized", authResult.status || 401);
+  }
+
+  try {
+    const body = await req.json();
+    const { uid, aiCreditsRemaining, adsDisabled, isPremium } = body;
+    if (!uid) {
+      return errorResponse("User UID is required", 400);
+    }
+
+    const adminInit = getFirebaseAdmin();
+    const updates: Record<string, any> = { updatedAt: Date.now() };
+
+    if (typeof aiCreditsRemaining === "number") {
+      updates.aiCreditsRemaining = Math.max(0, aiCreditsRemaining);
+    }
+    if (typeof adsDisabled === "boolean") {
+      updates.adsDisabled = adsDisabled;
+    }
+    if (typeof isPremium === "boolean") {
+      updates.isPremium = isPremium;
+    }
+
+    if (adminInit.firestore) {
+      await adminInit.firestore.collection("users").doc(uid).set(updates, { merge: true });
+      return successResponse({ uid, ...updates, message: "User settings updated successfully" });
+    }
+
+    return errorResponse("Firebase Admin Firestore unavailable", 500);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to update user";
     return errorResponse(message, 500);
   }
 }

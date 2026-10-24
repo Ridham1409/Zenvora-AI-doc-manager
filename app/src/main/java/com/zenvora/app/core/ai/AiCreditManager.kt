@@ -93,6 +93,34 @@ object AiCreditManager {
         }
     }
 
+    /**
+     * Actively syncs local credit state with remote Firestore document.
+     */
+    fun syncWithFirestore(context: Context) {
+        scope.launch {
+            try {
+                val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@launch
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val doc = FirebaseFirestore.getInstance().collection("users").document(uid).get().awaitTask()
+                if (doc != null && doc.exists()) {
+                    val remoteRemaining = doc.getLong("aiCreditsRemaining")?.toInt()
+                    val remoteUsed = doc.getLong("aiCreditsUsed")?.toInt()
+
+                    if (remoteRemaining != null) {
+                        _remainingCredits.value = remoteRemaining
+                        prefs.edit().putInt(KEY_REMAINING_CREDITS, remoteRemaining).apply()
+                    }
+                    if (remoteUsed != null) {
+                        _usedCredits.value = remoteUsed
+                        prefs.edit().putInt(KEY_USED_CREDITS, remoteUsed).apply()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Credit sync with Firestore error: ${e.message}")
+            }
+        }
+    }
+
     fun canQuery(): Boolean {
         return _remainingCredits.value > 0
     }

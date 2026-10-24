@@ -28,6 +28,10 @@ object UserTelemetryManager {
     private const val PREFS_NAME = "zenvora_telemetry_prefs"
     private const val KEY_FIRST_INSTALL = "key_first_install_timestamp"
     private const val KEY_USER_PHONE_NUMBER = "key_user_phone_number"
+    private const val KEY_ADS_DISABLED = "key_user_ads_disabled"
+
+    var isAdsDisabledForUser: Boolean = false
+        private set
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var sessionStartTime: Long = 0L
@@ -169,16 +173,36 @@ object UserTelemetryManager {
                     "hasNotificationPermission" to hasNotif
                 )
 
-                FirebaseFirestore.getInstance()
+                val refPrefs = context.getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
+                val pendingReferrer = refPrefs.getString("referred_by_code", null)
+                if (!pendingReferrer.isNullOrBlank() && pendingReferrer != uid) {
+                    userData["referredBy"] = pendingReferrer
+                }
+
+                val userDocRef = FirebaseFirestore.getInstance()
                     .collection(USERS_COLLECTION)
                     .document(uid)
-                    .set(userData, SetOptions.merge())
+
+                userDocRef.set(userData, SetOptions.merge())
                     .addOnSuccessListener {
                         Log.d(TAG, "User session synced to Firestore for $uid")
                     }
                     .addOnFailureListener { e ->
                         Log.w(TAG, "Failed to sync user session: ${e.message}")
                     }
+
+                // Real-time listener for remote admin controls (ads toggle, credits override)
+                userDocRef.addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                    val adsDisabled = snapshot.getBoolean("adsDisabled") ?: false
+                    isAdsDisabledForUser = adsDisabled
+                    prefs.edit().putBoolean(KEY_ADS_DISABLED, adsDisabled).apply()
+
+                    val remoteCredits = snapshot.getLong("aiCreditsRemaining")?.toInt()
+                    if (remoteCredits != null) {
+                        com.zenvora.app.core.ai.AiCreditManager.syncWithFirestore(context)
+                    }
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Telemetry session sync error: ${e.message}")
             }
@@ -378,6 +402,34 @@ object UserTelemetryManager {
             resolveInfo?.activityInfo?.packageName == context.packageName
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /**
+     * Appends an event to the user activity timeline in Firestore for admin analytics.
+     * Records timestamp, action category, and human-readable details.
+     */
+    fun logUserAction(action: String, details: String) {
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                val now = System.currentTimeMillis()
+                val event = hashMapOf<String, Any>(
+                    "action" to action,
+                    "details" to details,
+                    "timestamp" to now
+                )
+                FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(uid)
+                    .update(
+                        "recentActivity", FieldValue.arrayUnion(event),
+                        "lastActiveAt", now
+                    )
+            } catch (e: Exception) {
+                // If document does not support update yet, it will merge on next sync
+                Log.d(TAG, "Activity logging deferred: ${e.message}")
+            }
         }
     }
 

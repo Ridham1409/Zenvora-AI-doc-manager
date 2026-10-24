@@ -107,7 +107,18 @@ class PdfViewerActivity : FragmentActivity() {
                         PdfViewerScreen(
                             onNavigateBack = { finish() },
                             documentId = docId,
-                            onOpenPdfEditor = { /* External viewer does not need full editor routing */ }
+                            onOpenPdfEditor = { targetDocId ->
+                                try {
+                                    val editorIntent = android.content.Intent(this@PdfViewerActivity, com.zenvora.app.MainActivity::class.java).apply {
+                                        putExtra("open_editor_doc_id", targetDocId)
+                                        putExtra("navigate_to", "pdf_editor")
+                                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                    }
+                                    startActivity(editorIntent)
+                                } catch (e: Exception) {
+                                    android.util.Log.e("PdfViewerActivity", "Failed to launch PDF editor", e)
+                                }
+                            }
                         )
                     } else {
                         Box(

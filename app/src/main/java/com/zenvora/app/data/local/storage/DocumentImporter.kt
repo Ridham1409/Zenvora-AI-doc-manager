@@ -231,6 +231,11 @@ class DocumentImporter @Inject constructor(
         try {
             documentDao.insertDocument(entity)
             com.zenvora.app.core.telemetry.UserTelemetryManager.recordDocumentAdded(entity.displayName, entity.categoryId)
+            com.zenvora.app.core.telemetry.UserTelemetryManager.logUserAction(
+                "DOCUMENT_IMPORTED",
+                "Imported '${entity.displayName}' into category '${entity.categoryId}'"
+            )
+            checkAndAwardReferralBonus(context)
             ImportResult.Success(entity)
         } catch (e: Exception) {
             durableCopy?.delete()
@@ -445,5 +450,33 @@ class DocumentImporter @Inject constructor(
 
             traverseTreeInternal(context, treeUri, subDocId, subFolderId, summary, onProgress)
         }
+    }
+
+    private fun checkAndAwardReferralBonus(context: Context) {
+        try {
+            val refPrefs = context.getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
+            val referrerCode = refPrefs.getString("referred_by_code", null)
+            val bonusAwarded = refPrefs.getBoolean("referral_reward_awarded", false)
+
+            if (!referrerCode.isNullOrBlank() && !bonusAwarded) {
+                val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                if (referrerCode != currentUid) {
+                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                        .collection("users")
+                        .document(referrerCode)
+                        .update(
+                            "aiCreditsRemaining", com.google.firebase.firestore.FieldValue.increment(5),
+                            "totalReferralsCount", com.google.firebase.firestore.FieldValue.increment(1)
+                        )
+                        .addOnSuccessListener {
+                            refPrefs.edit().putBoolean("referral_reward_awarded", true).apply()
+                            com.zenvora.app.core.telemetry.UserTelemetryManager.logUserAction(
+                                "REFERRAL_REWARD_CLAIMED",
+                                "Referred user imported first document; +5 credits granted to referrer: $referrerCode"
+                            )
+                        }
+                }
+            }
+        } catch (_: Exception) {}
     }
 }

@@ -1,5 +1,6 @@
 package com.zenvora.app
 import android.Manifest
+import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -113,6 +114,16 @@ class MainActivity : FragmentActivity() {
         com.zenvora.app.core.telemetry.UserTelemetryManager.syncUserSession(this)
         com.zenvora.app.core.util.DynamicIconManager.resetToDefault(this)
 
+        // Capture incoming referral parameters if opened via invite link
+        val refParam = intent?.data?.getQueryParameter("ref")
+        if (!refParam.isNullOrBlank()) {
+            val refPrefs = getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
+            if (!refPrefs.contains("referred_by_code")) {
+                refPrefs.edit().putString("referred_by_code", refParam).apply()
+                com.zenvora.app.core.telemetry.UserTelemetryManager.logUserAction("REFERRAL_ATTRIBUTED", "User opened app via referral invite code: $refParam")
+            }
+        }
+
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("TRIGGER_TEST_CRASH", false) == true) {
             throw RuntimeException("Test Crash for Firebase Crashlytics")
         }
@@ -137,8 +148,14 @@ class MainActivity : FragmentActivity() {
                 val incomingDocId by _incomingDocId.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(incomingDocId) {
                     incomingDocId?.let { docId ->
-                        navController.navigate(Screen.PdfViewer.createRoute(docId)) {
-                            launchSingleTop = true
+                        if (intent?.getStringExtra("navigate_to") == "pdf_editor") {
+                            navController.navigate(Screen.PdfEditor.createRoute(docId)) {
+                                launchSingleTop = true
+                            }
+                        } else {
+                            navController.navigate(Screen.PdfViewer.createRoute(docId)) {
+                                launchSingleTop = true
+                            }
                         }
                         _incomingDocId.value = null
                     }
@@ -417,11 +434,23 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val refParam = intent.data?.getQueryParameter("ref")
+        if (!refParam.isNullOrBlank()) {
+            val refPrefs = getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
+            if (!refPrefs.contains("referred_by_code")) {
+                refPrefs.edit().putString("referred_by_code", refParam).apply()
+            }
+        }
         handleIncomingIntent(intent)
     }
 
     private fun handleIncomingIntent(intent: android.content.Intent?) {
         if (intent == null) return
+        val editorDocId = intent.getStringExtra("open_editor_doc_id")
+        if (!editorDocId.isNullOrBlank()) {
+            _incomingDocId.value = editorDocId
+            return
+        }
         val action = intent.action ?: return
 
         when (action) {

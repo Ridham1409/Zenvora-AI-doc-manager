@@ -24,8 +24,11 @@ import {
   Layers,
   Bell,
   BellOff,
+  Activity,
+  CheckCircle,
+  AlertTriangle,
 } from "lucide-react";
-import { UserTelemetryItem } from "../../lib/services/user-telemetry-store";
+import { UserTelemetryItem, updateUserRemoteControls } from "../../lib/services/user-telemetry-store";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 
@@ -75,6 +78,47 @@ function formatDuration(seconds?: number): string {
 }
 
 export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProps) {
+  const [isUpdating, setIsUpdating] = React.useState(false);
+  const [credits, setCredits] = React.useState(user?.aiCreditsRemaining ?? 3);
+  const [adsDisabled, setAdsDisabled] = React.useState(Boolean(user?.adsDisabled));
+  const [customCreditsInput, setCustomCreditsInput] = React.useState("");
+  const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (user) {
+      setCredits(user.aiCreditsRemaining ?? 3);
+      setAdsDisabled(Boolean(user.adsDisabled));
+      setStatusMessage(null);
+    }
+  }, [user]);
+
+  const handleUpdateCredits = async (newAmount: number) => {
+    if (!user) return;
+    setIsUpdating(true);
+    try {
+      await updateUserRemoteControls(user.uid, { aiCreditsRemaining: newAmount });
+      setCredits(newAmount);
+      setStatusMessage(`✅ AI credits updated to ${newAmount}`);
+      setTimeout(() => setStatusMessage(null), 3500);
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleToggleAds = async () => {
+    if (!user) return;
+    setIsUpdating(true);
+    const nextVal = !adsDisabled;
+    try {
+      await updateUserRemoteControls(user.uid, { adsDisabled: nextVal });
+      setAdsDisabled(nextVal);
+      setStatusMessage(nextVal ? "🚫 Ads completely disabled for this user" : "✅ Ads enabled for this user");
+      setTimeout(() => setStatusMessage(null), 3500);
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -202,9 +246,117 @@ export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProp
               <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
                 <div className="text-[11px] text-slate-400">Zen AI Credits</div>
                 <div className="text-xl font-bold text-violet-400 mt-0.5">
-                  {user.aiCreditsRemaining !== undefined ? user.aiCreditsRemaining : 3} Left
+                  {credits} Left
                 </div>
                 <div className="text-[10px] text-slate-500 mt-0.5">{user.zenAiQuestionsCount || user.aiCreditsUsed || 0} Questions asked</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Section: Admin Remote Controls (Ads Suppression & AI Credits) */}
+          <div className="bg-gradient-to-r from-violet-950/40 via-indigo-950/30 to-slate-900/60 border border-violet-500/30 rounded-xl p-4 space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h3 className="text-xs font-bold text-violet-300 uppercase tracking-wider flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-violet-400" />
+                Admin Remote Control & Feature Toggles
+              </h3>
+              <div className="flex items-center gap-2">
+                {statusMessage && (
+                  <span className="text-[11px] font-semibold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800">
+                    {statusMessage}
+                  </span>
+                )}
+                <Badge variant={adsDisabled ? "warning" : "connected"}>
+                  {adsDisabled ? "Ads Disabled (VIP)" : "Ads Active"}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Control 1: Remote Ad Suppression */}
+              <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3 space-y-2">
+                <div className="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                  <span>In-App Advertisements</span>
+                  <span className={adsDisabled ? "text-amber-400 font-mono text-[11px]" : "text-emerald-400 font-mono text-[11px]"}>
+                    {adsDisabled ? "Disabled (Ad-Free VIP)" : "Enabled (Normal)"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {adsDisabled
+                    ? "All ads are remotely blocked across the user's Android app in real-time."
+                    : "User experiences standard banners, interstitials, and rewarded ads."}
+                </p>
+                <button
+                  disabled={isUpdating}
+                  onClick={handleToggleAds}
+                  className={`w-full py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                    adsDisabled
+                      ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                      : "bg-rose-600/80 hover:bg-rose-500 text-white"
+                  }`}
+                >
+                  {adsDisabled ? "✅ Enable Ads for this User" : "🚫 Disable All Ads for this User"}
+                </button>
+              </div>
+
+              {/* Control 2: AI Credit Management */}
+              <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3 space-y-2">
+                <div className="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                  <span>Zen AI Question Credits</span>
+                  <span className="text-violet-400 font-bold font-mono text-xs">{credits} Credits Left</span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    disabled={isUpdating}
+                    onClick={() => handleUpdateCredits(credits + 5)}
+                    className="px-2.5 py-1 rounded bg-violet-600/30 hover:bg-violet-600/50 border border-violet-500/40 text-violet-200 text-[11px] font-semibold"
+                  >
+                    +5 Credits
+                  </button>
+                  <button
+                    disabled={isUpdating}
+                    onClick={() => handleUpdateCredits(credits + 10)}
+                    className="px-2.5 py-1 rounded bg-violet-600/30 hover:bg-violet-600/50 border border-violet-500/40 text-violet-200 text-[11px] font-semibold"
+                  >
+                    +10 Credits
+                  </button>
+                  <button
+                    disabled={isUpdating}
+                    onClick={() => handleUpdateCredits(credits + 50)}
+                    className="px-2.5 py-1 rounded bg-violet-600/30 hover:bg-violet-600/50 border border-violet-500/40 text-violet-200 text-[11px] font-semibold"
+                  >
+                    +50 Credits
+                  </button>
+                  <button
+                    disabled={isUpdating}
+                    onClick={() => handleUpdateCredits(3)}
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[11px]"
+                  >
+                    Reset to 3
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="number"
+                    placeholder="Custom qty"
+                    value={customCreditsInput}
+                    onChange={(e) => setCustomCreditsInput(e.target.value)}
+                    className="w-24 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-violet-500"
+                  />
+                  <button
+                    disabled={isUpdating || !customCreditsInput}
+                    onClick={() => {
+                      const num = parseInt(customCreditsInput, 10);
+                      if (!isNaN(num)) {
+                        handleUpdateCredits(Math.max(0, num));
+                        setCustomCreditsInput("");
+                      }
+                    }}
+                    className="px-3 py-1 rounded bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    Set Credits
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -323,6 +475,32 @@ export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProp
               </span>
             )}
           </div>
+
+          {/* Section: Live Activity Log & Event Timeline */}
+          {user.recentActivity && user.recentActivity.length > 0 && (
+            <div>
+              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                <Activity className="w-4 h-4 text-cyan-400" />
+                Live User Activity Timeline ({user.recentActivity.length} Events Logged)
+              </h3>
+              <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-3 max-h-56 overflow-y-auto space-y-2">
+                {user.recentActivity.slice().reverse().map((act, idx) => (
+                  <div key={idx} className="flex items-start justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/60 text-xs">
+                    <div className="space-y-0.5">
+                      <div className="font-semibold text-cyan-300 flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0"></span>
+                        {act.action}
+                      </div>
+                      <div className="text-slate-300 text-[11px] pl-3.5">{act.details}</div>
+                    </div>
+                    <span className="text-[10px] text-slate-500 font-mono shrink-0 pl-2">
+                      {formatExactDate(act.timestamp)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Technical UID */}
           <div className="p-3 bg-slate-950 border border-slate-800/80 rounded-xl text-[10px] text-slate-500 font-mono break-all">
