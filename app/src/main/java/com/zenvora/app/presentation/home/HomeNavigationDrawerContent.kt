@@ -492,7 +492,7 @@ private fun DrawerMenuItem(
  */
 fun shareApp(context: Context) {
     val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "user"
-    val referralUrl = "https://zenvora-ai-doc-manager.vercel.app/refer?code=$uid"
+    val referralUrl = "https://xpeartz.com/zenvora/?ref=$uid"
     val shareIntent = Intent().apply {
         action = Intent.ACTION_SEND
         putExtra(

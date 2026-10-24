@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -108,6 +109,7 @@ fun ZenAiChatSheet(
     onDismissRequest: () -> Unit,
     onOpenDocument: (DocumentEntity) -> Unit,
     modifier: Modifier = Modifier,
+    activeDocument: DocumentEntity? = null,
     viewModel: ZenAiViewModel = hiltViewModel(),
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 ) {
@@ -320,7 +322,17 @@ fun ZenAiChatSheet(
             }
 
             // Suggested Query Chips
-            if (state.suggestedQueries.isNotEmpty()) {
+            val activeSuggestions = if (activeDocument != null && state.messages.isEmpty()) {
+                listOf(
+                    "Summarize this document",
+                    "Important dates & expiry",
+                    "Document ID & reference numbers"
+                )
+            } else {
+                state.suggestedQueries
+            }
+
+            if (activeSuggestions.isNotEmpty()) {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -328,7 +340,7 @@ fun ZenAiChatSheet(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(state.suggestedQueries) { query ->
+                    items(activeSuggestions) { query ->
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
@@ -336,7 +348,7 @@ fun ZenAiChatSheet(
                                 .border(1.dp, colors.border, RoundedCornerShape(50))
                                 .clickable {
                                     keyboardController?.hide()
-                                    viewModel.sendMessage(query)
+                                    viewModel.sendMessage(query, activeDocument)
                                 }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {

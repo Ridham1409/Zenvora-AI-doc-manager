@@ -1,5 +1,7 @@
 package com.zenvora.app.presentation.ai
 
+import com.zenvora.app.data.local.db.entity.DocumentEntity
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -134,9 +136,9 @@ class ZenAiViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(showCreditDialog = false)
     }
 
-    fun sendMessage(queryText: String? = null) {
-        val queryToSend = (queryText ?: _uiState.value.inputText).trim()
-        if (queryToSend.isBlank() || _uiState.value.isProcessing) return
+    fun sendMessage(queryText: String? = null, documentContext: DocumentEntity? = null) {
+        val rawText = (queryText ?: _uiState.value.inputText).trim()
+        if (rawText.isBlank() || _uiState.value.isProcessing) return
 
         // Check remaining credits before executing
         if (!AiCreditManager.canQuery()) {
@@ -149,10 +151,21 @@ class ZenAiViewModel @Inject constructor(
 
         val userMessage = ZenChatMessage(
             isUser = true,
-            text = queryToSend
+            text = rawText
         )
 
         sessionManager.addMessage(userMessage)
+
+        val queryToSend = if (documentContext != null && !rawText.contains(documentContext.displayName, ignoreCase = true)) {
+            when {
+                rawText.contains("summarize", ignoreCase = true) -> "Summarize ${documentContext.displayName}"
+                rawText.contains("date", ignoreCase = true) || rawText.contains("expiry", ignoreCase = true) -> "What is the date or expiry for ${documentContext.displayName}"
+                rawText.contains("number", ignoreCase = true) || rawText.contains("id", ignoreCase = true) -> "What is the reference number for ${documentContext.displayName}"
+                else -> "$rawText (in ${documentContext.displayName})"
+            }
+        } else {
+            rawText
+        }
         com.zenvora.app.core.telemetry.UserTelemetryManager.incrementZenAiQuestion()
         _uiState.value = _uiState.value.copy(
             inputText = "",

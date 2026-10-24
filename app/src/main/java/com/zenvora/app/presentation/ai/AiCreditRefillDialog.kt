@@ -288,7 +288,7 @@ fun AiCreditRefillDialog(
                         )
                         .clickable {
                             val uid = FirebaseAuth.getInstance().currentUser?.uid ?: "user"
-                            val referralText = "⚡ Read, summarize & chat with any PDF using AI with 100% privacy!\n👉 Download Zenvora AI Document Manager: https://zenvora-ai-doc-manager.vercel.app/refer?code=$uid"
+                            val referralText = "⚡ Read, summarize & chat with any PDF using AI with 100% privacy!\n👉 Download Zenvora AI Document Manager: https://xpeartz.com/zenvora/?ref=$uid"
                             
                             val whatsappIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"

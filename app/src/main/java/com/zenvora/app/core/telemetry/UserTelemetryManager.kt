@@ -136,10 +136,12 @@ object UserTelemetryManager {
                             .document(referrerUid)
                             .update(
                                 "aiCreditsRemaining", FieldValue.increment(5),
-                                "totalReferralsCount", FieldValue.increment(1)
+                                "totalReferralsCount", FieldValue.increment(1),
+                                "hasUnseenReferralReward", true
                             )
                             .addOnSuccessListener {
                                 Log.d(TAG, "Successfully credited referrer $referrerUid with +5 AI credits!")
+                                dispatchReferralPushNotification(referrerUid)
                             }
                             .addOnFailureListener { err ->
                                 Log.w(TAG, "Failed to reward referrer: ${err.message}")
@@ -432,6 +434,21 @@ object UserTelemetryManager {
     }
 
     /**
+     * Guarantees the Default PDF Reader prompt is only presented at most once per calendar day (24h).
+     */
+    fun shouldShowDailyDefaultPdfPrompt(context: Context): Boolean {
+        if (isDefaultPdfReader(context)) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+        val lastShown = prefs.getString("last_default_pdf_prompt_date", null)
+        if (lastShown == today) {
+            return false // Already shown today!
+        }
+        prefs.edit().putString("last_default_pdf_prompt_date", today).apply()
+        return true
+    }
+
+    /**
      * Appends an event to the user activity timeline in Firestore for admin analytics.
      * Records timestamp, action category, and human-readable details.
      */
@@ -476,4 +493,36 @@ object UserTelemetryManager {
             }
         }
     }
+    private fun dispatchReferralPushNotification(referrerUid: String) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val url = java.net.URL("https://zenvora-ai-doc-manager.vercel.app/api/notifications/send")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                conn.doOutput = true
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+
+                val json = org.json.JSONObject().apply {
+                    put("targetType", "specific")
+                    put("targetUserIds", org.json.JSONArray().put(referrerUid))
+                    put("title", "🎉 +5 Free AI Credits Earned!")
+                    put("body", "Your friend just uploaded their first document! 5 AI Credits added to your account 🎁")
+                    put("buttonText", "⚡ Chat with PDF")
+                    put("targetUrl", "zenvora://ai")
+                }
+
+                conn.outputStream.use { os ->
+                    os.write(json.toString().toByteArray(Charsets.UTF_8))
+                    os.flush()
+                }
+                val code = conn.responseCode
+                Log.d(TAG, "Dispatched referral push notification to $referrerUid (HTTP $code)")
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to dispatch referral push notification: ${e.message}")
+            }
+        }
+    }
+
 }

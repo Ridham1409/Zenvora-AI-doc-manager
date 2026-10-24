@@ -27,11 +27,13 @@ object AiCreditManager {
 
     const val KEY_CLAIMED_NOTIFICATION_BONUS = "quest_claimed_notification_bonus"
     const val KEY_CLAIMED_DEFAULT_PDF_BONUS = "quest_claimed_default_pdf_bonus"
+    const val KEY_CLAIMED_RATE_US_BONUS = "quest_claimed_rate_us_bonus"
     const val KEY_CLAIMED_REFERRAL_BONUS = "quest_claimed_referral_bonus"
 
     const val INITIAL_FREE_CREDITS = 1
     const val NOTIFICATION_BONUS = 1
-    const val DEFAULT_PDF_BONUS = 3
+    const val DEFAULT_PDF_BONUS = 2
+    const val RATE_US_BONUS = 3
     const val REWARDED_AD_BONUS = 1
     const val REFERRAL_BONUS = 5
 
@@ -196,8 +198,22 @@ object AiCreditManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_CLAIMED_DEFAULT_PDF_BONUS, false)) return false
         prefs.edit().putBoolean(KEY_CLAIMED_DEFAULT_PDF_BONUS, true).apply()
-        addCredits(context, 3)
+        addCredits(context, DEFAULT_PDF_BONUS)
         syncQuestToFirestore("questDefaultPdfClaimed" to true)
+        return true
+    }
+
+    fun isRateUsBonusClaimed(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_CLAIMED_RATE_US_BONUS, false)
+    }
+
+    fun claimRateUsBonus(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_CLAIMED_RATE_US_BONUS, false)) return false
+        prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).apply()
+        addCredits(context, RATE_US_BONUS)
+        syncQuestToFirestore("questRateUsClaimed" to true)
         return true
     }
 

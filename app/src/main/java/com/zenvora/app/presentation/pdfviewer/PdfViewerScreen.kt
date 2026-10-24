@@ -246,6 +246,13 @@ fun PdfViewerScreen(
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showZenAiSheet by remember { mutableStateOf(false) }
+    // Automatic background on-device OCR: ensures document text is ready when opening Zen AI Chat
+    LaunchedEffect(state.document?.id) {
+        val doc = state.document
+        if (doc != null && doc.extractedText.isNullOrBlank() && !state.isExtractingOcr) {
+            viewModel.extractOcr(context)
+        }
+    }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showToolsBar by remember { mutableStateOf(false) }
 
@@ -608,6 +615,9 @@ fun PdfViewerScreen(
                         state.pageCount > 0 -> {
                             var docScale by remember { mutableFloatStateOf(1f) }
                             var docOffsetX by remember { mutableFloatStateOf(0f) }
+                            var docOffsetY by remember { mutableFloatStateOf(0f) }
+                            var pivotX by remember { mutableFloatStateOf(0.5f) }
+                            var pivotY by remember { mutableFloatStateOf(0.5f) }
                             val coroutineScope = rememberCoroutineScope()
 
                             Box(
@@ -616,17 +626,34 @@ fun PdfViewerScreen(
                                     .clipToBounds()
                                     .pointerInput(Unit) {
                                         detectTapGestures(
-                                            onDoubleTap = {
+                                            onDoubleTap = { tapOffset ->
                                                 coroutineScope.launch {
                                                     val targetScale = if (docScale > 1.2f) 1f else 2.5f
                                                     val anim = androidx.compose.animation.core.Animatable(docScale)
-                                                    val startOffset = docOffsetX
-                                                    anim.animateTo(targetScale, androidx.compose.animation.core.tween(220)) {
+                                                    val startOffsetX = docOffsetX
+                                                    val startOffsetY = docOffsetY
+                                                    if (targetScale > 1.2f && size.width > 0 && size.height > 0) {
+                                                        pivotX = (tapOffset.x / size.width).coerceIn(0.1f, 0.9f)
+                                                        pivotY = (tapOffset.y / size.height).coerceIn(0.1f, 0.9f)
+                                                    }
+                                                    anim.animateTo(targetScale, androidx.compose.animation.core.tween(240)) {
                                                         docScale = value
-                                                        docOffsetX = if (value <= 1.05f) 0f else startOffset * (value - 1f) / (targetScale - 1f).coerceAtLeast(0.01f)
+                                                        if (value <= 1.05f) {
+                                                            docOffsetX = 0f
+                                                            docOffsetY = 0f
+                                                        } else {
+                                                            val ratio = (value - 1f) / (targetScale - 1f).coerceAtLeast(0.01f)
+                                                            docOffsetX = startOffsetX * ratio
+                                                            docOffsetY = startOffsetY * ratio
+                                                        }
                                                     }
                                                     docScale = targetScale
-                                                    if (targetScale <= 1.01f) docOffsetX = 0f
+                                                    if (targetScale <= 1.01f) {
+                                                        docOffsetX = 0f
+                                                        docOffsetY = 0f
+                                                        pivotX = 0.5f
+                                                        pivotY = 0.5f
+                                                    }
                                                 }
                                             }
                                         )
@@ -636,18 +663,34 @@ fun PdfViewerScreen(
                                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                             do {
                                                 val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                                                val pressedCount = event.changes.count { it.pressed }
+                                                val pressedChanges = event.changes.filter { it.pressed }
+                                                val pressedCount = pressedChanges.size
 
                                                 if (pressedCount >= 2) {
                                                     val zoomDelta = event.calculateZoom()
                                                     val panDelta = event.calculatePan()
 
-                                                    val newScale = (docScale * zoomDelta).coerceIn(1f, 4f)
+                                                    if (size.width > 0 && size.height > 0) {
+                                                        val cx = pressedChanges.map { it.position.x }.average().toFloat()
+                                                        val cy = pressedChanges.map { it.position.y }.average().toFloat()
+                                                        if (docScale <= 1.05f) {
+                                                            pivotX = (cx / size.width).coerceIn(0.05f, 0.95f)
+                                                            pivotY = (cy / size.height).coerceIn(0.05f, 0.95f)
+                                                        }
+                                                    }
+
+                                                    val newScale = (docScale * zoomDelta).coerceIn(1f, 4.5f)
                                                     docScale = newScale
 
                                                     val maxPanX = (size.width * (docScale - 1f)) / 2f
+                                                    val maxPanY = (size.height * (docScale - 1f)) / 2f
                                                     docOffsetX = if (docScale > 1.01f) {
                                                         (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
+                                                    } else {
+                                                        0f
+                                                    }
+                                                    docOffsetY = if (docScale > 1.01f) {
+                                                        (docOffsetY + panDelta.y).coerceIn(-maxPanY, maxPanY)
                                                     } else {
                                                         0f
                                                     }
@@ -659,13 +702,13 @@ fun PdfViewerScreen(
                                                     }
                                                 } else if (pressedCount == 1 && docScale > 1.05f) {
                                                     val panDelta = event.calculatePan()
-                                                    if (kotlin.math.abs(panDelta.x) > kotlin.math.abs(panDelta.y) * 1.15f) {
-                                                        val maxPanX = (size.width * (docScale - 1f)) / 2f
-                                                        docOffsetX = (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
-                                                        event.changes.forEach {
-                                                            if (it.positionChanged()) {
-                                                                it.consume()
-                                                            }
+                                                    val maxPanX = (size.width * (docScale - 1f)) / 2f
+                                                    val maxPanY = (size.height * (docScale - 1f)) / 2f
+                                                    docOffsetX = (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
+                                                    docOffsetY = (docOffsetY + panDelta.y * 0.7f).coerceIn(-maxPanY, maxPanY)
+                                                    event.changes.forEach {
+                                                        if (it.positionChanged()) {
+                                                            it.consume()
                                                         }
                                                     }
                                                 }
@@ -674,6 +717,9 @@ fun PdfViewerScreen(
                                             if (docScale <= 1.05f) {
                                                 docScale = 1f
                                                 docOffsetX = 0f
+                                                docOffsetY = 0f
+                                                pivotX = 0.5f
+                                                pivotY = 0.5f
                                             }
                                         }
                                     }
@@ -686,7 +732,8 @@ fun PdfViewerScreen(
                                             scaleX = docScale
                                             scaleY = docScale
                                             translationX = docOffsetX
-                                            transformOrigin = TransformOrigin(0.5f, 0f)
+                                            translationY = docOffsetY
+                                            transformOrigin = TransformOrigin(pivotX, pivotY)
                                         },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1125,7 +1172,8 @@ fun PdfViewerScreen(
             if (showZenAiSheet) {
                 ZenAiChatSheet(
                     onDismissRequest = { showZenAiSheet = false },
-                    onOpenDocument = { /* Already viewing */ }
+                    onOpenDocument = { /* Already viewing */ },
+                    activeDocument = state.document
                 )
             }
 

@@ -7,21 +7,21 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,18 +36,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import com.zenvora.app.core.ai.AiCreditManager
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
+import com.zenvora.app.core.util.ReviewPromptManager
 import com.zenvora.app.core.telemetry.UserTelemetryManager
 
 /**
- * AI Credits Onboarding Quest & Progress Bar.
+ * Slim, horizontal, space-saving AI Credits Quest Bar.
  *
- * Rewarding users with free AI question credits for completing key engagement steps:
- * 1. Allow Notifications: Claim +1 Credit
- * 2. Make as Default PDF Reader: Claim +3 Credits
- * 3. Refer 1 Friend: Claim +5 Credits
+ * Ordered as requested:
+ * 1. Notification (+1 Credit)
+ * 2. Default PDF Reader (+2 Credits)
+ * 3. Rate Us (+3 Credits)
+ * 4. Referral (+5 Credits)
  */
 @Composable
 fun AiCreditQuestCard(
@@ -56,9 +59,12 @@ fun AiCreditQuestCard(
 ) {
     val context = LocalContext.current
     val colors = ZenvoraTheme.colors
+    val currentCredits by AiCreditManager.remainingCredits.collectAsState()
 
     var notifClaimed by remember { mutableStateOf(AiCreditManager.isNotificationBonusClaimed(context)) }
     var defaultPdfClaimed by remember { mutableStateOf(AiCreditManager.isDefaultPdfBonusClaimed(context)) }
+    var rateUsClaimed by remember { mutableStateOf(AiCreditManager.isRateUsBonusClaimed(context)) }
+    var referralsCount by remember { mutableIntStateOf(0) }
 
     var hasNotificationPermission by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
@@ -76,71 +82,56 @@ fun AiCreditQuestCard(
             val claimed = AiCreditManager.claimNotificationBonus(context)
             if (claimed) {
                 notifClaimed = true
-                Toast.makeText(context, "🎉 Claimed +1 Free AI Credit!", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "🎉 Claimed +1 Free AI Credit!", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // Auto-refresh permission status on resume
+    // Auto-refresh states and fetch real-time referrals count from Firestore
     LaunchedEffect(Unit) {
         hasNotificationPermission = NotificationManagerCompat.from(context).areNotificationsEnabled()
         isDefaultPdf = UserTelemetryManager.isDefaultPdfReader(context)
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        if (uid != null) {
+            FirebaseFirestore.getInstance().collection("users").document(uid).get()
+                .addOnSuccessListener { doc ->
+                    if (doc != null && doc.exists()) {
+                        referralsCount = doc.getLong("totalReferralsCount")?.toInt() ?: 0
+                    }
+                }
+        }
     }
 
-    // If notifications were already allowed and user opens this, allow claiming
-    val totalQuests = 3
+    val totalQuests = 4
     var completedCount = 0
     if (notifClaimed) completedCount++
     if (defaultPdfClaimed) completedCount++
-    // Referral is ongoing
+    if (rateUsClaimed) completedCount++
+    if (referralsCount > 0) completedCount++
 
     val progress by animateFloatAsState(
         targetValue = (completedCount.toFloat() / totalQuests.toFloat()).coerceIn(0f, 1f),
-        label = "quest_progress"
+        label = "quest_progress_slim"
     )
 
-    // Card background gradient
-    val cardGradient = if (colors.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF161F33),
-                Color(0xFF0F172A)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFFF1F5F9),
-                Color(0xFFFFFFFF)
-            )
-        )
-    }
+    val cardBg = if (colors.isDark) Color(0xFF131B2E) else Color(0xFFF8FAFC)
+    val borderColor = if (colors.isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)
 
-    Card(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        PrimaryAccent.copy(alpha = 0.45f),
-                        Color(0xFF8B5CF6).copy(alpha = 0.35f),
-                        Color.Transparent
-                    )
-                ),
-                shape = RoundedCornerShape(20.dp)
-            ),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
+        color = cardBg,
+        shape = RoundedCornerShape(16.dp)
     ) {
         Column(
             modifier = Modifier
-                .background(cardGradient)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Header Row: Title, Reward Badge, Progress Fraction
+            // Header Row: Title, Progress (e.g. 2/4 Done), and Credits Balance Chip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -148,213 +139,18 @@ fun AiCreditQuestCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(PrimaryAccent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = PrimaryAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Column {
-                        Text(
-                            text = "🎁 Get Free AI Credits",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            ),
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = "Complete quick tasks to chat with PDFs",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = colors.textSecondary
-                        )
-                    }
-                }
-
-                // Progress Badge
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (completedCount >= 2) Color(0xFF059669).copy(alpha = 0.15f)
-                            else PrimaryAccent.copy(alpha = 0.12f)
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "$completedCount / $totalQuests Done",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        ),
-                        color = if (completedCount >= 2) Color(0xFF10B981) else PrimaryAccent
-                    )
-                }
-            }
-
-            // Linear Progress Bar
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = PrimaryAccent,
-                    trackColor = if (colors.isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
-                )
-            }
-
-            // Task 1: Allow Notification (+1 Credit)
-            QuestItemRow(
-                icon = Icons.Default.Notifications,
-                iconTint = Color(0xFFA855F7),
-                title = "Allow Notifications",
-                subtitle = "Stay updated on converted docs",
-                rewardBadge = "+1 Credit",
-                isClaimed = notifClaimed,
-                buttonText = if (notifClaimed) "Claimed" else if (hasNotificationPermission) "Claim +1" else "Allow & Claim",
-                onAction = {
-                    if (notifClaimed) return@QuestItemRow
-                    if (hasNotificationPermission) {
-                        val claimed = AiCreditManager.claimNotificationBonus(context)
-                        if (claimed) {
-                            notifClaimed = true
-                            Toast.makeText(context, "🎉 Claimed +1 Free AI Credit!", Toast.LENGTH_SHORT).show()
-                        }
-                    } else {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            val claimed = AiCreditManager.claimNotificationBonus(context)
-                            if (claimed) {
-                                notifClaimed = true
-                                Toast.makeText(context, "🎉 Claimed +1 Free AI Credit!", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                }
-            )
-
-            HorizontalDivider(
-                color = if (colors.isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
-                thickness = 0.8.dp
-            )
-
-            // Task 2: Make as Default PDF Reader (+3 Credits)
-            QuestItemRow(
-                icon = Icons.Default.PictureAsPdf,
-                iconTint = Color(0xFFF59E0B),
-                title = "Make as Default PDF Reader",
-                subtitle = "Instant continuous zoom & zero lag",
-                rewardBadge = "+3 Credits",
-                isClaimed = defaultPdfClaimed,
-                buttonText = if (defaultPdfClaimed) "Claimed" else if (isDefaultPdf) "Claim +3" else "Set & Claim +3",
-                onAction = {
-                    if (defaultPdfClaimed) return@QuestItemRow
-                    isDefaultPdf = UserTelemetryManager.isDefaultPdfReader(context)
-                    if (isDefaultPdf) {
-                        val claimed = AiCreditManager.claimDefaultPdfBonus(context)
-                        if (claimed) {
-                            defaultPdfClaimed = true
-                            Toast.makeText(context, "🎉 Claimed +3 Free AI Credits!", Toast.LENGTH_SHORT).show()
-                        }
-                    } else {
-                        onOpenDefaultPdfDialog()
-                    }
-                }
-            )
-
-            HorizontalDivider(
-                color = if (colors.isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
-                thickness = 0.8.dp
-            )
-
-            // Task 3: Refer 1 Friend (+5 Credits)
-            val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: "user"
-            QuestItemRow(
-                icon = Icons.Default.Share,
-                iconTint = Color(0xFF10B981),
-                title = "Refer 1 Friend",
-                subtitle = "Get credits when friend uploads 1st doc",
-                rewardBadge = "+5 Credits",
-                isClaimed = false,
-                buttonText = "Invite Friend",
-                onAction = {
-                    val inviteUrl = "https://zenvora-ai-doc-manager.vercel.app/refer?code=$currentUid"
-                    val shareIntent = Intent().apply {
-                        action = Intent.ACTION_SEND
-                        putExtra(
-                            Intent.EXTRA_TEXT,
-                            "Hey! Try Zenvora - On-Device AI Document Manager! You can read, search, and chat with PDFs instantly with AI.\n\nDownload Zenvora here: $inviteUrl"
-                        )
-                        type = "text/plain"
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "Refer a Friend & Get +5 Credits"))
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuestItemRow(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    rewardBadge: String,
-    isClaimed: Boolean,
-    buttonText: String,
-    onAction: () -> Unit
-) {
-    val colors = ZenvoraTheme.colors
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconTint.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = PrimaryAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
+                        text = "🎁 Free AI Credits",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         ),
                         color = colors.textPrimary
@@ -364,60 +160,250 @@ private fun QuestItemRow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(
-                                if (isClaimed) Color(0xFF059669).copy(alpha = 0.15f)
-                                else Color(0xFFF59E0B).copy(alpha = 0.15f)
+                                if (completedCount >= 3) Color(0xFF059669).copy(alpha = 0.15f)
+                                else PrimaryAccent.copy(alpha = 0.12f)
                             )
                             .padding(horizontal = 5.dp, vertical = 1.5.dp)
                     ) {
                         Text(
-                            text = rewardBadge,
+                            text = "$completedCount/$totalQuests Done",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp
                             ),
-                            color = if (isClaimed) Color(0xFF10B981) else Color(0xFFF59E0B)
+                            color = if (completedCount >= 3) Color(0xFF10B981) else PrimaryAccent
                         )
                     }
                 }
 
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    color = colors.textSecondary
-                )
+                // Balance Chip
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF8B5CF6).copy(alpha = 0.14f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "⚡ $currentCredits Credits",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        ),
+                        color = Color(0xFFA78BFA)
+                    )
+                }
+            }
+
+            // Slim animated progress line
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.5.dp)
+                    .clip(RoundedCornerShape(2.dp)),
+                color = PrimaryAccent,
+                trackColor = if (colors.isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+            )
+
+            // Horizontal Scrollable Quest Chips
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 1.dp)
+            ) {
+                // 1. Notification (+1 Credit)
+                item {
+                    SlimQuestChip(
+                        icon = Icons.Default.Notifications,
+                        iconTint = Color(0xFFA855F7),
+                        title = "Notifications",
+                        reward = "+1",
+                        isClaimed = notifClaimed,
+                        actionLabel = if (notifClaimed) "Done" else if (hasNotificationPermission) "Claim" else "Allow",
+                        onClick = {
+                            if (notifClaimed) return@SlimQuestChip
+                            if (hasNotificationPermission) {
+                                val claimed = AiCreditManager.claimNotificationBonus(context)
+                                if (claimed) {
+                                    notifClaimed = true
+                                    Toast.makeText(context, "🎉 Claimed +1 Free AI Credit!", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    val claimed = AiCreditManager.claimNotificationBonus(context)
+                                    if (claimed) {
+                                        notifClaimed = true
+                                        Toast.makeText(context, "🎉 Claimed +1 Free AI Credit!", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+
+                // 2. Default PDF Reader (+2 Credits)
+                item {
+                    SlimQuestChip(
+                        icon = Icons.Default.PictureAsPdf,
+                        iconTint = Color(0xFFF59E0B),
+                        title = "Default PDF",
+                        reward = "+2",
+                        isClaimed = defaultPdfClaimed,
+                        actionLabel = if (defaultPdfClaimed) "Done" else if (isDefaultPdf) "Claim" else "Set",
+                        onClick = {
+                            if (defaultPdfClaimed) return@SlimQuestChip
+                            isDefaultPdf = UserTelemetryManager.isDefaultPdfReader(context)
+                            if (isDefaultPdf) {
+                                val claimed = AiCreditManager.claimDefaultPdfBonus(context)
+                                if (claimed) {
+                                    defaultPdfClaimed = true
+                                    Toast.makeText(context, "🎉 Claimed +2 Free AI Credits!", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                onOpenDefaultPdfDialog()
+                            }
+                        }
+                    )
+                }
+
+                // 3. Rate Us (+3 Credits)
+                item {
+                    SlimQuestChip(
+                        icon = Icons.Default.Star,
+                        iconTint = Color(0xFFFBBF24),
+                        title = "Rate Us",
+                        reward = "+3",
+                        isClaimed = rateUsClaimed,
+                        actionLabel = if (rateUsClaimed) "Done" else "Rate",
+                        onClick = {
+                            if (rateUsClaimed) return@SlimQuestChip
+                            val activity = com.zenvora.app.core.monetization.AdMobInterstitialManager.findActivity(context)
+                            if (activity != null) {
+                                ReviewPromptManager.launchReviewFlow(activity)
+                            } else {
+                                ReviewPromptManager.openPlayStore(context)
+                            }
+                            val claimed = AiCreditManager.claimRateUsBonus(context)
+                            if (claimed) {
+                                rateUsClaimed = true
+                                Toast.makeText(context, "⭐ Claimed +3 Free AI Credits! Thank you!", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    )
+                }
+
+                // 4. Refer 1 Friend (+5 Credits)
+                val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: "user"
+                item {
+                    SlimQuestChip(
+                        icon = Icons.Default.Share,
+                        iconTint = Color(0xFF10B981),
+                        title = if (referralsCount > 0) "Refer ($referralsCount)" else "Referral",
+                        reward = "+5",
+                        isClaimed = false,
+                        actionLabel = "Invite",
+                        onClick = {
+                            val officialLink = "https://xpeartz.com/zenvora/?ref=$currentUid"
+                            val shareIntent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "📄 Read, search, and chat with PDFs using AI on Zenvora!\n\nDownload Zenvora using my official link:\n👉 $officialLink"
+                                )
+                                type = "text/plain"
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Refer a Friend & Get +5 Credits"))
+                        }
+                    )
+                }
             }
         }
+    }
+}
 
-        Spacer(modifier = Modifier.width(8.dp))
+@Composable
+private fun SlimQuestChip(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    reward: String,
+    isClaimed: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    val colors = ZenvoraTheme.colors
+    val chipBg = if (colors.isDark) Color(0xFF1E283E) else Color(0xFFEFF3F8)
+    val borderCol = if (isClaimed) Color(0xFF10B981).copy(alpha = 0.4f) else if (colors.isDark) Color(0xFF2B374F) else Color(0xFFDCE2EA)
 
-        // Action / Claim Button
-        Button(
-            onClick = onAction,
-            enabled = !isClaimed,
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-            modifier = Modifier.height(32.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isClaimed) Color(0xFF10B981).copy(alpha = 0.2f) else PrimaryAccent,
-                contentColor = if (isClaimed) Color(0xFF10B981) else Color.White,
-                disabledContainerColor = if (isClaimed) Color(0xFF10B981).copy(alpha = 0.15f) else Color.Gray.copy(alpha = 0.2f),
-                disabledContentColor = if (isClaimed) Color(0xFF10B981) else Color.Gray
-            )
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(chipBg)
+            .border(1.dp, borderCol, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        // Icon with colored circle
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(iconTint.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center
         ) {
-            if (isClaimed) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-            }
+            Icon(
+                imageVector = if (isClaimed) Icons.Default.Check else icon,
+                contentDescription = null,
+                tint = if (isClaimed) Color(0xFF10B981) else iconTint,
+                modifier = Modifier.size(13.dp)
+            )
+        }
+
+        // Title and Reward
+        Column {
             Text(
-                text = buttonText,
+                text = title,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp
+                ),
+                color = colors.textPrimary
+            )
+            Text(
+                text = "$reward Credits",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 9.5.sp
+                ),
+                color = if (isClaimed) Color(0xFF10B981) else PrimaryAccent
+            )
+        }
+
+        Spacer(modifier = Modifier.width(2.dp))
+
+        // Mini action button/badge
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(
+                    if (isClaimed) Color(0xFF10B981).copy(alpha = 0.15f)
+                    else PrimaryAccent
                 )
+                .padding(horizontal = 6.dp, vertical = 2.5.dp)
+        ) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp
+                ),
+                color = if (isClaimed) Color(0xFF10B981) else Color.White
             )
         }
     }

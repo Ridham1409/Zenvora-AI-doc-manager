@@ -184,9 +184,26 @@ fun HomeScreen(
 
     var showZenAiSheet by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
-    var showDefaultPdfDialog by remember { mutableStateOf(!com.zenvora.app.core.telemetry.UserTelemetryManager.isDefaultPdfReader(context)) }
+    var showDefaultPdfDialog by remember { mutableStateOf(com.zenvora.app.core.telemetry.UserTelemetryManager.shouldShowDailyDefaultPdfPrompt(context)) }
     val unreadNotifsCount by NotificationCenter.unreadCount.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(Unit) { NotificationCenter.initialize(context) }
+    var showConfettiCelebration by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { 
+        NotificationCenter.initialize(context)
+        val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        if (uid != null) {
+            com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(uid)
+                .get()
+                .addOnSuccessListener { doc ->
+                    if (doc != null && doc.getBoolean("hasUnseenReferralReward") == true) {
+                        android.widget.Toast.makeText(context, "🎉 Your friend uploaded their first document! +5 Free AI Credits Granted! 🎁", android.widget.Toast.LENGTH_LONG).show()
+                        showConfettiCelebration = true
+                        doc.reference.update("hasUnseenReferralReward", false)
+                    }
+                }
+        }
+    }
     var isSearchActive by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showScannerSheet by remember { mutableStateOf(false) }
@@ -194,7 +211,6 @@ fun HomeScreen(
     var documentToMove by remember { mutableStateOf<DocumentEntity?>(null) }
     var documentToRename by remember { mutableStateOf<DocumentEntity?>(null) }
     var renameText by remember { mutableStateOf("") }
-    var showConfettiCelebration by remember { mutableStateOf(false) }
 
     val pendingChecklists = remember(savedChecklists) {
         savedChecklists.filter { !it.isDismissedFromHome && it.items.any { item -> !item.isPresent } }
