@@ -1,7 +1,9 @@
 package com.zenvora.app.presentation.ai
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zenvora.app.core.ai.AiCreditManager
 import com.zenvora.app.core.ai.ChecklistProposal
 import com.zenvora.app.core.ai.DocumentChecklistEngine
 import com.zenvora.app.core.ai.openrouter.OpenRouterConfig
@@ -10,6 +12,7 @@ import com.zenvora.app.data.ai.ZenAiMatchedDoc
 import com.zenvora.app.data.ai.ZenAiRetrievalEngine
 import com.zenvora.app.data.ai.ZenAiSessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +39,8 @@ data class ZenAiUiState(
     val processingStatus: String? = null,
     val isCloudAiConfigured: Boolean = false,
     val activeAiModel: String = "",
+    val remainingCredits: Int = 3,
+    val showCreditDialog: Boolean = false,
     val suggestedQueries: List<String> = listOf(
         "When does my driving licence expire?",
         "Documents required for driving licence",
@@ -47,6 +52,7 @@ data class ZenAiUiState(
 
 @HiltViewModel
 class ZenAiViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val retrievalEngine: ZenAiRetrievalEngine,
     private val sessionManager: ZenAiSessionManager,
     private val checklistEngine: DocumentChecklistEngine,
@@ -78,12 +84,22 @@ class ZenAiViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         ZenAiUiState(
             isCloudAiConfigured = openRouterConfig.isConfigured,
-            activeAiModel = openRouterConfig.model
+            activeAiModel = openRouterConfig.model,
+            remainingCredits = AiCreditManager.remainingCredits.value
         )
     )
     val uiState: StateFlow<ZenAiUiState> = _uiState.asStateFlow()
 
     init {
+        AiCreditManager.init(context)
+
+        // Observe remaining credits
+        viewModelScope.launch(dispatchers.main) {
+            AiCreditManager.remainingCredits.collect { credits ->
+                _uiState.value = _uiState.value.copy(remainingCredits = credits)
+            }
+        }
+
         viewModelScope.launch(dispatchers.main) {
             try {
                 sessionManager.messages.collect { msgs ->
@@ -110,9 +126,26 @@ class ZenAiViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(inputText = text)
     }
 
+    fun openCreditDialog() {
+        _uiState.value = _uiState.value.copy(showCreditDialog = true)
+    }
+
+    fun dismissCreditDialog() {
+        _uiState.value = _uiState.value.copy(showCreditDialog = false)
+    }
+
     fun sendMessage(queryText: String? = null) {
         val queryToSend = (queryText ?: _uiState.value.inputText).trim()
         if (queryToSend.isBlank() || _uiState.value.isProcessing) return
+
+        // Check remaining credits before executing
+        if (!AiCreditManager.canQuery()) {
+            _uiState.value = _uiState.value.copy(showCreditDialog = true)
+            return
+        }
+
+        // Deduct 1 credit
+        AiCreditManager.consumeCredit(context)
 
         val userMessage = ZenChatMessage(
             isUser = true,

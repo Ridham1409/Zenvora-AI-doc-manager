@@ -181,6 +181,39 @@ fun ZenAiScreen(
                     }
                 },
                 actions = {
+                    // Remaining Credits Pill
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                if (state.remainingCredits > 0)
+                                    PrimaryAccent.copy(alpha = 0.12f)
+                                else
+                                    Color(0xFFEF4444).copy(alpha = 0.15f)
+                            )
+                            .border(
+                                1.dp,
+                                if (state.remainingCredits > 0) PrimaryAccent.copy(alpha = 0.4f) else Color(0xFFEF4444).copy(alpha = 0.5f),
+                                RoundedCornerShape(20.dp)
+                            )
+                            .clickable { viewModel.openCreditDialog() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (state.remainingCredits > 0) PrimaryAccent else Color(0xFFEF4444),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (state.remainingCredits > 0) "${state.remainingCredits} left" else "0 left",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (state.remainingCredits > 0) PrimaryAccent else Color(0xFFEF4444)
+                        )
+                    }
                     // New Chat
                     IconButton(onClick = { viewModel.createNewChat() }) {
                         Icon(
@@ -587,6 +620,11 @@ fun ZenAiScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
             }
+        }
+        if (state.showCreditDialog) {
+            AiCreditRefillDialog(
+                onDismissRequest = viewModel::dismissCreditDialog
+            )
         }
     }
 }

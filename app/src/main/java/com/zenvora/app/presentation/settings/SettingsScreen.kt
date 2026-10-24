@@ -379,7 +379,7 @@ fun SettingsScreen(
                                 IconButton(
                                     onClick = {
                                         editName = state.userName
-                                        editPhone = state.userPhone ?: ""
+                                        editPhone = state.userPhone ?: com.zenvora.app.core.telemetry.UserTelemetryManager.getUserPhoneNumber(context)
                                         editDob = state.userDob ?: ""
                                         editPhotoUri = state.userPhotoUri
                                         showEditProfileDialog = true

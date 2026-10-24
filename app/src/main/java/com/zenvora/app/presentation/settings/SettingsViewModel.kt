@@ -98,7 +98,8 @@ class SettingsViewModel @Inject constructor(
                 ?: firebaseAuthRepository.currentUser?.phoneNumber
                 ?: "Private On-Device Account",
             userPhone = authPreferenceManager.userPhone.value
-                ?: firebaseAuthRepository.currentUser?.phoneNumber,
+                ?: firebaseAuthRepository.currentUser?.phoneNumber
+                ?: com.zenvora.app.core.telemetry.UserTelemetryManager.getUserPhoneNumber(context).ifBlank { null },
             userDob = authPreferenceManager.userDob.value,
             userPhotoUri = authPreferenceManager.customPhotoUri.value
                 ?: firebaseAuthRepository.currentUser?.photoUrl?.toString(),
@@ -162,6 +163,9 @@ class SettingsViewModel @Inject constructor(
                 null
             }
             authPreferenceManager.updateProfile(name, persistentPhotoUri, phone, dob)
+            if (!phone.isNullOrBlank()) {
+                com.zenvora.app.core.telemetry.UserTelemetryManager.updateUserPhoneNumber(context, phone)
+            }
             _uiState.update {
                 it.copy(
                     userName = name,

@@ -6,6 +6,9 @@ export interface UserTelemetryItem {
   name: string;
   email: string;
   phoneNumber?: string;
+  previousPhoneNumbers?: string[];
+  aiCreditsRemaining?: number;
+  aiCreditsUsed?: number;
   photoUrl?: string;
   totalDocumentsCount: number;
   totalFoldersCount: number;
@@ -117,6 +120,9 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           name: d.name || "Anonymous User",
           email: d.email || "",
           phoneNumber: d.phoneNumber || "",
+          previousPhoneNumbers: Array.isArray(d.previousPhoneNumbers) ? d.previousPhoneNumbers : [],
+          aiCreditsRemaining: typeof d.aiCreditsRemaining === "number" ? d.aiCreditsRemaining : 3,
+          aiCreditsUsed: typeof d.aiCreditsUsed === "number" ? d.aiCreditsUsed : 0,
           photoUrl: d.photoUrl || "",
           totalDocumentsCount: Number(d.totalDocumentsCount || 0),
           totalFoldersCount: Number(d.totalFoldersCount || 0),

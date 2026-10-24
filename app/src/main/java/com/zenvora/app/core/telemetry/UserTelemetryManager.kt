@@ -304,30 +304,66 @@ object UserTelemetryManager {
     /**
      * Checks if Zenvora is currently set as the system default PDF viewer.
      */
-    fun saveUserPhoneNumber(context: Context, phoneNumber: String) {
-        val clean = phoneNumber.trim()
+    fun updateUserPhoneNumber(context: Context, newPhoneNumber: String) {
+        val clean = newPhoneNumber.trim()
         if (clean.isBlank()) return
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val oldPhone = prefs.getString(KEY_USER_PHONE_NUMBER, null)
+
+        prefs.edit()
             .putString(KEY_USER_PHONE_NUMBER, clean)
             .apply()
 
         scope.launch {
             try {
                 val uid = getTargetDocumentId() ?: return@launch
+                val updates = mutableMapOf<String, Any>("phoneNumber" to clean)
+                if (!oldPhone.isNullOrBlank() && oldPhone != clean) {
+                    updates["previousPhoneNumbers"] = com.google.firebase.firestore.FieldValue.arrayUnion(oldPhone)
+                }
                 FirebaseFirestore.getInstance()
                     .collection(USERS_COLLECTION)
                     .document(uid)
-                    .set(mapOf("phoneNumber" to clean), SetOptions.merge())
+                    .set(updates, SetOptions.merge())
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to persist phone number: ${e.message}")
             }
         }
     }
 
+    fun saveUserPhoneNumber(context: Context, phoneNumber: String) {
+        updateUserPhoneNumber(context, phoneNumber)
+    }
+
     fun getUserPhoneNumber(context: Context): String {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_USER_PHONE_NUMBER, "") ?: ""
+    }
+
+    fun openDefaultPdfSettings(context: Context) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                val intent = android.content.Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:${context.packageName}")
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } else {
+                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:${context.packageName}")
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }
+        } catch (e: Exception) {
+            try {
+                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:${context.packageName}")
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } catch (_: Exception) {}
+        }
     }
 
     fun isDefaultPdfReader(context: Context): Boolean {

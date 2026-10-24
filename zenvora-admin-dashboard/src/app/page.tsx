@@ -131,7 +131,7 @@ function getAvatarColor(name: string): string {
   return colors[initial] || "bg-indigo-600";
 }
 
-type FilterMode = "all" | "active24h" | "active7d" | "hasDocs" | "highDocs" | "reviewed";
+type FilterMode = "all" | "active24h" | "active7d" | "hasDocs" | "highDocs" | "reviewed" | "notReviewed" | "defaultPdf" | "notDefaultPdf" | "notifAllowed" | "notifDenied";
 type SortOption = "lastActive" | "activeTime" | "docsCount" | "storage" | "createdAt" | "name";
 
 export default function UserCommandCenter() {
@@ -148,6 +148,21 @@ export default function UserCommandCenter() {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<UserTelemetryItem | null>(null);
+  const [selectedUids, setSelectedUids] = useState<string[]>([]);
+
+  const toggleSelectAll = () => {
+    if (selectedUids.length === filteredUsers.length) {
+      setSelectedUids([]);
+    } else {
+      setSelectedUids(filteredUsers.map((u) => u.uid));
+    }
+  };
+
+  const toggleSelectUid = (uid: string) => {
+    setSelectedUids((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
 
   const refreshData = async (force = true) => {
     if (users.length === 0) setLoading(true);
@@ -639,6 +654,15 @@ export default function UserCommandCenter() {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
+                    <th className="pb-3 pl-3 w-8">
+                      <input
+                        type="checkbox"
+                        checked={selectedUids.length > 0 && selectedUids.length === filteredUsers.length}
+                        onChange={toggleSelectAll}
+                        className="rounded border-slate-700 bg-slate-900 text-indigo-500 cursor-pointer"
+                        title="Select All Users"
+                      />
+                    </th>
                     <th className="pb-3 pl-2">User Details</th>
                     <th className="pb-3 px-3">Ketla Document</th>
                     <th className="pb-3 px-3">Chelle Kyu Document Add Kryu</th>
@@ -660,6 +684,14 @@ export default function UserCommandCenter() {
                         className="hover:bg-slate-800/50 cursor-pointer transition-colors group"
                       >
                         {/* 1. User Identity (Name, Gmail, Phone) */}
+                        <td className="py-3.5 pl-3 w-8" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={selectedUids.includes(u.uid)}
+                            onChange={() => toggleSelectUid(u.uid)}
+                            className="rounded border-slate-700 bg-slate-900 text-indigo-500 cursor-pointer"
+                          />
+                        </td>
                         <td className="py-3.5 pl-2">
                           <div className="flex items-center gap-3">
                             {u.photoUrl ? (
@@ -811,6 +843,23 @@ export default function UserCommandCenter() {
       </Card>
 
       {/* User Details Popup Modal */}
+      
+      {/* Floating Bulk Notification Bar */}
+      {selectedUids.length > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border border-cyan-500/60 rounded-2xl px-5 py-3 shadow-2xl backdrop-blur-md flex items-center gap-4">
+          <span className="text-xs font-semibold text-white">
+            {selectedUids.length} of {filteredUsers.length} users selected
+          </span>
+          <Link href={`/notifications?selected=${selectedUids.join(",")}`}>
+            <Button size="sm" variant="primary" icon={<Bell className="w-3.5 h-3.5" />}>
+              Send Notification ({selectedUids.length})
+            </Button>
+          </Link>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedUids([])}>
+            Clear
+          </Button>
+        </div>
+      )}
       <UserDetailsModal
         user={selectedUser}
         isOpen={Boolean(selectedUser)}

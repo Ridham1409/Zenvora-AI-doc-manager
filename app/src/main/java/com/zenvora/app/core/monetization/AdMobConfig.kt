@@ -78,6 +78,13 @@ object AdMobConfig {
     var productionNativeMediumAdUnitId: String? = "ca-app-pub-1239078847658553/8157745431"
     var productionNativeAllAdUnitId: String? = "ca-app-pub-1239078847658553/6186188212"
 
+    // ==========================================
+    // 5. Rewarded Video Ad Waterfall
+    // ==========================================
+    var productionRewardedHighAdUnitId: String? = "ca-app-pub-1239078847658553/2286525558"
+    var productionRewardedMediumAdUnitId: String? = "ca-app-pub-1239078847658553/3839280379"
+    var productionRewardedAllAdUnitId: String? = "ca-app-pub-1239078847658553/5072470990"
+
     /**
      * Returns ordered waterfall tiers for Interstitial ads: High -> Medium -> All Prices.
      */
@@ -126,9 +133,22 @@ object AdMobConfig {
         ).distinct()
     }
 
+    /**
+     * Returns ordered waterfall tiers for Rewarded ads: High -> Medium -> All Prices.
+     */
+    fun getRewardedWaterfallUnitIds(): List<String> {
+        if (isTestMode) return listOf(TEST_REWARDED_AD_UNIT_ID)
+        return listOfNotNull(
+            productionRewardedHighAdUnitId,
+            productionRewardedMediumAdUnitId,
+            productionRewardedAllAdUnitId
+        ).distinct()
+    }
+
     // Single-unit backwards-compatibility getters
     fun getActiveBannerAdUnitId(): String = getBannerWaterfallUnitIds().firstOrNull() ?: TEST_BANNER_AD_UNIT_ID
     fun getActiveInterstitialAdUnitId(): String = getInterstitialWaterfallUnitIds().firstOrNull() ?: TEST_INTERSTITIAL_AD_UNIT_ID
     fun getActiveAppOpenAdUnitId(): String = getAppOpenWaterfallUnitIds().firstOrNull() ?: TEST_APP_OPEN_AD_UNIT_ID
     fun getActiveNativeAdUnitId(): String = getNativeWaterfallUnitIds().firstOrNull() ?: TEST_NATIVE_AD_UNIT_ID
+    fun getActiveRewardedAdUnitId(): String = getRewardedWaterfallUnitIds().firstOrNull() ?: TEST_REWARDED_AD_UNIT_ID
 }

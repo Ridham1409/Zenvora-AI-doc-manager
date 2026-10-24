@@ -55,8 +55,15 @@ class PdfViewerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    var currentDocumentId: String = Uri.decode(checkNotNull(savedStateHandle["documentId"]))
+    var currentDocumentId: String = savedStateHandle.get<String>("documentId")?.let { Uri.decode(it) } ?: ""
         private set
+
+    fun loadDocumentWithId(id: String) {
+        val decoded = Uri.decode(id)
+        if (decoded.isBlank() || (decoded == currentDocumentId && _uiState.value.document != null)) return
+        currentDocumentId = decoded
+        loadDocument()
+    }
 
     private val _uiState = MutableStateFlow(PdfViewerUiState())
     val uiState: StateFlow<PdfViewerUiState> = _uiState.asStateFlow()
@@ -74,11 +81,14 @@ class PdfViewerViewModel @Inject constructor(
     }
 
     init {
-        loadDocument()
+        if (currentDocumentId.isNotBlank()) {
+            loadDocument()
+        }
     }
 
     private fun loadDocument() {
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             var doc = documentDao.getDocumentById(currentDocumentId)
             if (doc == null) {
                 doc = documentDao.getDocumentByUri(currentDocumentId)
@@ -118,6 +128,7 @@ class PdfViewerViewModel @Inject constructor(
         val doc = _uiState.value.document ?: return
 
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             closeRendererInternal()
 
@@ -242,6 +253,7 @@ class PdfViewerViewModel @Inject constructor(
         val workingFile = activeWorkingFile ?: return
 
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             _uiState.value = _uiState.value.copy(isLoading = true, passwordError = null)
 
             try {
@@ -283,6 +295,7 @@ class PdfViewerViewModel @Inject constructor(
     fun relinkDocument(context: Context, newUri: Uri) {
         val doc = _uiState.value.document ?: return
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             val result = storageManager.relinkDocument(doc.id, newUri)
             if (result.isSuccess) {
@@ -305,6 +318,7 @@ class PdfViewerViewModel @Inject constructor(
     fun exportCurrentDocumentToSaf(context: Context, destUri: Uri) {
         val file = activeWorkingFile ?: return
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             val res = DocumentShareManager.exportToSaf(context, file, destUri)
             if (res.isSuccess) {
                 _uiState.value = _uiState.value.copy(operationSuccessMessage = "Document exported successfully")
@@ -317,6 +331,7 @@ class PdfViewerViewModel @Inject constructor(
     fun toggleFavorite() {
         val doc = _uiState.value.document ?: return
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             val newFav = !doc.isFavorite
             documentDao.setFavorite(doc.id, newFav)
             _uiState.value = _uiState.value.copy(document = doc.copy(isFavorite = newFav))
@@ -390,6 +405,7 @@ class PdfViewerViewModel @Inject constructor(
 
     fun reloadDocument(context: Context) {
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             pdfPageEngine.evictCache()
             renderMutex.withLock {
                 closeRendererInternal()
@@ -403,6 +419,7 @@ class PdfViewerViewModel @Inject constructor(
     fun compressPdf(context: Context) {
         val file = activeWorkingFile ?: return
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             try {
                 val initialSize = file.length()
@@ -485,6 +502,7 @@ class PdfViewerViewModel @Inject constructor(
 
     fun convertToImages(context: Context) {
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             _uiState.value = _uiState.value.copy(isConvertingImages = true)
             val result = convertPdfToImages(context)
             if (result.isSuccess) {
@@ -512,6 +530,7 @@ class PdfViewerViewModel @Inject constructor(
         if (_uiState.value.isExtractingOcr) return
 
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             _uiState.value = _uiState.value.copy(isExtractingOcr = true, errorMessage = null)
             try {
                 val sourceUri = Uri.parse(doc.uriString)
@@ -541,6 +560,7 @@ class PdfViewerViewModel @Inject constructor(
 
     fun rotatePage(pageIndex: Int, context: Context) {
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             val file = activeWorkingFile ?: return@launch
             try {
                 renderMutex.withLock {
@@ -571,6 +591,7 @@ class PdfViewerViewModel @Inject constructor(
 
     fun addSignatureToPage(pageIndex: Int, signatureBitmap: Bitmap, context: Context) {
         viewModelScope.launch(dispatchers.io) {
+            if (currentDocumentId.isBlank()) return@launch
             val file = activeWorkingFile ?: return@launch
             try {
                 renderMutex.withLock {

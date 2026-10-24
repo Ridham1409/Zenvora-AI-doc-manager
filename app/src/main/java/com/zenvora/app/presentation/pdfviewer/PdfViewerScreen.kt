@@ -158,9 +158,14 @@ import com.zenvora.app.core.util.DocumentShareManager
 fun PdfViewerScreen(
     onNavigateBack: () -> Unit,
     onOpenPdfEditor: (String) -> Unit = {},
+    documentId: String? = null,
     modifier: Modifier = Modifier,
     viewModel: PdfViewerViewModel = hiltViewModel()
 ) {
+    androidx.compose.runtime.LaunchedEffect(documentId) {
+        documentId?.let { viewModel.loadDocumentWithId(it) }
+    }
+
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val configuration = LocalConfiguration.current

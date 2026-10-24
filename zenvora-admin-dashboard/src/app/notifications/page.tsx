@@ -74,6 +74,18 @@ export default function NotificationsPage() {
       }
     }
     fetchUsers();
+    // Parse URL params for pre-selected users or targets
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const target = params.get("target");
+      const selected = params.get("selected")?.split(",").filter(Boolean);
+      if (selected && selected.length > 0) {
+        setTargetType("specific");
+        setSelectedUserIds(selected);
+      } else if (target && ["all", "inactive", "not_default_pdf", "no_permission", "specific"].includes(target)) {
+        setTargetType(target as any);
+      }
+    }
   }, []);
 
   const notDefaultPdfUsers = useMemo(() => users.filter((u) => !u.isDefaultPdfViewer), [users]);

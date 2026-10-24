@@ -151,6 +151,17 @@ export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProp
                   <span>No Phone Number</span>
                 </div>
               )}
+
+              {user.previousPhoneNumbers && user.previousPhoneNumbers.length > 0 && (
+                <div className="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-1.5">
+                  <span className="text-slate-500 font-medium">Previous Numbers:</span>
+                  {user.previousPhoneNumbers.map((num, i) => (
+                    <span key={i} className="px-1.5 py-0.5 rounded bg-slate-800/80 text-cyan-300 font-mono text-[10px] border border-slate-700/50">
+                      {num}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -186,6 +197,14 @@ export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProp
                 <div className="text-[11px] text-slate-400">OCR Extractions</div>
                 <div className="text-xl font-bold text-emerald-400 mt-0.5">{user.ocrSuccessCount}</div>
                 <div className="text-[10px] text-slate-500 mt-0.5">{user.pdfToolsUsedCount} PDF Tools</div>
+              </div>
+
+              <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Zen AI Credits</div>
+                <div className="text-xl font-bold text-violet-400 mt-0.5">
+                  {user.aiCreditsRemaining !== undefined ? user.aiCreditsRemaining : 3} Left
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{user.zenAiQuestionsCount || user.aiCreditsUsed || 0} Questions asked</div>
               </div>
             </div>
           </div>
