@@ -27,6 +27,10 @@ import {
   CheckSquare,
   Trash2,
   Eye,
+  SlidersHorizontal,
+  X,
+  ArrowUpDown,
+  Layers,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth/auth-context";
 import {
@@ -49,7 +53,7 @@ function formatBytes(bytes: number): string {
 function formatTimeAgo(timestamp?: number): string {
   if (!timestamp || timestamp <= 0) return "Never";
   const seconds = Math.floor((Date.now() - timestamp) / 1000);
-  if (seconds < 60) return "Just now";
+  if (seconds < 60) return `${Math.max(1, seconds)}s ago`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
@@ -71,12 +75,22 @@ function formatExactDate(timestamp?: number): string {
 }
 
 function formatDuration(seconds?: number): string {
-  if (!seconds || seconds <= 0) return "< 1m";
-  const m = Math.floor(seconds / 60);
-  if (m < 60) return `${m} min${m !== 1 ? "s" : ""}`;
+  const sec = seconds || 0;
+  if (sec <= 0) return "Just joined";
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const remainingSec = sec % 60;
+  if (m < 60) {
+    return remainingSec > 0 ? `${m}m ${remainingSec}s` : `${m}m`;
+  }
   const h = Math.floor(m / 60);
   const remainingM = m % 60;
-  return `${h}h ${remainingM}m`;
+  if (h < 24) {
+    return remainingM > 0 ? `${h}h ${remainingM}m` : `${h}h`;
+  }
+  const d = Math.floor(h / 24);
+  const remainingH = h % 24;
+  return remainingH > 0 ? `${d}d ${remainingH}h` : `${d}d`;
 }
 
 function getAvatarColor(name: string): string {
@@ -112,13 +126,21 @@ function getAvatarColor(name: string): string {
   return colors[initial] || "bg-indigo-600";
 }
 
+type FilterMode = "all" | "active24h" | "active7d" | "hasDocs" | "highDocs" | "reviewed";
+type SortOption = "lastActive" | "activeTime" | "docsCount" | "storage" | "createdAt" | "name";
+
 export default function UsersTelemetryPage() {
   const { getIdToken } = useAuth();
   const [users, setUsers] = useState<UserTelemetryItem[]>(() => getCachedUsers().users);
   const [summary, setSummary] = useState<UsersSummary | null>(() => getCachedUsers().summary);
   const [loading, setLoading] = useState(() => getCachedUsers().users.length === 0);
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterMode, setFilterMode] = useState<"all" | "active24h" | "hasDocs">("all");
+  const [filterMode, setFilterMode] = useState<FilterMode>("all");
+  const [selectedDevice, setSelectedDevice] = useState<string>("all");
+  const [selectedAndroidOs, setSelectedAndroidOs] = useState<string>("all");
+  const [selectedAppVersion, setSelectedAppVersion] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<SortOption>("lastActive");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<UserTelemetryItem | null>(null);
 
@@ -137,7 +159,6 @@ export default function UsersTelemetryPage() {
   };
 
   useEffect(() => {
-    // Subscribe to shared telemetry store
     const unsubscribe = subscribeUserTelemetry((updatedUsers, updatedSummary) => {
       setUsers(updatedUsers);
       setSummary(updatedSummary);
@@ -147,33 +168,128 @@ export default function UsersTelemetryPage() {
     return () => unsubscribe();
   }, []);
 
+  const uniqueDevices = useMemo(() => {
+    const set = new Set<string>();
+    users.forEach((u) => {
+      if (u.deviceModel) set.add(u.deviceModel);
+    });
+    return Array.from(set).sort();
+  }, [users]);
+
+  const uniqueAndroidVersions = useMemo(() => {
+    const set = new Set<string>();
+    users.forEach((u) => {
+      if (u.androidVersion) set.add(u.androidVersion);
+    });
+    return Array.from(set).sort();
+  }, [users]);
+
+  const uniqueAppVersions = useMemo(() => {
+    const set = new Set<string>();
+    users.forEach((u) => {
+      if (u.appVersion) set.add(u.appVersion);
+    });
+    return Array.from(set).sort();
+  }, [users]);
+
+  const isAnyFilterActive = useMemo(() => {
+    return (
+      filterMode !== "all" ||
+      selectedDevice !== "all" ||
+      selectedAndroidOs !== "all" ||
+      selectedAppVersion !== "all" ||
+      searchQuery.trim().length > 0 ||
+      sortBy !== "lastActive"
+    );
+  }, [filterMode, selectedDevice, selectedAndroidOs, selectedAppVersion, searchQuery, sortBy]);
+
+  const resetAllFilters = () => {
+    setFilterMode("all");
+    setSelectedDevice("all");
+    setSelectedAndroidOs("all");
+    setSelectedAppVersion("all");
+    setSearchQuery("");
+    setSortBy("lastActive");
+  };
+
   const filteredUsers = useMemo(() => {
-    let result = users;
-    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    let result = [...users];
+    const now = Date.now();
+    const oneDayAgo = now - 24 * 60 * 60 * 1000;
+    const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
 
     if (filterMode === "active24h") {
       result = result.filter((u) => u.lastActiveAt >= oneDayAgo);
+    } else if (filterMode === "active7d") {
+      result = result.filter((u) => u.lastActiveAt >= sevenDaysAgo);
     } else if (filterMode === "hasDocs") {
       result = result.filter((u) => u.totalDocumentsCount > 0);
+    } else if (filterMode === "highDocs") {
+      result = result.filter((u) => u.totalDocumentsCount >= 10);
+    } else if (filterMode === "reviewed") {
+      result = result.filter((u) => u.hasReviewedOnPlayStore);
     }
 
-    if (!searchQuery.trim()) return result;
-    const q = searchQuery.toLowerCase().trim();
-    return result.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        (u.phoneNumber && u.phoneNumber.toLowerCase().includes(q)) ||
-        u.deviceModel.toLowerCase().includes(q) ||
-        (u.lastAddedDocumentTitle && u.lastAddedDocumentTitle.toLowerCase().includes(q)) ||
-        u.country.toLowerCase().includes(q)
-    );
-  }, [users, searchQuery, filterMode]);
+    if (selectedDevice !== "all") {
+      result = result.filter((u) => u.deviceModel === selectedDevice);
+    }
+
+    if (selectedAndroidOs !== "all") {
+      result = result.filter((u) => u.androidVersion === selectedAndroidOs);
+    }
+
+    if (selectedAppVersion !== "all") {
+      result = result.filter((u) => u.appVersion === selectedAppVersion);
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      result = result.filter(
+        (u) =>
+          u.name.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q) ||
+          (u.phoneNumber && u.phoneNumber.toLowerCase().includes(q)) ||
+          u.deviceModel.toLowerCase().includes(q) ||
+          (u.lastAddedDocumentTitle && u.lastAddedDocumentTitle.toLowerCase().includes(q)) ||
+          u.country.toLowerCase().includes(q) ||
+          u.uid.toLowerCase().includes(q)
+      );
+    }
+
+    result.sort((a, b) => {
+      switch (sortBy) {
+        case "lastActive":
+          return b.lastActiveAt - a.lastActiveAt;
+        case "activeTime":
+          return (b.totalActiveTimeSeconds || 0) - (a.totalActiveTimeSeconds || 0);
+        case "docsCount":
+          return b.totalDocumentsCount - a.totalDocumentsCount;
+        case "storage":
+          return b.storageUsedBytes - a.storageUsedBytes;
+        case "createdAt":
+          return b.createdAt - a.createdAt;
+        case "name":
+          return a.name.localeCompare(b.name);
+        default:
+          return b.lastActiveAt - a.lastActiveAt;
+      }
+    });
+
+    return result;
+  }, [
+    users,
+    searchQuery,
+    filterMode,
+    selectedDevice,
+    selectedAndroidOs,
+    selectedAppVersion,
+    sortBy,
+  ]);
 
   return (
     <DashboardLayout
       title="All Users & Profiles"
-      subtitle="Complete user records, phone numbers, gmail addresses, document metrics & activity logs"
+      subtitle="Complete user records, phone numbers, gmail addresses, accurate engagement & custom filters"
       actions={
         <Button
           size="sm"
@@ -215,7 +331,7 @@ export default function UsersTelemetryPage() {
         <MetricCard
           title="Total Engagement"
           value={summary ? formatDuration(summary.totalActiveSeconds) : "--"}
-          subtitle="Total active session time"
+          subtitle="Accurate active session time"
           badgeText="Duration"
           badgeVariant="info"
           icon={<Hourglass className="w-5 h-5 text-amber-400" />}
@@ -225,64 +341,203 @@ export default function UsersTelemetryPage() {
       {/* Main Users Table Card */}
       <Card glass>
         <CardHeader>
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-cyan-400" />
-                Active User Telemetry Directory
-              </CardTitle>
-              <CardDescription>
-                Full details for every registered user. Click on any row to open the complete document and hardware profile.
-              </CardDescription>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Filter Tabs */}
-              <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
-                <button
-                  onClick={() => setFilterMode("all")}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    filterMode === "all"
-                      ? "bg-indigo-600 text-white font-medium"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  All ({users.length})
-                </button>
-                <button
-                  onClick={() => setFilterMode("active24h")}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    filterMode === "active24h"
-                      ? "bg-emerald-600 text-white font-medium"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  Active 24h ({summary?.activeToday || 0})
-                </button>
-                <button
-                  onClick={() => setFilterMode("hasDocs")}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    filterMode === "hasDocs"
-                      ? "bg-cyan-600 text-white font-medium"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  With Docs ({users.filter((u) => u.totalDocumentsCount > 0).length})
-                </button>
+          <div className="flex flex-col gap-4 w-full">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-cyan-400" />
+                  Active User Telemetry Directory
+                  <span className="text-xs font-normal text-slate-400">
+                    ({filteredUsers.length} of {users.length} users shown)
+                  </span>
+                </CardTitle>
+                <CardDescription>
+                  Full details for every registered user. Click on any row to open the complete document and hardware profile.
+                </CardDescription>
               </div>
 
-              {/* Search Input */}
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search name, gmail, phone..."
-                  className="w-full pl-9 pr-3.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors"
-                />
+              {/* Search & Filter Toggles */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search name, gmail, phone..."
+                    className="w-full pl-9 pr-3.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors"
+                  />
+                </div>
+
+                <Button
+                  size="sm"
+                  variant={showAdvancedFilters ? "primary" : "outline"}
+                  onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                  icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
+                  className="text-xs"
+                >
+                  Filters {isAnyFilterActive ? "• Active" : ""}
+                </Button>
+
+                {isAnyFilterActive && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={resetAllFilters}
+                    icon={<X className="w-3.5 h-3.5" />}
+                    className="text-xs text-rose-400 hover:text-rose-300"
+                  >
+                    Reset
+                  </Button>
+                )}
               </div>
             </div>
+
+            {/* Quick Filter Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/60">
+              <button
+                onClick={() => setFilterMode("all")}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  filterMode === "all"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                }`}
+              >
+                All Users ({users.length})
+              </button>
+              <button
+                onClick={() => setFilterMode("active24h")}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  filterMode === "active24h"
+                    ? "bg-emerald-600 text-white"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                }`}
+              >
+                Active 24h ({summary?.activeToday || 0})
+              </button>
+              <button
+                onClick={() => setFilterMode("active7d")}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  filterMode === "active7d"
+                    ? "bg-teal-600 text-white"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                }`}
+              >
+                Active 7 Days
+              </button>
+              <button
+                onClick={() => setFilterMode("hasDocs")}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  filterMode === "hasDocs"
+                    ? "bg-cyan-600 text-white"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                }`}
+              >
+                With Docs ({users.filter((u) => u.totalDocumentsCount > 0).length})
+              </button>
+              <button
+                onClick={() => setFilterMode("highDocs")}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  filterMode === "highDocs"
+                    ? "bg-purple-600 text-white"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                }`}
+              >
+                High Docs (10+)
+              </button>
+              <button
+                onClick={() => setFilterMode("reviewed")}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1 ${
+                  filterMode === "reviewed"
+                    ? "bg-amber-600 text-white"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
+                }`}
+              >
+                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                Reviewed
+              </button>
+            </div>
+
+            {/* Advanced Filters Panel (Collapsible) */}
+            {showAdvancedFilters && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 p-3.5 bg-slate-900/60 border border-slate-800 rounded-xl text-xs mt-1">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                    <ArrowUpDown className="w-3 h-3 text-cyan-400" />
+                    Sort By:
+                  </label>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="lastActive">🕒 Last Active (Recent First)</option>
+                    <option value="activeTime">⏱️ Active Time (Longest)</option>
+                    <option value="docsCount">📁 Document Count (Highest)</option>
+                    <option value="storage">💾 Storage Used (Highest)</option>
+                    <option value="createdAt">📅 Join Date (Newest)</option>
+                    <option value="name">👤 Name (A to Z)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                    <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
+                    Device Model:
+                  </label>
+                  <select
+                    value={selectedDevice}
+                    onChange={(e) => setSelectedDevice(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="all">All Devices ({uniqueDevices.length})</option>
+                    {uniqueDevices.map((dev) => (
+                      <option key={dev} value={dev}>
+                        {dev}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                    <Layers className="w-3.5 h-3.5 text-teal-400" />
+                    Android OS:
+                  </label>
+                  <select
+                    value={selectedAndroidOs}
+                    onChange={(e) => setSelectedAndroidOs(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="all">All Android Versions</option>
+                    {uniqueAndroidVersions.map((os) => (
+                      <option key={os} value={os}>
+                        {os}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    App Version:
+                  </label>
+                  <select
+                    value={selectedAppVersion}
+                    onChange={(e) => setSelectedAppVersion(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="all">All Versions</option>
+                    {uniqueAppVersions.map((ver) => (
+                      <option key={ver} value={ver}>
+                        v{ver}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
         </CardHeader>
         <CardContent>
@@ -292,7 +547,9 @@ export default function UsersTelemetryPage() {
             <StateView state="error" errorDetail={error} onRetry={() => refreshData(true)} />
           ) : filteredUsers.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-xs">
-              {searchQuery ? "No users matching your search." : "No users recorded in Firestore yet. Users will appear here upon launching Zenvora."}
+              {searchQuery || isAnyFilterActive
+                ? "No users matching your active filters. Try clearing some filters."
+                : "No users recorded in Firestore yet. Users will appear here upon launching Zenvora."}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -343,7 +600,7 @@ export default function UsersTelemetryPage() {
                                 )}
                               </div>
                               <div className="text-[11px] text-slate-300 truncate flex items-center gap-1">
-                                <Mail className="w-3 h-3 text-slate-500 shrink-0" />
+                                <Mail className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                                 <span className="truncate">{u.email || "No Email"}</span>
                               </div>
                               {u.phoneNumber ? (
@@ -427,11 +684,11 @@ export default function UsersTelemetryPage() {
                           </div>
                         </td>
 
-                        {/* 5. 24 Hours ma Ketla Time Mate Active Hata */}
+                        {/* 5. 24 Hours ma Ketla Time Mate Active Hata (Accurate Seconds / Minutes) */}
                         <td className="py-3.5 px-3">
                           <div className="space-y-1">
-                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-semibold text-[11px]">
-                              <Hourglass className="w-3 h-3 text-emerald-400" />
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-semibold text-[11px]">
+                              <Hourglass className="w-3.5 h-3.5 text-emerald-400" />
                               <span>{formatDuration(u.dailyActiveTimeSeconds || u.totalActiveTimeSeconds)}</span>
                               <span className="text-[10px] text-emerald-400/80 font-normal">active</span>
                             </div>
@@ -456,7 +713,7 @@ export default function UsersTelemetryPage() {
                           </div>
                         </td>
 
-                        {/* 7. Action */}
+                        {/* 7. Action Button */}
                         <td className="py-3.5 pr-2 text-right">
                           <button
                             onClick={(e) => {
@@ -465,7 +722,7 @@ export default function UsersTelemetryPage() {
                             }}
                             className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-medium transition-all inline-flex items-center gap-1"
                           >
-                            <Eye className="w-3 h-3" />
+                            <Eye className="w-3.5 h-3.5" />
                             <span>View All</span>
                           </button>
                         </td>

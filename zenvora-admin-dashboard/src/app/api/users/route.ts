@@ -83,6 +83,17 @@ export async function GET(req: NextRequest) {
       snapshot.forEach((doc) => {
         const data = doc.data();
         const lastActive = Number(data.lastActiveAt || data.updatedAt || 0);
+        const createdAt = Number(data.createdAt || 0);
+        let activeSec = Number(data.totalActiveTimeSeconds || 0);
+        let dailySec = Number(data.dailyActiveTimeSeconds || 0);
+
+        if (activeSec <= 0 && lastActive > 0 && createdAt > 0 && lastActive >= createdAt) {
+          const diffSec = Math.floor((lastActive - createdAt) / 1000);
+          if (diffSec > 0 && diffSec < 86400) {
+            activeSec = diffSec;
+            dailySec = diffSec;
+          }
+        }
 
         const userItem: UserTelemetryItem = {
           uid: doc.id,
@@ -97,8 +108,8 @@ export async function GET(req: NextRequest) {
           lastAddedDocumentCategory: data.lastAddedDocumentCategory || undefined,
           lastAddedDocumentAt: data.lastAddedDocumentAt ? Number(data.lastAddedDocumentAt) : undefined,
           lastOpenedAt: data.lastOpenedAt ? Number(data.lastOpenedAt) : undefined,
-          totalActiveTimeSeconds: Number(data.totalActiveTimeSeconds || 0),
-          dailyActiveTimeSeconds: Number(data.dailyActiveTimeSeconds || 0),
+          totalActiveTimeSeconds: activeSec,
+          dailyActiveTimeSeconds: dailySec,
           lastActiveDateStr: data.lastActiveDateStr || undefined,
           scannedDocsCount: Number(data.scannedDocsCount || 0),
           importedDocsCount: Number(data.importedDocsCount || 0),
@@ -142,6 +153,17 @@ export async function GET(req: NextRequest) {
             const fields = doc.fields || {};
             const uid = doc.name ? doc.name.split("/").pop() : "user";
             const lastActive = Number(parseFirestoreValue(fields.lastActiveAt) || 0);
+            const createdAt = Number(parseFirestoreValue(fields.createdAt) || 0);
+            let activeSec = Number(parseFirestoreValue(fields.totalActiveTimeSeconds) || 0);
+            let dailySec = Number(parseFirestoreValue(fields.dailyActiveTimeSeconds) || 0);
+
+            if (activeSec <= 0 && lastActive > 0 && createdAt > 0 && lastActive >= createdAt) {
+              const diffSec = Math.floor((lastActive - createdAt) / 1000);
+              if (diffSec > 0 && diffSec < 86400) {
+                activeSec = diffSec;
+                dailySec = diffSec;
+              }
+            }
 
             const userItem: UserTelemetryItem = {
               uid,
@@ -156,8 +178,8 @@ export async function GET(req: NextRequest) {
               lastAddedDocumentCategory: parseFirestoreValue(fields.lastAddedDocumentCategory) || undefined,
               lastAddedDocumentAt: parseFirestoreValue(fields.lastAddedDocumentAt) ? Number(parseFirestoreValue(fields.lastAddedDocumentAt)) : undefined,
               lastOpenedAt: parseFirestoreValue(fields.lastOpenedAt) ? Number(parseFirestoreValue(fields.lastOpenedAt)) : undefined,
-              totalActiveTimeSeconds: Number(parseFirestoreValue(fields.totalActiveTimeSeconds) || 0),
-              dailyActiveTimeSeconds: Number(parseFirestoreValue(fields.dailyActiveTimeSeconds) || 0),
+              totalActiveTimeSeconds: activeSec,
+              dailyActiveTimeSeconds: dailySec,
               lastActiveDateStr: parseFirestoreValue(fields.lastActiveDateStr) || undefined,
               scannedDocsCount: Number(parseFirestoreValue(fields.scannedDocsCount) || 0),
               importedDocsCount: Number(parseFirestoreValue(fields.importedDocsCount) || 0),

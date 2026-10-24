@@ -105,6 +105,18 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
       querySnapshot.forEach((doc) => {
         const d = doc.data();
         const lastActive = Number(d.lastActiveAt || d.updatedAt || 0);
+        const createdAt = Number(d.createdAt || 0);
+        let activeSec = Number(d.totalActiveTimeSeconds || 0);
+        let dailySec = Number(d.dailyActiveTimeSeconds || 0);
+
+        // Smart fallback: if totalActiveTimeSeconds was not explicitly synced yet, calculate from active window
+        if (activeSec <= 0 && lastActive > 0 && createdAt > 0 && lastActive >= createdAt) {
+          const diffSec = Math.floor((lastActive - createdAt) / 1000);
+          if (diffSec > 0 && diffSec < 86400) {
+            activeSec = diffSec;
+            dailySec = diffSec;
+          }
+        }
 
         loadedUsers.push({
           uid: doc.id,
@@ -119,8 +131,8 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           lastAddedDocumentCategory: d.lastAddedDocumentCategory || undefined,
           lastAddedDocumentAt: d.lastAddedDocumentAt ? Number(d.lastAddedDocumentAt) : undefined,
           lastOpenedAt: d.lastOpenedAt ? Number(d.lastOpenedAt) : undefined,
-          totalActiveTimeSeconds: Number(d.totalActiveTimeSeconds || 0),
-          dailyActiveTimeSeconds: Number(d.dailyActiveTimeSeconds || 0),
+          totalActiveTimeSeconds: activeSec,
+          dailyActiveTimeSeconds: dailySec,
           lastActiveDateStr: d.lastActiveDateStr || undefined,
           scannedDocsCount: Number(d.scannedDocsCount || 0),
           importedDocsCount: Number(d.importedDocsCount || 0),

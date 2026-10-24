@@ -54,12 +54,22 @@ function formatExactDate(timestamp?: number): string {
 }
 
 function formatDuration(seconds?: number): string {
-  if (!seconds || seconds <= 0) return "< 1m";
-  const m = Math.floor(seconds / 60);
-  if (m < 60) return `${m} min${m !== 1 ? "s" : ""}`;
+  const sec = seconds || 0;
+  if (sec <= 0) return "Just joined";
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const remainingSec = sec % 60;
+  if (m < 60) {
+    return remainingSec > 0 ? `${m}m ${remainingSec}s` : `${m}m`;
+  }
   const h = Math.floor(m / 60);
   const remainingM = m % 60;
-  return `${h}h ${remainingM}m`;
+  if (h < 24) {
+    return remainingM > 0 ? `${h}h ${remainingM}m` : `${h}h`;
+  }
+  const d = Math.floor(h / 24);
+  const remainingH = h % 24;
+  return remainingH > 0 ? `${d}d ${remainingH}h` : `${d}d`;
 }
 
 export function UserDetailsModal({ user, isOpen, onClose }: UserDetailsModalProps) {
