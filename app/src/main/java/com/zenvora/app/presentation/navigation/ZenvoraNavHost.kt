@@ -21,6 +21,7 @@ import com.zenvora.app.presentation.auth.unlock.UnlockScreen
 import com.zenvora.app.presentation.detail.DocumentDetailScreen
 import com.zenvora.app.presentation.documents.DocumentsScreen
 import com.zenvora.app.presentation.home.HomeScreen
+import com.zenvora.app.presentation.notification.NotificationsScreen
 import com.zenvora.app.presentation.home.PrivateVaultScreen
 import com.zenvora.app.data.local.storage.HiddenVaultManager
 import com.zenvora.app.presentation.pdfviewer.PdfViewerScreen
@@ -258,7 +259,16 @@ fun ZenvoraNavHost(
                 onOpenDrawer = onOpenDrawer,
                 onOpenChecklists = onOpenChecklists,
                 onOpenRecycleBin = onOpenRecycleBin,
-                onOpenHiddenVault = onOpenHiddenVault
+                onOpenHiddenVault = onOpenHiddenVault,
+                onNavigateToNotifications = {
+                    navController.navigate(Screen.Notifications.route)
+                }
+            )
+        }
+
+        composable(Screen.Notifications.route) {
+            NotificationsScreen(
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 

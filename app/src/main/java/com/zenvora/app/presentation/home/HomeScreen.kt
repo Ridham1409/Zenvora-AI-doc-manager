@@ -24,6 +24,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -170,6 +172,7 @@ fun HomeScreen(
     onOpenChecklists: () -> Unit = {},
     onOpenRecycleBin: () -> Unit = {},
     onOpenHiddenVault: () -> Unit = {},
+    onNavigateToNotifications: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -181,6 +184,7 @@ fun HomeScreen(
 
     var showZenAiSheet by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
+    var showDefaultPdfBanner by remember { mutableStateOf(!com.zenvora.app.core.telemetry.UserTelemetryManager.isDefaultPdfReader(context)) }
     val unreadNotifsCount by NotificationCenter.unreadCount.collectAsState()
     androidx.compose.runtime.LaunchedEffect(Unit) { NotificationCenter.initialize(context) }
     var isSearchActive by remember { mutableStateOf(false) }
@@ -257,17 +261,11 @@ fun HomeScreen(
                 .widthIn(max = 680.dp)
                 .align(Alignment.TopCenter)
         ) {
-            // 1. PINNED FIXED TOP HEADER (Remains permanently fixed while categories & documents scroll below)
+            // 1. PINNED FIXED TOP HEADER (Seamless Transparent Header)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        if (isDark) {
-                            Color(0xFA070B16)
-                        } else {
-                            Color(0xFAA1D0FE)
-                        }
-                    )
+                    .background(Color.Transparent)
                     .statusBarsPadding()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -361,9 +359,69 @@ fun HomeScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // 3D Liquid Frosted Glass Button for Search (Zero white border in Dark Mode)
+                        // 1. Notification Bell Button (Towards the Center / Logo)
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .shadow(
+                                    elevation = if (isDark) 4.dp else 6.dp,
+                                    shape = CircleShape,
+                                    ambientColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color(0x202563EB),
+                                    spotColor = if (isDark) Color.Black.copy(alpha = 0.6f) else Color(0x180F172A)
+                                )
+                                .clip(CircleShape)
+                                .background(
+                                    if (isDark) {
+                                        Brush.verticalGradient(listOf(Color(0x66162238), Color(0x4D0E1729)))
+                                    } else {
+                                        Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x38FFFFFF)))
+                                    }
+                                )
+                                .then(
+                                    if (isDark) {
+                                        Modifier
+                                    } else {
+                                        Modifier.border(
+                                            width = 1.2.dp,
+                                            brush = Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0x66FFFFFF))),
+                                            shape = CircleShape
+                                        )
+                                    }
+                                )
+                                .clickable { onNavigateToNotifications() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.zenvora.app.R.drawable.ic_notification_bell),
+                                contentDescription = "Notifications",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (unreadNotifsCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 2.dp, y = (-2).dp)
+                                        .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFEF4444))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (unreadNotifsCount > 9) "9+" else unreadNotifsCount.toString(),
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = 12.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        // 2. Search Button (Closest to the right edge / corner)
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
@@ -406,7 +464,7 @@ fun HomeScreen(
                                                 0.40f to Color.Transparent
                                             )
                                         )
-                                )
+                                    )
                             }
                             Icon(
                                 imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
@@ -415,66 +473,6 @@ fun HomeScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-
-                        // Notification Bell Icon with Live Badge
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isDark) {
-                                        Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x1AFFFFFF)))
-                                    } else {
-                                        Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x38FFFFFF)))
-                                    }
-                                )
-                                .then(
-                                    if (isDark) {
-                                        Modifier
-                                    } else {
-                                        Modifier.border(
-                                            width = 1.2.dp,
-                                            brush = Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0x66FFFFFF))),
-                                            shape = CircleShape
-                                        )
-                                    }
-                                )
-                                .clickable { showNotificationsSheet = true },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = androidx.compose.ui.res.painterResource(id = com.zenvora.app.R.drawable.ic_notification_bell),
-                                contentDescription = "Notifications",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            if (unreadNotifsCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 8.dp, end = 8.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.primary)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-                        // User Avatar with Verified Green Badge
-                        val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
-                        val effectivePhoto = state.customPhotoUri ?: currentUser?.photoUrl?.toString()
-                        val effectiveName = state.customDisplayName ?: currentUser?.displayName
-                        val effectiveEmail = currentUser?.email
-
-                        ZenvoraUserAvatar(
-                            photoUrl = effectivePhoto,
-                            displayName = effectiveName,
-                            email = effectiveEmail,
-                            size = 44.dp,
-                            showOnlineDot = true,
-                            modifier = Modifier.clickable { onNavigateToSettings() }
-                        )
                     }
                 }
 
@@ -580,6 +578,54 @@ fun HomeScreen(
                 }
             } else {
                 // NORMAL DASHBOARD CONTENT (when not searching)
+
+                // 0. DEFAULT PDF VIEWER ENGAGEMENT CARD (Dismissible)
+                if (showDefaultPdfBanner) {
+                    item {
+                        DefaultPdfPromptCard(
+                            onSetDefault = {
+                                try {
+                                    val sampleFile = java.io.File(context.cacheDir, "sample_preview.pdf")
+                                    if (!sampleFile.exists()) {
+                                        val minimalPdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]>>endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000052 00000 n \n0000000105 00000 n \ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n178\n%%EOF\n"
+                                        sampleFile.writeText(minimalPdf, Charsets.ISO_8859_1)
+                                    }
+                                    val contentUri = androidx.core.content.FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        sampleFile
+                                    )
+                                    val viewIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                        setDataAndType(contentUri, "application/pdf")
+                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(android.content.Intent.createChooser(viewIntent, "Set Zenvora as Default PDF Reader"))
+                                } catch (_: Exception) {
+                                    try {
+                                        val settingsIntent = android.content.Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS).apply {
+                                            data = android.net.Uri.parse("package:${context.packageName}")
+                                        }
+                                        context.startActivity(settingsIntent)
+                                    } catch (_: Exception) {
+                                        try {
+                                            val settingsIntent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                                            context.startActivity(settingsIntent)
+                                        } catch (_: Exception) {
+                                            val appSettings = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = android.net.Uri.fromParts("package", context.packageName, null)
+                                            }
+                                            context.startActivity(appSettings)
+                                        }
+                                    }
+                                }
+                            },
+                            onDismiss = {
+                                showDefaultPdfBanner = false
+                            }
+                        )
+                    }
+                }
 
                 // 1. YOUR CHECKLISTS (Placed at the very TOP as requested)
                 if (pendingChecklists.isNotEmpty()) {
@@ -1101,12 +1147,7 @@ fun HomeScreen(
         }
     }
 
-        // In-App Notification Center Bottom Sheet
-        if (showNotificationsSheet) {
-            NotificationsBottomSheet(
-                onDismissRequest = { showNotificationsSheet = false }
-            )
-        }
+
         // Complete Multi-Page Document Scanner Sheet
         if (showScannerSheet) {
             CompleteScannerSheet(
@@ -2427,6 +2468,102 @@ fun SavedChecklistHomeCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DefaultPdfPromptCard(
+    onSetDefault: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = ZenvoraTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                if (colors.isDark) Color(0x331E293B) else Color(0x1A2563EB)
+            )
+            .border(
+                1.dp,
+                if (colors.isDark) Color(0x3338BDF8) else Color(0x4D2563EB),
+                RoundedCornerShape(20.dp)
+            )
+            .padding(14.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2563EB).copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "⚡",
+                            fontSize = 18.sp
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Set as Default PDF Viewer",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Open PDFs directly from WhatsApp & Chrome with 5ms zero lag.",
+                            fontSize = 12.sp,
+                            color = colors.textSecondary,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss",
+                        tint = colors.textSecondary.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Button(
+                onClick = onSetDefault,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryAccent,
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text(
+                    text = "Set Default",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

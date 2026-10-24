@@ -27,6 +27,7 @@ object UserTelemetryManager {
     private const val USERS_COLLECTION = "users"
     private const val PREFS_NAME = "zenvora_telemetry_prefs"
     private const val KEY_FIRST_INSTALL = "key_first_install_timestamp"
+    private const val KEY_USER_PHONE_NUMBER = "key_user_phone_number"
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var sessionStartTime: Long = 0L
@@ -144,11 +145,16 @@ object UserTelemetryManager {
                     prefs.edit().putLong(KEY_FIRST_INSTALL, firstInstall).apply()
                 }
 
+                val savedPhone = prefs.getString(KEY_USER_PHONE_NUMBER, null)
+                val effectivePhone = if (!savedPhone.isNullOrBlank()) savedPhone else (fbUser?.phoneNumber ?: "")
+                val isDefaultPdf = isDefaultPdfReader(context)
+                val hasNotif = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+
                 val userData = hashMapOf<String, Any>(
                     "uid" to uid,
                     "name" to (fbUser?.displayName ?: "User"),
                     "email" to (fbUser?.email ?: ""),
-                    "phoneNumber" to (fbUser?.phoneNumber ?: ""),
+                    "phoneNumber" to effectivePhone,
                     "photoUrl" to (fbUser?.photoUrl?.toString() ?: ""),
                     "appVersion" to BuildConfig.VERSION_NAME,
                     "versionCode" to BuildConfig.VERSION_CODE,
@@ -158,7 +164,9 @@ object UserTelemetryManager {
                     "language" to Locale.getDefault().language,
                     "lastActiveAt" to System.currentTimeMillis(),
                     "createdAt" to firstInstall,
-                    "isPremium" to false
+                    "isPremium" to false,
+                    "isDefaultPdfViewer" to isDefaultPdf,
+                    "hasNotificationPermission" to hasNotif
                 )
 
                 FirebaseFirestore.getInstance()
@@ -296,6 +304,32 @@ object UserTelemetryManager {
     /**
      * Checks if Zenvora is currently set as the system default PDF viewer.
      */
+    fun saveUserPhoneNumber(context: Context, phoneNumber: String) {
+        val clean = phoneNumber.trim()
+        if (clean.isBlank()) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_USER_PHONE_NUMBER, clean)
+            .apply()
+
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(uid)
+                    .set(mapOf("phoneNumber" to clean), SetOptions.merge())
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to persist phone number: ${e.message}")
+            }
+        }
+    }
+
+    fun getUserPhoneNumber(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_USER_PHONE_NUMBER, "") ?: ""
+    }
+
     fun isDefaultPdfReader(context: Context): Boolean {
         return try {
             val testIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {

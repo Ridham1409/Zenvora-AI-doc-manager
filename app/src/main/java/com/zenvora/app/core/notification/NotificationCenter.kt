@@ -101,6 +101,15 @@ object NotificationCenter {
         saveNotifications()
     }
 
+    fun markAsRead(id: String) {
+        val updated = _notifications.value.map {
+            if (it.id == id) it.copy(isRead = true) else it
+        }
+        _notifications.value = updated
+        updateUnreadCount()
+        saveNotifications()
+    }
+
     fun markAllAsRead() {
         val updated = _notifications.value.map { it.copy(isRead = true) }
         _notifications.value = updated

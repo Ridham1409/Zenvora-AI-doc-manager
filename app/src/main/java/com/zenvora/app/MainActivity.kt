@@ -74,6 +74,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
 
+    private val _incomingDocId = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     @Inject
     lateinit var themeManager: ThemeManager
 
@@ -132,6 +134,15 @@ class MainActivity : FragmentActivity() {
                 // Persistent Liquid Glass background behind the entire app to completely eliminate transition flashes
                 ZenvoraBackground(modifier = Modifier.fillMaxSize()) {
                     val navController = rememberNavController()
+                val incomingDocId by _incomingDocId.collectAsState()
+                androidx.compose.runtime.LaunchedEffect(incomingDocId) {
+                    incomingDocId?.let { docId ->
+                        navController.navigate(Screen.PdfPageGallery.createRoute(docId)) {
+                            launchSingleTop = true
+                        }
+                        _incomingDocId.value = null
+                    }
+                }
                 val scope = rememberCoroutineScope()
                 val context = LocalContext.current
                 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -400,6 +411,130 @@ class MainActivity : FragmentActivity() {
             }
                 }
         }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: android.content.Intent?) {
+        if (intent == null) return
+        val action = intent.action ?: return
+
+        when (action) {
+            android.content.Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val result = documentImporter.importFromUriResult(this@MainActivity, uri)
+                        when (result) {
+                            is com.zenvora.app.data.local.storage.ImportResult.Success -> {
+                                _incomingDocId.value = result.document.id
+                                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        "Opening: ${result.document.displayName}",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                            is com.zenvora.app.data.local.storage.ImportResult.Duplicate -> {
+                                _incomingDocId.value = result.existingDocument.id
+                            }
+                            is com.zenvora.app.data.local.storage.ImportResult.Error -> {
+                                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        "Could not open document: ${result.message}",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("MainActivity", "Failed to handle ACTION_VIEW", e)
+                    }
+                }
+            }
+            android.content.Intent.ACTION_SEND -> {
+                val uri = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
+                } ?: intent.data
+
+                if (uri != null) {
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try {
+                            val result = documentImporter.importFromUriResult(this@MainActivity, uri)
+                            when (result) {
+                                is com.zenvora.app.data.local.storage.ImportResult.Success -> {
+                                    _incomingDocId.value = result.document.id
+                                    kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                        android.widget.Toast.makeText(
+                                            this@MainActivity,
+                                            "Shared document saved to Zenvora!",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                is com.zenvora.app.data.local.storage.ImportResult.Duplicate -> {
+                                    _incomingDocId.value = result.existingDocument.id
+                                    kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                        android.widget.Toast.makeText(
+                                            this@MainActivity,
+                                            "Document already in Zenvora",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                is com.zenvora.app.data.local.storage.ImportResult.Error -> {
+                                    kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                        android.widget.Toast.makeText(
+                                            this@MainActivity,
+                                            "Import failed: ${result.message}",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("MainActivity", "Failed to handle ACTION_SEND", e)
+                        }
+                    }
+                }
+            }
+            android.content.Intent.ACTION_SEND_MULTIPLE -> {
+                val uris = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
+                }
+                if (!uris.isNullOrEmpty()) {
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try {
+                            val summary = documentImporter.importFromUrisSummary(this@MainActivity, uris)
+                            if (summary.imported.isNotEmpty()) {
+                                _incomingDocId.value = summary.imported.first().id
+                            }
+                            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                android.widget.Toast.makeText(
+                                    this@MainActivity,
+                                    "Imported ${summary.imported.size} documents to Zenvora",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("MainActivity", "Failed to handle ACTION_SEND_MULTIPLE", e)
+                        }
+                    }
+                }
+            }
         }
     }
 

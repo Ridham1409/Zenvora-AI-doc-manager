@@ -90,6 +90,7 @@ import com.zenvora.app.R
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 import com.zenvora.app.core.util.WebLinkHelper
+import com.zenvora.app.core.telemetry.UserTelemetryManager
 import com.zenvora.app.presentation.auth.AuthViewModel
 
 /**
@@ -122,6 +123,10 @@ fun SignInScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+
+    // Mobile Number state (Mandatory for Google Sign-In)
+    var mobileNumber by remember { mutableStateOf(UserTelemetryManager.getUserPhoneNumber(context).removePrefix("+91 ").trim()) }
+    var mobileNumberError by remember { mutableStateOf<String?>(null) }
 
     // Consent & Legal states
     var isConsentAccepted by remember { mutableStateOf(false) }
@@ -190,6 +195,11 @@ fun SignInScreen(
             val idToken = account?.idToken
             if (!idToken.isNullOrBlank()) {
                 viewModel.signInWithGoogle(idToken) {
+                    val cleanDigits = mobileNumber.filter { it.isDigit() }
+                    val fullPhone = if (cleanDigits.length == 10) "+91 $cleanDigits" else cleanDigits
+                    if (fullPhone.isNotBlank()) {
+                        UserTelemetryManager.saveUserPhoneNumber(context, fullPhone)
+                    }
                     onSignInSuccess()
                 }
             } else {
@@ -353,6 +363,109 @@ fun SignInScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Mandatory Mobile Number Field
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Mobile Number *",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = mobileNumber,
+                        onValueChange = { input ->
+                            val digitsOnly = input.filter { it.isDigit() }
+                            if (digitsOnly.length <= 10) {
+                                mobileNumber = digitsOnly
+                                if (mobileNumberError != null && digitsOnly.length == 10) {
+                                    mobileNumberError = null
+                                }
+                            }
+                        },
+                        placeholder = {
+                            Text(
+                                text = "Enter 10-digit mobile number",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                fontSize = 14.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 12.dp, end = 6.dp)
+                            ) {
+                                Text(
+                                    text = "🇮🇳 +91",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .height(20.dp)
+                                        .width(1.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                )
+                            }
+                        },
+                        trailingIcon = {
+                            if (mobileNumber.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        mobileNumber = ""
+                                        mobileNumberError = null
+                                    },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Clear mobile number",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        },
+                        isError = mobileNumberError != null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { focusManager.clearFocus() }
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimaryAccent,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            errorBorderColor = MaterialTheme.colorScheme.error,
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    AnimatedVisibility(
+                        visible = mobileNumberError != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Text(
+                            text = mobileNumberError ?: "",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 8.dp, top = 4.dp)
+                        )
+                    }
+                }
+
                 // Mandatory Terms of Use & Privacy Policy Consent Checkbox
                 Column(
                     modifier = Modifier.fillMaxWidth()
@@ -445,6 +558,13 @@ fun SignInScreen(
                             shape = RoundedCornerShape(20.dp)
                         )
                         .clickable(enabled = !uiState.isLoading) {
+                            val cleanDigits = mobileNumber.filter { it.isDigit() }
+                            if (cleanDigits.length < 10) {
+                                mobileNumberError = "Please enter your 10-digit mobile number before signing in."
+                                return@clickable
+                            }
+                            mobileNumberError = null
+
                             if (!isConsentAccepted) {
                                 consentErrorMessage = "Please agree to the Terms of Use and Privacy Policy to continue."
                                 return@clickable

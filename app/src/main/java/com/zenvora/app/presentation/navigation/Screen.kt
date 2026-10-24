@@ -162,6 +162,11 @@ sealed class Screen(
         fun createRoute(phoneNumber: String) = "otp_verification/${android.net.Uri.encode(phoneNumber)}"
     }
 
+    data object Notifications : Screen(
+        route = "notifications",
+        title = "Notifications"
+    )
+
     data object PrivateVault : Screen(
         route = "private_vault",
         title = "Private Vault"
