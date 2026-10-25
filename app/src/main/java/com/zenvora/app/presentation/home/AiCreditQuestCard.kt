@@ -33,6 +33,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -74,6 +77,8 @@ fun AiCreditQuestCard(
     var rateUsStatus by remember { mutableStateOf(AiCreditManager.getRateUsStatus(context)) }
     var remainingWaitSec by remember { mutableIntStateOf(AiCreditManager.getRateUsRemainingSeconds(context)) }
     var referralsCount by remember { mutableIntStateOf(0) }
+    var showRateReviewDialog by remember { mutableStateOf(false) }
+    var selectedRatingStars by remember { mutableIntStateOf(5) }
     val questPrefs = remember { context.getSharedPreferences("zenvora_quest_prefs", Context.MODE_PRIVATE) }
     var isCollapsed by remember { mutableStateOf(questPrefs.getBoolean("is_quest_bar_collapsed", false)) }
     val toggleCollapse: () -> Unit = {
@@ -388,29 +393,7 @@ fun AiCreditQuestCard(
                                     }
                                 }
                                 AiCreditManager.RateUsStatus.NOT_STARTED -> {
-                                    val activity = com.zenvora.app.core.monetization.AdMobInterstitialManager.findActivity(context)
-                                    if (activity != null) {
-                                        ReviewPromptManager.launchReviewFlow(activity) {
-                                            AiCreditManager.submitRateUsForReview(context)
-                                            rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
-                                            remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
-                                            Toast.makeText(
-                                                context,
-                                                "⭐ Review submitted! Status is now Under Review. Credits will be added in 3-4 minutes.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                    } else {
-                                        ReviewPromptManager.openPlayStore(context)
-                                        AiCreditManager.submitRateUsForReview(context)
-                                        rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
-                                        remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
-                                        Toast.makeText(
-                                            context,
-                                            "⭐ Review opened! Status is now Under Review. Credits will be added in 3-4 minutes.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
+                                    showRateReviewDialog = true
                                 }
                             }
                         }
@@ -442,6 +425,132 @@ fun AiCreditQuestCard(
                     )
                 }
             }
+                }
+            }
+        }
+    }
+
+    // Interactive Review Rating & Confirmation Dialog
+    if (showRateReviewDialog) {
+        Dialog(
+            onDismissRequest = {
+                showRateReviewDialog = false
+                Toast.makeText(
+                    context,
+                    "⚠️ You did not submit your review. Submit a review to claim +3 AI Credits.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = 8.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFBBF24).copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFBBF24),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = "Rate Zenvora & Earn +3 Credits",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "Your 5-star review on Google Play helps us grow and keeps free AI features alive for everyone!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // 5 Clickable Rating Stars
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (star in 1..5) {
+                            IconButton(
+                                onClick = { selectedRatingStars = star },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = "$star Stars",
+                                    tint = if (star <= selectedRatingStars) Color(0xFFFBBF24) else colors.textTertiary.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    // Submit & Cancel Buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                showRateReviewDialog = false
+                                Toast.makeText(
+                                    context,
+                                    "⚠️ You did not submit your review. Submit a review to claim +3 AI Credits.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Cancel", color = colors.textSecondary)
+                        }
+
+                        Button(
+                            onClick = {
+                                showRateReviewDialog = false
+                                ReviewPromptManager.openPlayStore(context)
+                                AiCreditManager.submitRateUsForReview(context)
+                                rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
+                                remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
+                                Toast.makeText(
+                                    context,
+                                    "⭐ Review submitted! Status is now Under Review. Credits will be added in 3-4 minutes.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            },
+                            modifier = Modifier.weight(1.3f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                        ) {
+                            Text("Submit Review", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
