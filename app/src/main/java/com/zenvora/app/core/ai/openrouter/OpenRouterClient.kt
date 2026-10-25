@@ -1,5 +1,6 @@
 package com.zenvora.app.core.ai.openrouter
 
+import android.util.Log
 import com.zenvora.app.core.util.DispatcherProvider
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -19,6 +20,10 @@ class OpenRouterClient @Inject constructor(
     private val dispatchers: DispatcherProvider
 ) {
 
+    companion object {
+        private const val TAG = "OpenRouterClient"
+    }
+
     suspend fun chatCompletion(
         messages: List<OpenRouterMessage>,
         modelOverride: String? = null,
@@ -35,36 +40,76 @@ class OpenRouterClient @Inject constructor(
         val primaryModel = modelOverride ?: config.model
         val fallbackModel = config.fallbackModel
 
-        // Attempt 1: Primary Model
-        val firstAttempt = executeRequest(
-            model = primaryModel,
-            messages = messages,
-            temperature = temperature,
-            jsonMode = jsonMode
-        )
+        var attemptsWithDifferentKeys = 0
+        val maxKeyAttempts = OpenRouterConfig.API_KEYS.size
 
-        when (firstAttempt) {
-            is OpenRouterResult.Success -> firstAttempt
-            is OpenRouterResult.Error -> {
-                // If primary failed due to rate limit, model availability, or server error, try fallback if different
-                val shouldTryFallback = primaryModel != fallbackModel &&
-                        (firstAttempt.isRateLimit || firstAttempt.code in listOf(404, 500, 502, 503, 504) || firstAttempt.code == null)
+        while (attemptsWithDifferentKeys < maxKeyAttempts) {
+            val currentApiKey = config.getActiveApiKey()
+            val currentKeyIndex = config.getActiveKeyIndex()
 
-                if (shouldTryFallback) {
-                    executeRequest(
-                        model = fallbackModel,
-                        messages = messages,
-                        temperature = temperature,
-                        jsonMode = jsonMode
-                    )
-                } else {
-                    firstAttempt
+            // Attempt 1: Primary Model
+            val firstAttempt = executeRequest(
+                apiKey = currentApiKey,
+                model = primaryModel,
+                messages = messages,
+                temperature = temperature,
+                jsonMode = jsonMode
+            )
+
+            val attemptResult = when (firstAttempt) {
+                is OpenRouterResult.Success -> firstAttempt
+                is OpenRouterResult.Error -> {
+                    // If primary failed due to rate limit, model availability, or server error, try fallback if different
+                    val shouldTryFallback = primaryModel != fallbackModel &&
+                            (firstAttempt.isRateLimit || firstAttempt.code in listOf(404, 500, 502, 503, 504) || firstAttempt.code == null)
+
+                    if (shouldTryFallback) {
+                        executeRequest(
+                            apiKey = currentApiKey,
+                            model = fallbackModel,
+                            messages = messages,
+                            temperature = temperature,
+                            jsonMode = jsonMode
+                        )
+                    } else {
+                        firstAttempt
+                    }
+                }
+            }
+
+            when (attemptResult) {
+                is OpenRouterResult.Success -> return@withContext attemptResult
+                is OpenRouterResult.Error -> {
+                    val isQuotaOrAuthExhausted = attemptResult.code == 402 || // Insufficient credits
+                            attemptResult.code == 401 || // Unauthorized / Invalid key
+                            attemptResult.code == 429 || // Rate limit / Quota exceeded
+                            attemptResult.message.contains("insufficient", ignoreCase = true) ||
+                            attemptResult.message.contains("credit", ignoreCase = true) ||
+                            attemptResult.message.contains("balance", ignoreCase = true) ||
+                            attemptResult.message.contains("quota", ignoreCase = true)
+
+                    if (isQuotaOrAuthExhausted && attemptsWithDifferentKeys < maxKeyAttempts - 1) {
+                        attemptsWithDifferentKeys++
+                        val reason = "HTTP ${attemptResult.code}: ${attemptResult.message.take(80)}"
+                        Log.w(TAG, "OpenRouter Key #${currentKeyIndex + 1} exhausted. Failing over to next key. Reason: $reason")
+                        config.switchToNextKey(reason = reason)
+                        // Seamless loop continues with new active key!
+                        continue
+                    } else {
+                        return@withContext attemptResult
+                    }
                 }
             }
         }
+
+        OpenRouterResult.Error(
+            message = "All OpenRouter API keys in pool have exhausted their credits or encountered errors.",
+            code = 402
+        )
     }
 
     private fun executeRequest(
+        apiKey: String,
         model: String,
         messages: List<OpenRouterMessage>,
         temperature: Double,
@@ -81,7 +126,7 @@ class OpenRouterClient @Inject constructor(
                 doInput = true
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+                setRequestProperty("Authorization", "Bearer $apiKey")
                 setRequestProperty("HTTP-Referer", "https://zenvora.app")
                 setRequestProperty("X-Title", "Zenvora AI Document Manager")
             }

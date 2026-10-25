@@ -213,55 +213,7 @@ fun HomeNavigationDrawerContent(
                 }
             }
 
-            // User Profile Snippet Card (tactile frosted glass)
-            val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
-            val userName = currentUser?.displayName ?: "Zenvora User"
-            val userEmail = currentUser?.email ?: "On-Device Storage Active"
-            val userPhoto = currentUser?.photoUrl?.toString()
-
-            Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                ZenvoraCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    level = ZenvoraElevationLevel.LEVEL_1,
-                    onClick = {
-                        onCloseDrawer()
-                        onNavigateSettings()
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        ZenvoraUserAvatar(
-                            photoUrl = userPhoto,
-                            displayName = userName,
-                            email = userEmail,
-                            size = 40.dp,
-                            showOnlineDot = true
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = userName,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.textPrimary,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = userEmail,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = colors.textSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // 1. Home
             DrawerMenuItem(

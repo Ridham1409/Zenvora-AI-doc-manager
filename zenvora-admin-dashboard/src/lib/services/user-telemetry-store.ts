@@ -536,3 +536,70 @@ export async function updateUserSubscription(
     return { success: false, error: err.message || "Failed to update subscription." };
   }
 }
+
+export interface OpenRouterStatus {
+  activeKeyIndex: number;
+  activeKeyRedacted: string;
+  totalKeys: number;
+  exhaustedCount: number;
+  exhaustedIndices: number[];
+  status: "operational" | "warning" | "critical";
+  lastUpdated: number;
+  lastFailoverReason?: string;
+}
+
+export async function fetchOpenRouterStatus(): Promise<OpenRouterStatus> {
+  try {
+    const db = getClientFirestore();
+    const { doc, getDoc } = await import("firebase/firestore");
+    const snap = await getDoc(doc(db, "system_status", "openrouter"));
+    if (snap.exists()) {
+      const data = snap.data();
+      return {
+        activeKeyIndex: data.activeKeyIndex ?? 0,
+        activeKeyRedacted: data.activeKeyRedacted ?? "sk-or-v1-998...c344",
+        totalKeys: data.totalKeys ?? 4,
+        exhaustedCount: data.exhaustedCount ?? 0,
+        exhaustedIndices: data.exhaustedIndices ?? [],
+        status: data.status ?? "operational",
+        lastUpdated: data.lastUpdated ?? Date.now(),
+        lastFailoverReason: data.lastFailoverReason,
+      };
+    }
+  } catch (err) {
+    console.warn("Failed to fetch OpenRouter status from Firestore:", err);
+  }
+  return {
+    activeKeyIndex: 0,
+    activeKeyRedacted: "sk-or-v1-998...c344",
+    totalKeys: 4,
+    exhaustedCount: 0,
+    exhaustedIndices: [],
+    status: "operational",
+    lastUpdated: Date.now(),
+  };
+}
+
+export async function resetOpenRouterKeyPool(): Promise<{ success: boolean; error?: string }> {
+  try {
+    const db = getClientFirestore();
+    const { doc, setDoc } = await import("firebase/firestore");
+    await setDoc(
+      doc(db, "system_status", "openrouter"),
+      {
+        activeKeyIndex: 0,
+        activeKeyRedacted: "sk-or-v1-998...c344",
+        totalKeys: 4,
+        exhaustedCount: 0,
+        exhaustedIndices: [],
+        status: "operational",
+        lastUpdated: Date.now(),
+        lastFailoverReason: "Reset from Admin Dashboard",
+      },
+      { merge: true }
+    );
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || "Failed to reset key pool" };
+  }
+}

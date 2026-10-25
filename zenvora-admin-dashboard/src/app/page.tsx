@@ -41,7 +41,11 @@ import {
   loadUserTelemetry,
   subscribeUserTelemetry,
   updateUserRemoteControls,
+  OpenRouterStatus,
+  fetchOpenRouterStatus,
+  resetOpenRouterKeyPool,
 } from "../lib/services/user-telemetry-store";
+import { Key, ShieldAlert } from "lucide-react";
 import { UserDetailsModal } from "../components/users/UserDetailsModal";
 
 function formatBytes(bytes: number): string {
@@ -98,6 +102,35 @@ export default function ExecutiveCommandCenter() {
   const [summary, setSummary] = useState<UsersSummary | null>(() => getCachedUsers().summary);
   const [loading, setLoading] = useState(() => getCachedUsers().users.length === 0);
   const [selectedUser, setSelectedUser] = useState<UserTelemetryItem | null>(null);
+  const [openRouterStatus, setOpenRouterStatus] = useState<OpenRouterStatus | null>(null);
+  const [isResettingPool, setIsResettingPool] = useState(false);
+
+  const loadOpenRouter = async () => {
+    try {
+      const status = await fetchOpenRouterStatus();
+      setOpenRouterStatus(status);
+    } catch (err) {
+      console.warn("Could not load openrouter status:", err);
+    }
+  };
+
+  const handleResetKeyPool = async () => {
+    if (!confirm("Are you sure you want to reset the OpenRouter Key Pool back to Key 1 (Primary)?")) return;
+    setIsResettingPool(true);
+    try {
+      const res = await resetOpenRouterKeyPool();
+      if (res.success) {
+        await loadOpenRouter();
+        alert("✅ OpenRouter key pool successfully reset to Key 1 (Primary)!");
+      } else {
+        alert("❌ Failed to reset key pool: " + res.error);
+      }
+    } catch (err: any) {
+      alert("Error resetting key pool: " + err.message);
+    } finally {
+      setIsResettingPool(false);
+    }
+  };
 
   // Broadcast Notification station state
   const [targetAudience, setTargetAudience] = useState<string>("all");
@@ -111,7 +144,10 @@ export default function ExecutiveCommandCenter() {
   const refreshData = async (force = true) => {
     if (users.length === 0) setLoading(true);
     try {
-      const res = await loadUserTelemetry(getIdToken, force);
+      const [res] = await Promise.all([
+        loadUserTelemetry(getIdToken, force),
+        loadOpenRouter(),
+      ]);
       setUsers(res.users);
       setSummary(res.summary);
     } catch (err: unknown) {
@@ -280,6 +316,70 @@ export default function ExecutiveCommandCenter() {
                 <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </Link>
+          </div>
+        </div>
+
+        {/* OpenRouter 4-Key Failover Pool Real-Time Status */}
+        <div className="rounded-xl border border-slate-800 bg-gradient-to-r from-slate-900/90 via-slate-900/70 to-slate-950 p-4 shadow-lg backdrop-blur">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start md:items-center gap-3">
+              <div className={`p-2.5 rounded-lg ${
+                openRouterStatus?.status === "critical"
+                  ? "bg-rose-500/10 border border-rose-500/30 text-rose-400"
+                  : openRouterStatus?.status === "warning"
+                  ? "bg-amber-500/10 border border-amber-500/30 text-amber-400"
+                  : "bg-cyan-500/10 border border-cyan-500/30 text-cyan-400"
+              }`}>
+                <Key className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-white tracking-wide">
+                    OpenRouter AI Key Pool & Auto-Failover
+                  </span>
+                  <Badge variant={
+                    openRouterStatus?.status === "critical"
+                      ? "error"
+                      : openRouterStatus?.status === "warning"
+                      ? "warning"
+                      : "connected"
+                  }>
+                    {openRouterStatus?.status === "critical"
+                      ? "⚠️ All Keys Exhausted"
+                      : openRouterStatus?.status === "warning"
+                      ? `⚠️ Active on Failover Key #${(openRouterStatus?.activeKeyIndex ?? 0) + 1}`
+                      : `Active: Key #${(openRouterStatus?.activeKeyIndex ?? 0) + 1} (Operational)`}
+                  </Badge>
+                </div>
+                <div className="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span>
+                    Current Key: <code className="text-cyan-300 font-mono bg-slate-800/80 px-1.5 py-0.5 rounded">{openRouterStatus?.activeKeyRedacted || "sk-or-v1-998...c344"}</code>
+                  </span>
+                  <span>Pool: <strong className="text-slate-200">4 API Keys configured</strong></span>
+                  <span>Exhausted: <strong className={openRouterStatus?.exhaustedCount ? "text-amber-400 font-bold" : "text-emerald-400"}>{openRouterStatus?.exhaustedCount || 0} / 4</strong></span>
+                  {openRouterStatus?.lastFailoverReason && (
+                    <span className="text-amber-300/80 italic text-[11px]">
+                      Last switch: {openRouterStatus.lastFailoverReason}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 self-end md:self-auto">
+              {(openRouterStatus?.exhaustedCount ?? 0) > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleResetKeyPool}
+                  disabled={isResettingPool}
+                  className="text-xs text-amber-300 border-amber-500/40 hover:bg-amber-500/10"
+                >
+                  <RefreshCw className={`w-3 h-3 mr-1.5 ${isResettingPool ? "animate-spin" : ""}`} />
+                  Reset Pool to Key 1
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 

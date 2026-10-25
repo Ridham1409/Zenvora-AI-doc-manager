@@ -223,6 +223,7 @@ class PdfViewerViewModel @Inject constructor(
                     needsPassword = false,
                     errorMessage = null
                 )
+                triggerBackgroundOcrIfNeeded(doc)
             } catch (e: SecurityException) {
                 // Native PdfRenderer throws SecurityException if PDF is password-protected
                 _uiState.value = _uiState.value.copy(
@@ -554,6 +555,31 @@ class PdfViewerViewModel @Inject constructor(
                     isExtractingOcr = false,
                     errorMessage = "OCR extraction failed: ${e.message}"
                 )
+            }
+        }
+    }
+
+    private fun triggerBackgroundOcrIfNeeded(doc: DocumentEntity) {
+        if (!doc.extractedText.isNullOrBlank()) return
+
+        viewModelScope.launch(dispatchers.io) {
+            try {
+                val dbDoc = documentDao.getDocumentById(doc.id)
+                if (dbDoc != null && !dbDoc.extractedText.isNullOrBlank()) {
+                    _uiState.value = _uiState.value.copy(document = dbDoc)
+                    return@launch
+                }
+
+                val sourceUri = Uri.parse(doc.uriString)
+                val result = ocrEngine.analyzeDocument(sourceUri).getOrNull()
+                if (result != null && result.extractedText.isNotBlank()) {
+                    documentDao.updateExtractedText(doc.id, result.extractedText)
+                    val updated = documentDao.getDocumentById(doc.id) ?: doc.copy(extractedText = result.extractedText)
+                    _uiState.value = _uiState.value.copy(document = updated)
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.incrementOcrSuccess()
+                }
+            } catch (_: Exception) {
+                // Background OCR runs silently without interrupting view experience
             }
         }
     }

@@ -575,11 +575,7 @@ fun HomeScreen(
                         RecentDocumentRow(
                             document = doc,
                             onClick = {
-                                if (doc.mimeType == "application/pdf" || doc.displayName.endsWith(".pdf", ignoreCase = true)) {
-                                    onOpenPdfViewer(doc.id)
-                                } else {
-                                    onNavigateToDetail(doc.id)
-                                }
+                                onNavigateToDetail(doc.id)
                             },
                             onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
                             onMoveToFolder = { documentToMove = doc },
@@ -1035,11 +1031,7 @@ fun HomeScreen(
                                         RecentDocumentRow(
                                             document = doc,
                                             onClick = {
-                                                if (doc.mimeType == "application/pdf" || doc.displayName.endsWith(".pdf", ignoreCase = true)) {
-                                                    onOpenPdfViewer(doc.id)
-                                                } else {
-                                                    onNavigateToDetail(doc.id)
-                                                }
+                                                onNavigateToDetail(doc.id)
                                             },
                                             onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
                                             onMoveToFolder = { documentToMove = doc },

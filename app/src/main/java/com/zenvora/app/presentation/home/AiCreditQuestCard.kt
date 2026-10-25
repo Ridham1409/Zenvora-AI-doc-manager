@@ -74,7 +74,13 @@ fun AiCreditQuestCard(
     var rateUsStatus by remember { mutableStateOf(AiCreditManager.getRateUsStatus(context)) }
     var remainingWaitSec by remember { mutableIntStateOf(AiCreditManager.getRateUsRemainingSeconds(context)) }
     var referralsCount by remember { mutableIntStateOf(0) }
-    var isCollapsed by remember { mutableStateOf(false) }
+    val questPrefs = remember { context.getSharedPreferences("zenvora_quest_prefs", Context.MODE_PRIVATE) }
+    var isCollapsed by remember { mutableStateOf(questPrefs.getBoolean("is_quest_bar_collapsed", false)) }
+    val toggleCollapse: () -> Unit = {
+        val next = !isCollapsed
+        isCollapsed = next
+        questPrefs.edit().putBoolean("is_quest_bar_collapsed", next).apply()
+    }
 
     // Periodic check for verification countdown while pending
     LaunchedEffect(rateUsStatus) {
@@ -154,7 +160,7 @@ fun AiCreditQuestCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .border(1.dp, borderColor, RoundedCornerShape(16.dp))
-            .clickable(enabled = isCollapsed) { isCollapsed = false },
+            .clickable(enabled = isCollapsed) { toggleCollapse() },
         color = cardBg,
         shape = RoundedCornerShape(16.dp)
     ) {
@@ -166,7 +172,7 @@ fun AiCreditQuestCard(
         ) {
             // Header Row: Title, Progress (e.g. 2/4 Done), and Credits Balance Chip
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { isCollapsed = !isCollapsed },
+                modifier = Modifier.fillMaxWidth().clickable { toggleCollapse() },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -238,7 +244,7 @@ fun AiCreditQuestCard(
                             .size(22.dp)
                             .clip(CircleShape)
                             .background(if (colors.isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0))
-                            .clickable { isCollapsed = !isCollapsed },
+                            .clickable { toggleCollapse() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
