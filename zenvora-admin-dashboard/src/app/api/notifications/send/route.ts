@@ -183,6 +183,23 @@ export async function POST(request: NextRequest) {
 
     await Promise.allSettled(sendPromises);
 
+    // Save dispatch record to Firestore 'notification_broadcasts' collection so it is visible in Firebase Console
+    await firestore.collection("notification_broadcasts").add({
+      title,
+      body,
+      buttonText: buttonText || null,
+      targetUrl: targetUrl || null,
+      targetType,
+      actionType: actionType || "general",
+      sentCount: successCount,
+      failedCount: failureCount,
+      totalRecipients: recipients.length,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      createdMillis: Date.now(),
+    }).catch((err) => {
+      console.warn("Could not save to notification_broadcasts collection:", err?.message);
+    });
+
     return NextResponse.json({
       success: true,
       sentCount: successCount,

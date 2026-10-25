@@ -154,5 +154,27 @@ class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         private const val TAG = "ZenvoraFCM"
         const val CHANNEL_ID = "zenvora_notifications_channel"
+        const val CHANNEL_NAME = "Zenvora Announcements & Alerts"
+
+        /**
+         * Pre-registers the NotificationChannel so Android 8.0+ system tray
+         * can deliver heads-up notifications even when app is killed or sleeping.
+         */
+        fun createNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Critical document status, updates, and reminders"
+                    enableLights(true)
+                    enableVibration(true)
+                    setShowBadge(true)
+                }
+                notificationManager?.createNotificationChannel(channel)
+            }
+        }
     }
 }

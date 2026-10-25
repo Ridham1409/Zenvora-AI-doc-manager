@@ -43,6 +43,12 @@ class ZenvoraApplication : Application(), SingletonImageLoader.Factory {
         } catch (_: Exception) {
             // Fallback if running in an environment without Google Play Services
         }
+        try {
+            com.zenvora.app.core.notification.ZenvoraFirebaseMessagingService.createNotificationChannel(this)
+            com.zenvora.app.core.notification.NotificationCenter.initialize(this)
+        } catch (_: Exception) {
+            // Safe fallback
+        }
     }
 
 
