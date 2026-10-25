@@ -95,6 +95,32 @@ export function getFirebaseAdmin(): AdminInitResult {
     let clientEmail = process.env.FIREBASE_CLIENT_EMAIL || process.env.FIREBASE_ADMIN_CLIENT_EMAIL || process.env.FIREBASE_SERVICE_ACCOUNT_EMAIL;
     let rawPrivateKey = process.env.FIREBASE_PRIVATE_KEY || process.env.FIREBASE_ADMIN_PRIVATE_KEY || process.env.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY || process.env.GOOGLE_PRIVATE_KEY;
 
+    // 1. HIGHEST PRIORITY: Support base64-encoded Service Account JSON (immune to newline/quote escaping in Vercel)
+    const b64ServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
+    if (b64ServiceAccount && b64ServiceAccount.trim().length > 100) {
+      try {
+        const decoded = Buffer.from(b64ServiceAccount.trim(), "base64").toString("utf8");
+        const parsed = JSON.parse(decoded);
+        if (parsed.client_email && parsed.private_key) {
+          clientEmail = parsed.client_email;
+          rawPrivateKey = parsed.private_key;
+          if (parsed.project_id) projectId = parsed.project_id;
+        }
+      } catch (_e) {
+        console.warn("Failed to decode FIREBASE_SERVICE_ACCOUNT_BASE64", _e);
+      }
+    }
+
+    const b64PrivateKey = process.env.FIREBASE_PRIVATE_KEY_BASE64;
+    if (b64PrivateKey && b64PrivateKey.trim().length > 100) {
+      try {
+        const decoded = Buffer.from(b64PrivateKey.trim(), "base64").toString("utf8");
+        if (decoded.includes("PRIVATE KEY")) {
+          rawPrivateKey = decoded;
+        }
+      } catch (_e) {}
+    }
+
     // Check if full JSON service account was provided in an env variable
     const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON || process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.SERVICE_ACCOUNT_JSON;
     if (serviceAccountJson) {

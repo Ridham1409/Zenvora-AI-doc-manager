@@ -242,13 +242,13 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.Documents.createRoute(folderId = folderId))
                 },
                 onNavigateToDetail = { docId ->
-                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onNavigateToReview = {
                     navController.navigate(Screen.ReviewDocuments.route)
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onOpenSmartScanner = {
                     navController.navigate(Screen.SmartScanner.createRoute())
@@ -275,10 +275,10 @@ fun ZenvoraNavHost(
         composable(Screen.ZenAi.route) {
             ZenAiScreen(
                 onNavigateToDetail = { docId ->
-                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onLaunchScanner = {
                     navController.navigate(Screen.SmartScanner.route)
@@ -292,10 +292,10 @@ fun ZenvoraNavHost(
         composable(Screen.Search.route) {
             SearchScreen(
                 onNavigateToDetail = { docId ->
-                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 }
             )
         }
@@ -319,10 +319,10 @@ fun ZenvoraNavHost(
             val folderId = backStackEntry.arguments?.getString("folderId")
             DocumentsScreen(
                 onNavigateToDetail = { docId ->
-                    navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onNavigateToSettings = {
                     navController.navigate(Screen.Settings.route)
