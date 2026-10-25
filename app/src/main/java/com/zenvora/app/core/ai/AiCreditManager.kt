@@ -29,6 +29,10 @@ object AiCreditManager {
     const val KEY_CLAIMED_DEFAULT_PDF_BONUS = "quest_claimed_default_pdf_bonus"
     const val KEY_CLAIMED_RATE_US_BONUS = "quest_claimed_rate_us_bonus"
     const val KEY_CLAIMED_REFERRAL_BONUS = "quest_claimed_referral_bonus"
+    const val KEY_RATE_US_SUBMITTED_TIMESTAMP = "quest_rate_us_submitted_timestamp"
+
+    // Verification delay for Rate Us: 3 minutes (180 seconds)
+    const val REVIEW_VERIFICATION_MILLIS = 3 * 60 * 1000L
 
     const val INITIAL_FREE_CREDITS = 1
     const val NOTIFICATION_BONUS = 1
@@ -36,6 +40,13 @@ object AiCreditManager {
     const val RATE_US_BONUS = 3
     const val REWARDED_AD_BONUS = 1
     const val REFERRAL_BONUS = 5
+
+    enum class RateUsStatus {
+        NOT_STARTED,
+        PENDING_REVIEW,
+        CLAIMABLE,
+        CLAIMED
+    }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -92,6 +103,12 @@ object AiCreditManager {
                         _usedCredits.value = reconciledUsed
                         prefs.edit().putInt(KEY_USED_CREDITS, reconciledUsed).apply()
                     }
+
+                    // Check remote quest statuses
+                    val remoteRateClaimed = doc.getBoolean("questRateUsClaimed") ?: false
+                    if (remoteRateClaimed) {
+                        prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).apply()
+                    }
                 } else {
                     syncToFirestore(localRemaining, localUsed)
                 }
@@ -121,6 +138,11 @@ object AiCreditManager {
                     if (remoteUsed != null) {
                         _usedCredits.value = remoteUsed
                         prefs.edit().putInt(KEY_USED_CREDITS, remoteUsed).apply()
+                    }
+
+                    val remoteRateClaimed = doc.getBoolean("questRateUsClaimed") ?: false
+                    if (remoteRateClaimed) {
+                        prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).apply()
                     }
                 }
             } catch (e: Exception) {
@@ -208,16 +230,66 @@ object AiCreditManager {
         return prefs.getBoolean(KEY_CLAIMED_RATE_US_BONUS, false)
     }
 
+    fun getRateUsSubmittedTimestamp(context: Context): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getLong(KEY_RATE_US_SUBMITTED_TIMESTAMP, 0L)
+    }
+
+    fun getRateUsStatus(context: Context): RateUsStatus {
+        if (isRateUsBonusClaimed(context)) {
+            return RateUsStatus.CLAIMED
+        }
+        val submittedAt = getRateUsSubmittedTimestamp(context)
+        if (submittedAt <= 0L) {
+            return RateUsStatus.NOT_STARTED
+        }
+        val elapsed = System.currentTimeMillis() - submittedAt
+        return if (elapsed >= REVIEW_VERIFICATION_MILLIS) {
+            RateUsStatus.CLAIMABLE
+        } else {
+            RateUsStatus.PENDING_REVIEW
+        }
+    }
+
+    fun getRateUsRemainingSeconds(context: Context): Int {
+        val submittedAt = getRateUsSubmittedTimestamp(context)
+        if (submittedAt <= 0L) return 0
+        val remainingMillis = (submittedAt + REVIEW_VERIFICATION_MILLIS) - System.currentTimeMillis()
+        return if (remainingMillis > 0) ((remainingMillis + 999) / 1000).toInt() else 0
+    }
+
+    /**
+     * Submits the review for verification. Sets timestamp and status to PENDING_REVIEW in local prefs & Firestore.
+     */
+    fun submitRateUsForReview(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        prefs.edit().putLong(KEY_RATE_US_SUBMITTED_TIMESTAMP, now).apply()
+
+        syncQuestToFirestore(
+            "questRateUsStatus" to RateUsStatus.PENDING_REVIEW.name,
+            "questRateUsSubmittedAt" to now,
+            "questRateUsClaimed" to false
+        )
+    }
+
+    /**
+     * Claims the Rate Us bonus (+3 Credits). Allowed when user has waited the verification cooldown or admin approved.
+     */
     fun claimRateUsBonus(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_CLAIMED_RATE_US_BONUS, false)) return false
         prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).apply()
         addCredits(context, RATE_US_BONUS)
-        syncQuestToFirestore("questRateUsClaimed" to true)
+        syncQuestToFirestore(
+            "questRateUsClaimed" to true,
+            "questRateUsStatus" to RateUsStatus.CLAIMED.name,
+            "questRateUsClaimedAt" to System.currentTimeMillis()
+        )
         return true
     }
 
-    private fun syncQuestToFirestore(vararg entries: Pair<String, Any>) {
+    fun syncQuestToFirestore(vararg entries: Pair<String, Any>) {
         scope.launch {
             try {
                 val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@launch

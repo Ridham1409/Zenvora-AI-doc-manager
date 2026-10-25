@@ -702,103 +702,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 2. DOCUMENT CATEGORIES (DOMINANT SECTION)
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Categories",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 20.sp
-                                ),
-                                color = colors.textPrimary
-                            )
-
-                            // "View All >" Frosted Glass Pill (matching demo mockup)
-                            Box(
-                                modifier = Modifier
-                                    .clip(ShapePill)
-                                    .background(if (isDark) Color(0x331E293B) else Color(0x4DFFFFFF))
-                                    .then(
-                                        if (isDark) Modifier
-                                        else Modifier.border(1.dp, Color(0x99FFFFFF), ShapePill)
-                                    )
-                                    .clickable { onNavigateToDocuments(null) }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = "View All",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.5.sp
-                                        ),
-                                        color = PrimaryAccent
-                                    )
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = PrimaryAccent,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        val displayCategories = remember(state.categoryCounts) {
-                            val defaultCategories = listOf(
-                                CategoryInfo("identity", "Identity", Icons.Default.Badge, Color(0xFF1E40AF), Color(0xFFEBF5FF), Color(0xFF192A4A)),
-                                CategoryInfo("finance", "Finance", Icons.Default.AccountBalance, Color(0xFF065F46), Color(0xFFECFDF5), Color(0xFF133226)),
-                                CategoryInfo("education", "Education", Icons.Default.School, Color(0xFF6C2BD9), Color(0xFFF3F0FF), Color(0xFF291B47)),
-                                CategoryInfo("certificates", "Certificates", Icons.Default.WorkspacePremium, Color(0xFF115E59), Color(0xFFF0FDFA), Color(0xFF12312E)),
-                                CategoryInfo("business", "Business", Icons.Default.BusinessCenter, Color(0xFF9A3412), Color(0xFFFFF7ED), Color(0xFF362014)),
-                                CategoryInfo("medical", "Medical", Icons.Default.HealthAndSafety, Color(0xFFDC2626), Color(0xFFFEF2F2), Color(0xFF351515)),
-                                CategoryInfo("personal", "Personal", Icons.Default.Person, Color(0xFFD97706), Color(0xFFFFFBEB), Color(0xFF302008)),
-                                CategoryInfo("other", "Other", Icons.Default.Folder, Color(0xFF334155), Color(0xFFF1F5F9), Color(0xFF1E2738))
-                            )
-                            val active = defaultCategories.filter { (state.categoryCounts[it.id] ?: 0) > 0 }
-                            if (active.isNotEmpty()) active else defaultCategories.take(4)
-                        }
-
-                        displayCategories.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                pair.forEach { cat ->
-                                    val realCount = state.categoryCounts[cat.id] ?: 0
-                                    CategoryGridCard(
-                                        category = cat,
-                                        count = realCount,
-                                        onClick = { onNavigateToDocuments(cat.id) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (pair.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 5.5. MY FOLDERS SECTION
+                // 2. MY FOLDERS SECTION (FIRST PRIORITY)
                 item {
                     Column(
                         modifier = Modifier
@@ -968,6 +872,102 @@ fun HomeScreen(
                                     if (pair.size == 1) {
                                         Spacer(modifier = Modifier.weight(1f))
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. DOCUMENT CATEGORIES SECTION
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Categories",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp
+                                ),
+                                color = colors.textPrimary
+                            )
+
+                            // "View All >" Frosted Glass Pill (matching demo mockup)
+                            Box(
+                                modifier = Modifier
+                                    .clip(ShapePill)
+                                    .background(if (isDark) Color(0x331E293B) else Color(0x4DFFFFFF))
+                                    .then(
+                                        if (isDark) Modifier
+                                        else Modifier.border(1.dp, Color(0x99FFFFFF), ShapePill)
+                                    )
+                                    .clickable { onNavigateToDocuments(null) }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "View All",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp
+                                        ),
+                                        color = PrimaryAccent
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val displayCategories = remember(state.categoryCounts) {
+                            val defaultCategories = listOf(
+                                CategoryInfo("identity", "Identity", Icons.Default.Badge, Color(0xFF1E40AF), Color(0xFFEBF5FF), Color(0xFF192A4A)),
+                                CategoryInfo("finance", "Finance", Icons.Default.AccountBalance, Color(0xFF065F46), Color(0xFFECFDF5), Color(0xFF133226)),
+                                CategoryInfo("education", "Education", Icons.Default.School, Color(0xFF6C2BD9), Color(0xFFF3F0FF), Color(0xFF291B47)),
+                                CategoryInfo("certificates", "Certificates", Icons.Default.WorkspacePremium, Color(0xFF115E59), Color(0xFFF0FDFA), Color(0xFF12312E)),
+                                CategoryInfo("business", "Business", Icons.Default.BusinessCenter, Color(0xFF9A3412), Color(0xFFFFF7ED), Color(0xFF362014)),
+                                CategoryInfo("medical", "Medical", Icons.Default.HealthAndSafety, Color(0xFFDC2626), Color(0xFFFEF2F2), Color(0xFF351515)),
+                                CategoryInfo("personal", "Personal", Icons.Default.Person, Color(0xFFD97706), Color(0xFFFFFBEB), Color(0xFF302008)),
+                                CategoryInfo("other", "Other", Icons.Default.Folder, Color(0xFF334155), Color(0xFFF1F5F9), Color(0xFF1E2738))
+                            )
+                            val active = defaultCategories.filter { (state.categoryCounts[it.id] ?: 0) > 0 }
+                            if (active.isNotEmpty()) active else defaultCategories.take(4)
+                        }
+
+                        displayCategories.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                pair.forEach { cat ->
+                                    val realCount = state.categoryCounts[cat.id] ?: 0
+                                    CategoryGridCard(
+                                        category = cat,
+                                        count = realCount,
+                                        onClick = { onNavigateToDocuments(cat.id) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }

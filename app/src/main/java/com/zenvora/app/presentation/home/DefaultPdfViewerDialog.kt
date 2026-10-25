@@ -138,9 +138,9 @@ fun DefaultPdfViewerDialog(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Subtitle
+                // Subtitle with clear step-by-step guidance
                 Text(
-                    text = "Set Zenvora as your default PDF viewer to summarize pages, chat with AI, and open PDFs directly from WhatsApp and Chrome!",
+                    text = "Tap below, select Zenvora, then choose 'Always' to open all PDFs with instant AI summary & continuous zoom!",
                     fontSize = 13.sp,
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,
@@ -168,8 +168,8 @@ fun DefaultPdfViewerDialog(
                     FeatureRow(
                         icon = Icons.Default.FlashOn,
                         iconTint = Color(0xFFF59E0B),
-                        title = "5ms Zero-Lag Opening",
-                        subtitle = "Instant launch with smooth continuous pinch zoom"
+                        title = "Select Zenvora -> Tap 'Always'",
+                        subtitle = "Makes Zenvora your default PDF reader everywhere instantly"
                     )
 
                     FeatureRow(

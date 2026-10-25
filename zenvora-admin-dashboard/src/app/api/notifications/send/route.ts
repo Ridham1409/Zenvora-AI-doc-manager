@@ -5,7 +5,7 @@ import * as admin from "firebase-admin";
 export const dynamic = "force-dynamic";
 
 interface SendNotificationBody {
-  targetType: "all" | "inactive" | "not_default_pdf" | "no_permission" | "specific";
+  targetType: "all" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "specific";
   targetUserIds?: string[];
   title: string;
   body: string;
@@ -71,12 +71,20 @@ export async function POST(request: NextRequest) {
         if (now - lastActiveAt >= sevenDaysMs) {
           recipients.push({ uid: doc.id, fcmToken, displayName });
         }
-      } else if (targetType === "not_default_pdf") {
-        if (u.isDefaultPdfViewer !== true) {
+      } else if (targetType === "not_default_pdf" || targetType === "stuck_step2") {
+        if (u.isDefaultPdfViewer !== true && u.questDefaultPdfClaimed !== true) {
           recipients.push({ uid: doc.id, fcmToken, displayName });
         }
-      } else if (targetType === "no_permission") {
-        if (u.hasNotificationPermission !== true) {
+      } else if (targetType === "no_permission" || targetType === "stuck_step1") {
+        if (u.hasNotificationPermission !== true && u.questNotificationClaimed !== true) {
+          recipients.push({ uid: doc.id, fcmToken, displayName });
+        }
+      } else if (targetType === "stuck_step3") {
+        if (u.questRateUsClaimed !== true) {
+          recipients.push({ uid: doc.id, fcmToken, displayName });
+        }
+      } else if (targetType === "rate_us_pending") {
+        if (u.questRateUsStatus === "PENDING_REVIEW") {
           recipients.push({ uid: doc.id, fcmToken, displayName });
         }
       } else if (targetType === "specific") {

@@ -46,6 +46,14 @@ export interface UserTelemetryItem {
   totalReferralsCount?: number;
   referredByCode?: string;
   recentActivity?: Array<{ action: string; details: string; timestamp: number }>;
+  // Quest Funnel & Step Intelligence
+  questNotificationClaimed?: boolean;
+  questDefaultPdfClaimed?: boolean;
+  questRateUsClaimed?: boolean;
+  questRateUsStatus?: "NOT_STARTED" | "PENDING_REVIEW" | "CLAIMABLE" | "CLAIMED";
+  questRateUsSubmittedAt?: number;
+  questCompletedCount?: number;
+  currentQuestStep?: "STEP_1_NOTIFICATION" | "STEP_2_DEFAULT_PDF" | "STEP_3_RATE_US" | "STEP_4_REFERRAL" | "COMPLETED";
 }
 
 export interface UsersSummary {
@@ -64,6 +72,12 @@ export interface UsersSummary {
   latestDocTitle?: string | null;
   latestDocUser?: string | null;
   latestDocTime?: number;
+  // Funnel analytics
+  stuckStep1Count: number;
+  stuckStep2Count: number;
+  stuckStep3Count: number;
+  pendingReviewCount: number;
+  completedAllQuestsCount: number;
 }
 
 // In-memory module cache to prevent reset to 0 across page transitions
@@ -102,32 +116,67 @@ function notifyListeners() {
 }
 
 export async function loadUserTelemetry(getIdToken?: () => Promise<string | null>, forceRefresh = false) {
-  if (isFetching && !forceRefresh) return { users: cachedUsers, summary: cachedSummary };
+  if (isFetching && !forceRefresh) {
+    return { users: cachedUsers, summary: cachedSummary };
+  }
+
   isFetching = true;
+  let loadedUsers: UserTelemetryItem[] = [];
 
   try {
-    let loadedUsers: UserTelemetryItem[] = [];
-
-    // 1. Direct Firestore client (Most reliable & fastest in browser)
+    // 1. Try Client SDK direct read
     try {
       const db = getClientFirestore();
-      const querySnapshot = await getDocs(collection(db, "users"));
-      querySnapshot.forEach((doc) => {
+      const snap = await getDocs(collection(db, "users"));
+      snap.forEach((doc) => {
         const d = doc.data();
-        const lastActive = Number(d.lastActiveAt || d.updatedAt || 0);
-        const createdAt = Number(d.createdAt || 0);
-        const activeSec = Math.max(0, Number(d.totalActiveTimeSeconds || 0));
-        const dailySec = Math.max(0, Number(d.dailyActiveTimeSeconds || 0));
+        const lastActive = Number(d.lastActiveAt || d.updatedAt || d.createdAt || 0);
+        const name = d.displayName || d.customDisplayName || d.name || "Zenvora User";
+        const email = d.email || "No email";
+        const phone = d.phoneNumber || "";
+        const photo = d.photoUrl || d.photoURL || "";
+
+        let prevPhones: string[] = [];
+        if (Array.isArray(d.previousPhoneNumbers)) {
+          prevPhones = d.previousPhoneNumbers;
+        }
+
+        const notifClaimed = Boolean(d.questNotificationClaimed || false);
+        const pdfClaimed = Boolean(d.questDefaultPdfClaimed || false);
+        const rateClaimed = Boolean(d.questRateUsClaimed || false);
+        const rateStatus = (d.questRateUsStatus as any) || (rateClaimed ? "CLAIMED" : "NOT_STARTED");
+        const rateSubmittedAt = Number(d.questRateUsSubmittedAt || 0);
+
+        let completedCount = 0;
+        if (notifClaimed) completedCount++;
+        if (pdfClaimed) completedCount++;
+        if (rateClaimed) completedCount++;
+        const refCount = Number(d.totalReferralsCount || 0);
+        if (refCount > 0) completedCount++;
+
+        const hasNotif = Boolean(d.hasNotificationPermission !== undefined ? d.hasNotificationPermission : Boolean(d.fcmToken));
+        const isDefPdf = Boolean(d.isDefaultPdfViewer || false);
+
+        let currentStep: "STEP_1_NOTIFICATION" | "STEP_2_DEFAULT_PDF" | "STEP_3_RATE_US" | "STEP_4_REFERRAL" | "COMPLETED" = "COMPLETED";
+        if (!hasNotif && !notifClaimed) {
+          currentStep = "STEP_1_NOTIFICATION";
+        } else if (!isDefPdf && !pdfClaimed) {
+          currentStep = "STEP_2_DEFAULT_PDF";
+        } else if (!rateClaimed) {
+          currentStep = "STEP_3_RATE_US";
+        } else if (refCount === 0) {
+          currentStep = "STEP_4_REFERRAL";
+        }
 
         loadedUsers.push({
           uid: doc.id,
-          name: d.name || "Anonymous User",
-          email: d.email || "",
-          phoneNumber: d.phoneNumber || "",
-          previousPhoneNumbers: Array.isArray(d.previousPhoneNumbers) ? d.previousPhoneNumbers : [],
-          aiCreditsRemaining: typeof d.aiCreditsRemaining === "number" ? d.aiCreditsRemaining : 1,
-          aiCreditsUsed: typeof d.aiCreditsUsed === "number" ? d.aiCreditsUsed : 0,
-          photoUrl: d.photoUrl || "",
+          name,
+          email,
+          phoneNumber: phone,
+          previousPhoneNumbers: prevPhones,
+          aiCreditsRemaining: Number(d.aiCreditsRemaining !== undefined ? d.aiCreditsRemaining : 1),
+          aiCreditsUsed: Number(d.aiCreditsUsed || 0),
+          photoUrl: photo,
           totalDocumentsCount: Number(d.totalDocumentsCount || 0),
           totalFoldersCount: Number(d.totalFoldersCount || 0),
           storageUsedBytes: Number(d.storageUsedBytes || 0),
@@ -135,8 +184,8 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           lastAddedDocumentCategory: d.lastAddedDocumentCategory || undefined,
           lastAddedDocumentAt: d.lastAddedDocumentAt ? Number(d.lastAddedDocumentAt) : undefined,
           lastOpenedAt: d.lastOpenedAt ? Number(d.lastOpenedAt) : undefined,
-          totalActiveTimeSeconds: activeSec,
-          dailyActiveTimeSeconds: dailySec,
+          totalActiveTimeSeconds: Number(d.totalActiveTimeSeconds || 0),
+          dailyActiveTimeSeconds: Number(d.dailyActiveTimeSeconds || 0),
           lastActiveDateStr: d.lastActiveDateStr || undefined,
           scannedDocsCount: Number(d.scannedDocsCount || 0),
           importedDocsCount: Number(d.importedDocsCount || 0),
@@ -148,7 +197,7 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           checklistsCount: Number(d.checklistsCount || 0),
           completedChecklistsCount: Number(d.completedChecklistsCount || 0),
           recycleBinCount: Number(d.recycleBinCount || 0),
-          appVersion: d.appVersion || "1.0.6",
+          appVersion: d.appVersion || "1.0.7",
           deviceModel: d.deviceModel || "Android Device",
           androidVersion: d.androidVersion || "Android",
           country: d.country || "IN",
@@ -157,13 +206,20 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           createdAt: Number(d.createdAt || 0),
           isPremium: Boolean(d.isPremium || false),
           hasReviewedOnPlayStore: Boolean(d.hasReviewedOnPlayStore || false),
-          isDefaultPdfViewer: Boolean(d.isDefaultPdfViewer || false),
-          hasNotificationPermission: Boolean(d.hasNotificationPermission !== undefined ? d.hasNotificationPermission : Boolean(d.fcmToken)),
+          isDefaultPdfViewer: isDefPdf,
+          hasNotificationPermission: hasNotif,
           fcmToken: d.fcmToken || undefined,
           adsDisabled: Boolean(d.adsDisabled || false),
-          totalReferralsCount: Number(d.totalReferralsCount || 0),
+          totalReferralsCount: refCount,
           referredByCode: d.referredByCode || d.referredBy || "",
           recentActivity: Array.isArray(d.recentActivity) ? d.recentActivity.slice(-30) : [],
+          questNotificationClaimed: notifClaimed,
+          questDefaultPdfClaimed: pdfClaimed,
+          questRateUsClaimed: rateClaimed,
+          questRateUsStatus: rateStatus,
+          questRateUsSubmittedAt: rateSubmittedAt,
+          questCompletedCount: completedCount,
+          currentQuestStep: (d.currentQuestStep as any) || currentStep,
         });
       });
     } catch (clientErr) {
@@ -205,6 +261,12 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
       let latestDocUser: string | null = null;
       let latestDocTime = 0;
 
+      let stuckStep1Count = 0;
+      let stuckStep2Count = 0;
+      let stuckStep3Count = 0;
+      let pendingReviewCount = 0;
+      let completedAllQuestsCount = 0;
+
       const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
 
       loadedUsers.forEach((u) => {
@@ -228,6 +290,23 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
         if (u.lastActiveAt >= oneDayAgo) {
           activeToday++;
         }
+
+        // Funnel checks
+        if (!u.hasNotificationPermission && !u.questNotificationClaimed) {
+          stuckStep1Count++;
+        }
+        if (!u.isDefaultPdfViewer && !u.questDefaultPdfClaimed) {
+          stuckStep2Count++;
+        }
+        if (!u.questRateUsClaimed) {
+          stuckStep3Count++;
+        }
+        if (u.questRateUsStatus === "PENDING_REVIEW") {
+          pendingReviewCount++;
+        }
+        if ((u.questCompletedCount || 0) >= 4) {
+          completedAllQuestsCount++;
+        }
       });
 
       cachedUsers = loadedUsers;
@@ -247,6 +326,11 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
         latestDocTitle,
         latestDocUser,
         latestDocTime,
+        stuckStep1Count,
+        stuckStep2Count,
+        stuckStep3Count,
+        pendingReviewCount,
+        completedAllQuestsCount,
       };
 
       notifyListeners();
@@ -260,7 +344,13 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
 
 export async function updateUserRemoteControls(
   uid: string,
-  updates: { aiCreditsRemaining?: number; adsDisabled?: boolean; isPremium?: boolean }
+  updates: {
+    aiCreditsRemaining?: number;
+    adsDisabled?: boolean;
+    isPremium?: boolean;
+    questRateUsClaimed?: boolean;
+    questRateUsStatus?: "NOT_STARTED" | "PENDING_REVIEW" | "CLAIMABLE" | "CLAIMED";
+  }
 ) {
   try {
     const db = getClientFirestore();
@@ -287,6 +377,8 @@ export async function updateUserRemoteControls(
         ...(typeof updates.aiCreditsRemaining === "number" ? { aiCreditsRemaining: updates.aiCreditsRemaining } : {}),
         ...(typeof updates.adsDisabled === "boolean" ? { adsDisabled: updates.adsDisabled } : {}),
         ...(typeof updates.isPremium === "boolean" ? { isPremium: updates.isPremium } : {}),
+        ...(typeof updates.questRateUsClaimed === "boolean" ? { questRateUsClaimed: updates.questRateUsClaimed } : {}),
+        ...(updates.questRateUsStatus ? { questRateUsStatus: updates.questRateUsStatus } : {}),
       };
     }
     return u;

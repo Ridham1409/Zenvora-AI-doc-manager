@@ -207,6 +207,38 @@ object UserTelemetryManager {
                     userData["referredByCode"] = pendingReferrer
                 }
 
+                val notifClaimed = com.zenvora.app.core.ai.AiCreditManager.isNotificationBonusClaimed(context)
+                val defaultPdfClaimed = com.zenvora.app.core.ai.AiCreditManager.isDefaultPdfBonusClaimed(context)
+                val rateUsClaimed = com.zenvora.app.core.ai.AiCreditManager.isRateUsBonusClaimed(context)
+                val rateUsStatus = com.zenvora.app.core.ai.AiCreditManager.getRateUsStatus(context)
+                val rateUsSubmittedAt = com.zenvora.app.core.ai.AiCreditManager.getRateUsSubmittedTimestamp(context)
+
+                val refCount = refPrefs.getInt("referrals_count", 0)
+                var completedQuests = 0
+                if (notifClaimed) completedQuests++
+                if (defaultPdfClaimed) completedQuests++
+                if (rateUsClaimed) completedQuests++
+                if (refCount > 0) completedQuests++
+
+                val currentStep = when {
+                    !hasNotif && !notifClaimed -> "STEP_1_NOTIFICATION"
+                    !isDefaultPdf && !defaultPdfClaimed -> "STEP_2_DEFAULT_PDF"
+                    !rateUsClaimed -> "STEP_3_RATE_US"
+                    refCount == 0 -> "STEP_4_REFERRAL"
+                    else -> "COMPLETED"
+                }
+
+                userData["questNotificationClaimed"] = notifClaimed
+                userData["questDefaultPdfClaimed"] = defaultPdfClaimed
+                userData["questRateUsClaimed"] = rateUsClaimed
+                userData["questRateUsStatus"] = rateUsStatus.name
+                userData["questRateUsSubmittedAt"] = rateUsSubmittedAt
+                userData["questCompletedCount"] = completedQuests
+                userData["currentQuestStep"] = currentStep
+                userData["totalReferralsCount"] = refCount
+                userData["aiCreditsRemaining"] = com.zenvora.app.core.ai.AiCreditManager.remainingCredits.value
+                userData["aiCreditsUsed"] = com.zenvora.app.core.ai.AiCreditManager.usedCredits.value
+
                 val userDocRef = FirebaseFirestore.getInstance()
                     .collection(USERS_COLLECTION)
                     .document(uid)
@@ -229,6 +261,12 @@ object UserTelemetryManager {
                     val remoteCredits = snapshot.getLong("aiCreditsRemaining")?.toInt()
                     if (remoteCredits != null) {
                         com.zenvora.app.core.ai.AiCreditManager.syncWithFirestore(context)
+                    }
+
+                    val remoteRateClaimed = snapshot.getBoolean("questRateUsClaimed") ?: false
+                    if (remoteRateClaimed) {
+                        context.getSharedPreferences("zenvora_ai_credits_prefs", Context.MODE_PRIVATE)
+                            .edit().putBoolean(com.zenvora.app.core.ai.AiCreditManager.KEY_CLAIMED_RATE_US_BONUS, true).apply()
                     }
                 }
             } catch (e: Exception) {
@@ -393,29 +431,36 @@ object UserTelemetryManager {
     }
 
     fun openDefaultPdfSettings(context: Context) {
+        // Direct System Intent Chooser: triggers the exact native "Open with -> Zenvora -> Always" dialog
+        // This eliminates the confusing deep Settings page and directly lets user set Always in 1 click!
         try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                val intent = android.content.Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS).apply {
-                    data = android.net.Uri.parse("package:${context.packageName}")
-                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            val sampleUri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                java.io.File(context.cacheDir, "sample_guide.pdf").apply {
+                    if (!exists()) {
+                        writeText("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\nxref\n0 4\n0000000000 65535 f \n0000000010 00000 n \n0000000060 00000 n \n0000000117 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n190\n%%EOF")
+                    }
                 }
-                context.startActivity(intent)
-            } else {
-                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = android.net.Uri.parse("package:${context.packageName}")
-                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
+            )
+
+            val directOpenIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(sampleUri, "application/pdf")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-        } catch (e: Exception) {
-            try {
-                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = android.net.Uri.parse("package:${context.packageName}")
-                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            } catch (_: Exception) {}
-        }
+            context.startActivity(directOpenIntent)
+            return
+        } catch (_: Exception) {}
+
+        // Fallback to Application Details settings if fileprovider fails
+        try {
+            val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = android.net.Uri.parse("package:${context.packageName}")
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {}
     }
 
     fun isDefaultPdfReader(context: Context): Boolean {
@@ -427,7 +472,9 @@ object UserTelemetryManager {
                 testIntent,
                 android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
             )
-            resolveInfo?.activityInfo?.packageName == context.packageName
+            val isPkgDefault = resolveInfo?.activityInfo?.packageName == context.packageName
+            val isManualClaimed = com.zenvora.app.core.ai.AiCreditManager.isDefaultPdfBonusClaimed(context)
+            isPkgDefault || isManualClaimed
         } catch (_: Exception) {
             false
         }

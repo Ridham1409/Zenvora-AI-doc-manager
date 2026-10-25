@@ -7,6 +7,11 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -64,7 +71,25 @@ fun AiCreditQuestCard(
     var notifClaimed by remember { mutableStateOf(AiCreditManager.isNotificationBonusClaimed(context)) }
     var defaultPdfClaimed by remember { mutableStateOf(AiCreditManager.isDefaultPdfBonusClaimed(context)) }
     var rateUsClaimed by remember { mutableStateOf(AiCreditManager.isRateUsBonusClaimed(context)) }
+    var rateUsStatus by remember { mutableStateOf(AiCreditManager.getRateUsStatus(context)) }
+    var remainingWaitSec by remember { mutableIntStateOf(AiCreditManager.getRateUsRemainingSeconds(context)) }
     var referralsCount by remember { mutableIntStateOf(0) }
+    var isCollapsed by remember { mutableStateOf(false) }
+
+    // Periodic check for verification countdown while pending
+    LaunchedEffect(rateUsStatus) {
+        if (rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW) {
+            while (rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW) {
+                kotlinx.coroutines.delay(1000L)
+                val sec = AiCreditManager.getRateUsRemainingSeconds(context)
+                remainingWaitSec = sec
+                if (sec <= 0) {
+                    rateUsStatus = AiCreditManager.getRateUsStatus(context)
+                    break
+                }
+            }
+        }
+    }
 
     var hasNotificationPermission by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
@@ -121,19 +146,20 @@ fun AiCreditQuestCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+            .clickable(enabled = isCollapsed) { isCollapsed = false },
         color = cardBg,
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = if (isCollapsed) 7.dp else 9.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCollapsed) 0.dp else 8.dp)
         ) {
             // Header Row: Title, Progress (e.g. 2/4 Done), and Credits Balance Chip
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().clickable { isCollapsed = !isCollapsed },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -176,28 +202,60 @@ fun AiCreditQuestCard(
                     }
                 }
 
-                // Balance Chip
+                // Balance Chip & Close (✕) / Expand (⌄) Action
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF8B5CF6).copy(alpha = 0.14f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "⚡ $currentCredits Credits",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        ),
-                        color = Color(0xFFA78BFA)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF8B5CF6).copy(alpha = 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "⚡ $currentCredits Credits",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            ),
+                            color = Color(0xFFA78BFA)
+                        )
+                    }
+
+                    // ✕ Close to collapse or ⌄ Down to expand
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (colors.isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0))
+                            .clickable { isCollapsed = !isCollapsed },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isCollapsed) Icons.Default.KeyboardArrowDown else Icons.Default.Close,
+                            contentDescription = if (isCollapsed) "Expand Quests" else "Close Quests",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
             }
 
-            // Slim animated progress line
-            LinearProgressIndicator(
+            // Animated Collapsible Area: Slim progress line and Quest Chips
+            AnimatedVisibility(
+                visible = !isCollapsed,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Slim animated progress line
+                    LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -270,27 +328,75 @@ fun AiCreditQuestCard(
                     )
                 }
 
-                // 3. Rate Us (+3 Credits)
+                // 3. Rate Us (+3 Credits) with Review Verification status
+                val rateActionLabel = when (rateUsStatus) {
+                    AiCreditManager.RateUsStatus.CLAIMED -> "Done"
+                    AiCreditManager.RateUsStatus.CLAIMABLE -> "Claim"
+                    AiCreditManager.RateUsStatus.PENDING_REVIEW -> "In Review"
+                    AiCreditManager.RateUsStatus.NOT_STARTED -> "Rate"
+                }
+
+                val rateRewardLabel = when (rateUsStatus) {
+                    AiCreditManager.RateUsStatus.PENDING_REVIEW -> {
+                        val mins = (remainingWaitSec + 59) / 60
+                        "⏳ ${mins}m"
+                    }
+                    else -> "+3"
+                }
+
                 item {
                     SlimQuestChip(
                         icon = Icons.Default.Star,
-                        iconTint = Color(0xFFFBBF24),
+                        iconTint = if (rateUsStatus == AiCreditManager.RateUsStatus.CLAIMABLE) Color(0xFF10B981) else Color(0xFFFBBF24),
                         title = "Rate Us",
-                        reward = "+3",
-                        isClaimed = rateUsClaimed,
-                        actionLabel = if (rateUsClaimed) "Done" else "Rate",
+                        reward = rateRewardLabel,
+                        isClaimed = rateUsStatus == AiCreditManager.RateUsStatus.CLAIMED,
+                        actionLabel = rateActionLabel,
                         onClick = {
-                            if (rateUsClaimed) return@SlimQuestChip
-                            val activity = com.zenvora.app.core.monetization.AdMobInterstitialManager.findActivity(context)
-                            if (activity != null) {
-                                ReviewPromptManager.launchReviewFlow(activity)
-                            } else {
-                                ReviewPromptManager.openPlayStore(context)
-                            }
-                            val claimed = AiCreditManager.claimRateUsBonus(context)
-                            if (claimed) {
-                                rateUsClaimed = true
-                                Toast.makeText(context, "⭐ Claimed +3 Free AI Credits! Thank you!", Toast.LENGTH_LONG).show()
+                            when (rateUsStatus) {
+                                AiCreditManager.RateUsStatus.CLAIMED -> return@SlimQuestChip
+                                AiCreditManager.RateUsStatus.CLAIMABLE -> {
+                                    val claimed = AiCreditManager.claimRateUsBonus(context)
+                                    if (claimed) {
+                                        rateUsClaimed = true
+                                        rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
+                                        Toast.makeText(context, "🎉 Review verified! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                                AiCreditManager.RateUsStatus.PENDING_REVIEW -> {
+                                    val sec = AiCreditManager.getRateUsRemainingSeconds(context)
+                                    if (sec <= 0) {
+                                        val claimed = AiCreditManager.claimRateUsBonus(context)
+                                        if (claimed) {
+                                            rateUsClaimed = true
+                                            rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
+                                            Toast.makeText(context, "🎉 Review verified! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
+                                        }
+                                    } else {
+                                        val mins = (sec + 59) / 60
+                                        Toast.makeText(
+                                            context,
+                                            "⏳ Your review is under verification (~${mins} min). Please check back in a moment to claim +3 credits!",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                                AiCreditManager.RateUsStatus.NOT_STARTED -> {
+                                    val activity = com.zenvora.app.core.monetization.AdMobInterstitialManager.findActivity(context)
+                                    if (activity != null) {
+                                        ReviewPromptManager.launchReviewFlow(activity)
+                                    } else {
+                                        ReviewPromptManager.openPlayStore(context)
+                                    }
+                                    AiCreditManager.submitRateUsForReview(context)
+                                    rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
+                                    remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
+                                    Toast.makeText(
+                                        context,
+                                        "⭐ Review opened! Verification in progress (~3 min). Come back to claim +3 credits!",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
                             }
                         }
                     )
@@ -319,6 +425,8 @@ fun AiCreditQuestCard(
                             context.startActivity(Intent.createChooser(shareIntent, "Refer a Friend & Get +5 Credits"))
                         }
                     )
+                }
+            }
                 }
             }
         }

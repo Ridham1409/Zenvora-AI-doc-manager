@@ -6,13 +6,13 @@ import { Header } from "./Header";
 import { AuthGuard } from "../auth/AuthGuard";
 
 interface DashboardLayoutProps {
-  title: string;
+  title?: string;
   subtitle?: string;
   actions?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function DashboardLayout({ title, subtitle, actions, children }: DashboardLayoutProps) {
+export function DashboardLayout({ title = "Zenvora Command Center", subtitle, actions, children }: DashboardLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
