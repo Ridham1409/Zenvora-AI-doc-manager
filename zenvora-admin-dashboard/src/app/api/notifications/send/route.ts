@@ -5,7 +5,7 @@ import * as admin from "firebase-admin";
 export const dynamic = "force-dynamic";
 
 interface SendNotificationBody {
-  targetType: "all" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "specific";
+  targetType: "all" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "expiring_pro" | "pro_users" | "specific";
   targetUserIds?: string[];
   title: string;
   body: string;
@@ -85,6 +85,18 @@ export async function POST(request: NextRequest) {
         }
       } else if (targetType === "rate_us_pending") {
         if (u.questRateUsStatus === "PENDING_REVIEW") {
+          recipients.push({ uid: doc.id, fcmToken, displayName });
+        }
+      } else if (targetType === "expiring_pro") {
+        const expiresAt = Number(u.subscriptionExpiresAt || 0);
+        const isExpiring = expiresAt > now && (expiresAt - now) <= 7 * 24 * 3600 * 1000;
+        const isExpired = expiresAt > 0 && expiresAt <= now;
+        if (isExpiring || isExpired) {
+          recipients.push({ uid: doc.id, fcmToken, displayName });
+        }
+      } else if (targetType === "pro_users") {
+        const tier = u.subscriptionTier || (u.isPremium ? "pro_monthly" : "free");
+        if (tier !== "free") {
           recipients.push({ uid: doc.id, fcmToken, displayName });
         }
       } else if (targetType === "specific") {

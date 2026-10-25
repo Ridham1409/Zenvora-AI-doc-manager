@@ -31,6 +31,7 @@ import {
   Check,
   Zap,
   ArrowUpRight,
+  Crown,
 } from "lucide-react";
 import { useAuth } from "../lib/auth/auth-context";
 import {
@@ -283,7 +284,7 @@ export default function ExecutiveCommandCenter() {
         </div>
 
         {/* 1. KEY SAAS METRICS (KPIs) */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
           <Card className="bg-gradient-to-br from-slate-900 to-slate-950 border-slate-800 p-4">
             <div className="text-slate-400 text-xs font-medium flex items-center justify-between">
               <span>Total Users</span>
@@ -338,6 +339,19 @@ export default function ExecutiveCommandCenter() {
             <div className="text-2xl font-extrabold text-pink-400 mt-1.5 font-mono">{conversionRate}%</div>
             <div className="text-[11px] text-slate-400 mt-1">
               {fullQuestCompletedCount} completed all
+            </div>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-slate-900 to-purple-950/40 border-purple-900/40 p-4">
+            <div className="text-purple-300 text-xs font-medium flex items-center justify-between">
+              <span>👑 Pro Subscribers</span>
+              <Crown className="w-4 h-4 text-purple-400" />
+            </div>
+            <div className="text-2xl font-extrabold text-purple-300 mt-1.5 font-mono">
+              {summary?.activeSubscribers || 0}
+            </div>
+            <div className="text-[11px] text-amber-400 font-semibold mt-1">
+              {(summary?.expiringSubscribers || 0) > 0 ? `${summary?.expiringSubscribers} expiring soon` : "0 expiring soon"}
             </div>
           </Card>
         </div>

@@ -239,6 +239,24 @@ object UserTelemetryManager {
                 userData["aiCreditsRemaining"] = com.zenvora.app.core.ai.AiCreditManager.remainingCredits.value
                 userData["aiCreditsUsed"] = com.zenvora.app.core.ai.AiCreditManager.usedCredits.value
 
+                // Subscription telemetry
+                val subPrefs = context.getSharedPreferences("zenvora_subscription_prefs", Context.MODE_PRIVATE)
+                val subTier = subPrefs.getString("subscription_tier", "free") ?: "free"
+                val subExpiresAt = subPrefs.getLong("subscription_expires_at", 0L)
+                val nowTime = System.currentTimeMillis()
+                val subStatus = when {
+                    subTier == "pro_lifetime" -> "active"
+                    subTier.startsWith("pro") && subExpiresAt > nowTime -> {
+                        if (subExpiresAt - nowTime < 7 * 24 * 3600 * 1000L) "expiring_soon" else "active"
+                    }
+                    subTier.startsWith("pro") && subExpiresAt <= nowTime && subExpiresAt > 0L -> "expired"
+                    else -> "none"
+                }
+                userData["subscriptionTier"] = subTier
+                userData["subscriptionStatus"] = subStatus
+                userData["subscriptionExpiresAt"] = subExpiresAt
+                userData["isPremium"] = subStatus == "active" || subStatus == "expiring_soon"
+
                 val userDocRef = FirebaseFirestore.getInstance()
                     .collection(USERS_COLLECTION)
                     .document(uid)
@@ -267,6 +285,17 @@ object UserTelemetryManager {
                     if (remoteRateClaimed) {
                         context.getSharedPreferences("zenvora_ai_credits_prefs", Context.MODE_PRIVATE)
                             .edit().putBoolean(com.zenvora.app.core.ai.AiCreditManager.KEY_CLAIMED_RATE_US_BONUS, true).apply()
+                    }
+
+                    // Remote Subscription Sync from Admin
+                    val remoteTier = snapshot.getString("subscriptionTier")
+                    val remoteExpires = snapshot.getLong("subscriptionExpiresAt")
+                    if (remoteTier != null) {
+                        context.getSharedPreferences("zenvora_subscription_prefs", Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("subscription_tier", remoteTier)
+                            .putLong("subscription_expires_at", remoteExpires ?: 0L)
+                            .apply()
                     }
                 }
             } catch (e: Exception) {
@@ -572,4 +601,24 @@ object UserTelemetryManager {
         }
     }
 
+
+    fun getSubscriptionTier(context: Context): String {
+        return context.getSharedPreferences("zenvora_subscription_prefs", Context.MODE_PRIVATE)
+            .getString("subscription_tier", "free") ?: "free"
+    }
+
+    fun getSubscriptionExpiresAt(context: Context): Long {
+        return context.getSharedPreferences("zenvora_subscription_prefs", Context.MODE_PRIVATE)
+            .getLong("subscription_expires_at", 0L)
+    }
+
+    fun isProActive(context: Context): Boolean {
+        val tier = getSubscriptionTier(context)
+        if (tier == "pro_lifetime") return true
+        if (tier.startsWith("pro")) {
+            val expiresAt = getSubscriptionExpiresAt(context)
+            return expiresAt > System.currentTimeMillis()
+        }
+        return false
+    }
 }

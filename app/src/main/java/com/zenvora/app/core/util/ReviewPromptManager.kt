@@ -77,7 +77,7 @@ object ReviewPromptManager {
     /**
      * Initiates Google Play In-App Review flow with fallback to Google Play app listing.
      */
-    fun launchReviewFlow(activity: Activity) {
+    fun launchReviewFlow(activity: Activity, onComplete: (() -> Unit)? = null) {
         dismissForever(activity)
         try {
             val manager = ReviewManagerFactory.create(activity)
@@ -88,15 +88,18 @@ object ReviewPromptManager {
                     val flow = manager.launchReviewFlow(activity, reviewInfo)
                     flow.addOnCompleteListener {
                         Log.d(TAG, "Google Play In-App Review flow finished")
+                        onComplete?.invoke()
                     }
                 } else {
                     Log.w(TAG, "In-app review flow unavailable; falling back to Play Store link")
                     openPlayStore(activity)
+                    onComplete?.invoke()
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error initiating in-app review: ${e.message}")
             openPlayStore(activity)
+            onComplete?.invoke()
         }
     }
 

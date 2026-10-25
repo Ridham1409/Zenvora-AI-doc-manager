@@ -31,8 +31,9 @@ import {
   ExternalLink,
   Gift,
   Check,
+  Crown,
 } from "lucide-react";
-import { UserTelemetryItem, updateUserRemoteControls } from "../../lib/services/user-telemetry-store";
+import { UserTelemetryItem, updateUserRemoteControls, updateUserSubscription, getSubscriptionTimeRemaining } from "../../lib/services/user-telemetry-store";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 
@@ -115,6 +116,30 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
       setStatusMessage(`✅ AI credits updated to ${newAmount}`);
       setTimeout(() => setStatusMessage(null), 3500);
       onUserUpdated?.();
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleUpdateSubscription = async (
+    tier: "free" | "pro_monthly" | "pro_yearly" | "pro_lifetime",
+    months: number = 1
+  ) => {
+    if (!user) return;
+    setIsUpdating(true);
+    try {
+      const res = await updateUserSubscription(user.uid, tier, months);
+      if (res.success) {
+        setStatusMessage(
+          tier === "free"
+            ? "Reverted user to Free tier."
+            : `👑 Granted ${tier.replace("_", " ").toUpperCase()} subscription!`
+        );
+        setTimeout(() => setStatusMessage(null), 4000);
+        onUserUpdated?.();
+      } else {
+        setStatusMessage(`❌ ${res.error}`);
+      }
     } finally {
       setIsUpdating(false);
     }
@@ -402,6 +427,93 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
               </div>
             )}
           </div>
+
+          {/* Section: Subscription & Pro Plan Management */}
+          {user && (() => {
+            const subInfo = getSubscriptionTimeRemaining(user.subscriptionExpiresAt, user.subscriptionTier);
+            return (
+              <div className="bg-gradient-to-r from-purple-950/40 via-indigo-950/30 to-slate-900/60 border border-purple-500/30 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h3 className="text-xs font-bold text-purple-300 uppercase tracking-wider flex items-center gap-2">
+                    <Crown className="w-4 h-4 text-purple-400" />
+                    Subscription & Pro Expiry Management
+                  </h3>
+                  <span className={`text-xs font-bold ${subInfo.colorClass}`}>
+                    {subInfo.text}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800">
+                    <div className="text-[10px] text-slate-400">Current Tier</div>
+                    <div className="font-bold text-white capitalize mt-0.5">
+                      {user.subscriptionTier ? user.subscriptionTier.replace("_", " ") : (user.isPremium ? "Pro Monthly" : "Free Plan")}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800">
+                    <div className="text-[10px] text-slate-400">Status</div>
+                    <div className="font-bold text-white capitalize mt-0.5">
+                      {user.subscriptionStatus || (user.isPremium ? "Active" : "None")}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800">
+                    <div className="text-[10px] text-slate-400">Expiration Date</div>
+                    <div className="font-semibold text-slate-200 mt-0.5">
+                      {user.subscriptionTier === "pro_lifetime" ? "Never (Lifetime)" : formatExactDate(user.subscriptionExpiresAt)}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800">
+                    <div className="text-[10px] text-slate-400">Remaining Time</div>
+                    <div className={`font-bold mt-0.5 ${subInfo.colorClass}`}>
+                      {subInfo.text}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 1-Click Subscription Tier Adjusters */}
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-purple-900/40">
+                  <span className="text-[11px] text-slate-400 mr-1">Remote Actions:</span>
+                  <button
+                    type="button"
+                    disabled={isUpdating}
+                    onClick={() => handleUpdateSubscription("pro_monthly", 1)}
+                    className="px-2.5 py-1 rounded-lg bg-purple-900/60 hover:bg-purple-800 text-purple-200 border border-purple-600/50 text-xs font-semibold transition-colors flex items-center gap-1 shadow-sm"
+                  >
+                    <Crown className="w-3 h-3 text-purple-400" />
+                    +1 Month Pro
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isUpdating}
+                    onClick={() => handleUpdateSubscription("pro_yearly", 12)}
+                    className="px-2.5 py-1 rounded-lg bg-purple-900/60 hover:bg-purple-800 text-purple-200 border border-purple-600/50 text-xs font-semibold transition-colors flex items-center gap-1 shadow-sm"
+                  >
+                    <Crown className="w-3 h-3 text-purple-400" />
+                    +1 Year Pro
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isUpdating}
+                    onClick={() => handleUpdateSubscription("pro_lifetime")}
+                    className="px-2.5 py-1 rounded-lg bg-amber-900/60 hover:bg-amber-800 text-amber-200 border border-amber-600/50 text-xs font-semibold transition-colors flex items-center gap-1 shadow-sm"
+                  >
+                    <Crown className="w-3 h-3 text-amber-400" />
+                    Lifetime Pro ♾️
+                  </button>
+                  {user.subscriptionTier && user.subscriptionTier !== "free" && (
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={() => handleUpdateSubscription("free")}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 text-xs transition-colors"
+                    >
+                      Revert to Free
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Section: Remote Controls (Ads Toggle & AI Credits) */}
           <div className="bg-gradient-to-r from-violet-950/40 via-indigo-950/30 to-slate-900/60 border border-violet-500/30 rounded-xl p-4 space-y-4">

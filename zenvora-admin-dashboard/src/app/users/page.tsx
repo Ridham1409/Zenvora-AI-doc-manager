@@ -28,6 +28,7 @@ import {
   ChevronDown,
   ArrowUpDown,
   Send,
+  Crown,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth/auth-context";
 import {
@@ -37,6 +38,7 @@ import {
   loadUserTelemetry,
   subscribeUserTelemetry,
   updateUserRemoteControls,
+  getSubscriptionTimeRemaining,
 } from "../../lib/services/user-telemetry-store";
 import { UserDetailsModal } from "../../components/users/UserDetailsModal";
 
@@ -79,6 +81,8 @@ function formatDuration(seconds?: number): string {
 type FunnelFilter =
   | "all"
   | "rate_pending"
+  | "pro_active"
+  | "pro_expiring"
   | "stuck_step1"
   | "stuck_step2"
   | "stuck_step3"
@@ -164,6 +168,16 @@ export default function UsersDirectoryPage() {
   const countStuckStep1 = useMemo(() => users.filter((u) => !u.hasNotificationPermission && !u.questNotificationClaimed).length, [users]);
   const countStuckStep2 = useMemo(() => users.filter((u) => !u.isDefaultPdfViewer && !u.questDefaultPdfClaimed).length, [users]);
   const countStuckStep3 = useMemo(() => users.filter((u) => !u.questRateUsClaimed && u.questRateUsStatus !== "PENDING_REVIEW").length, [users]);
+  const countProUsers = useMemo(() => users.filter((u) => (u.subscriptionTier && u.subscriptionTier !== "free") || u.isPremium).length, [users]);
+  const countExpiringPro = useMemo(() => {
+    const now = Date.now();
+    return users.filter((u) => {
+      const tier = u.subscriptionTier || (u.isPremium ? "pro_monthly" : "free");
+      if (tier === "free" || tier === "pro_lifetime") return false;
+      const exp = u.subscriptionExpiresAt || 0;
+      return (exp > now && exp - now <= 7 * 24 * 3600 * 1000) || (exp > 0 && exp <= now);
+    }).length;
+  }, [users]);
   const countReferrers = useMemo(() => users.filter((u) => (u.totalReferralsCount || 0) > 0).length, [users]);
   const countLowCredits = useMemo(() => users.filter((u) => (u.aiCreditsRemaining ?? 1) <= 0).length, [users]);
   const countHighAi = useMemo(() => users.filter((u) => (u.zenAiQuestionsCount || 0) >= 5).length, [users]);
@@ -192,6 +206,12 @@ export default function UsersDirectoryPage() {
 
       // Funnel Tab Filter
       if (funnelFilter === "rate_pending") return u.questRateUsStatus === "PENDING_REVIEW";
+      if (funnelFilter === "pro_active") return (u.subscriptionTier && u.subscriptionTier !== "free") || u.isPremium;
+      if (funnelFilter === "pro_expiring") {
+        const exp = u.subscriptionExpiresAt || 0;
+        const now = Date.now();
+        return (exp > now && exp - now <= 7 * 24 * 3600 * 1000) || (exp > 0 && exp <= now);
+      }
       if (funnelFilter === "stuck_step1") return !u.hasNotificationPermission && !u.questNotificationClaimed;
       if (funnelFilter === "stuck_step2") return !u.isDefaultPdfViewer && !u.questDefaultPdfClaimed;
       if (funnelFilter === "stuck_step3") return !u.questRateUsClaimed && u.questRateUsStatus !== "PENDING_REVIEW";
@@ -279,6 +299,34 @@ export default function UsersDirectoryPage() {
             >
               <Star className="w-3.5 h-3.5 fill-current" />
               <span>⭐ Pending Reviews ({countRatePending})</span>
+            </button>
+          )}
+
+          {countProUsers > 0 && (
+            <button
+              onClick={() => setFunnelFilter("pro_active")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                funnelFilter === "pro_active"
+                  ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
+                  : "bg-purple-950/40 text-purple-300 border border-purple-500/50 hover:bg-purple-900/40"
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>👑 Pro Users ({countProUsers})</span>
+            </button>
+          )}
+
+          {countExpiringPro > 0 && (
+            <button
+              onClick={() => setFunnelFilter("pro_expiring")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 animate-pulse ${
+                funnelFilter === "pro_expiring"
+                  ? "bg-amber-600 text-white shadow-md shadow-amber-900/40"
+                  : "bg-amber-950/40 text-amber-300 border border-amber-500/50 hover:bg-amber-900/40"
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>⏳ Expiring Pro ({countExpiringPro})</span>
             </button>
           )}
 
@@ -457,6 +505,23 @@ export default function UsersDirectoryPage() {
                               ⏳ In Review
                             </span>
                           )}
+                          {(() => {
+                            const isPro = (u.subscriptionTier && u.subscriptionTier !== "free") || u.isPremium;
+                            if (!isPro) return null;
+                            const sub = getSubscriptionTimeRemaining(u.subscriptionExpiresAt, u.subscriptionTier);
+                            return (
+                              <span className={`px-2 py-0.5 rounded text-[9px] font-bold border flex items-center gap-1 ${
+                                sub.isExpired
+                                  ? "bg-rose-950/70 text-rose-300 border-rose-800"
+                                  : sub.isExpiringSoon
+                                  ? "bg-amber-950/70 text-amber-300 border-amber-600 animate-pulse"
+                                  : "bg-purple-950/70 text-purple-300 border-purple-600"
+                              }`}>
+                                <Crown className="w-2.5 h-2.5 text-purple-400" />
+                                <span>{sub.text}</span>
+                              </span>
+                            );
+                          })()}
                           <span className="text-[10px] text-slate-500 font-mono">
                             {formatTimeAgo(u.lastActiveAt)}
                           </span>

@@ -80,11 +80,18 @@ fun AiCreditQuestCard(
     LaunchedEffect(rateUsStatus) {
         if (rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW) {
             while (rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW) {
-                kotlinx.coroutines.delay(1000L)
+                kotlinx.coroutines.delay(1500L)
                 val sec = AiCreditManager.getRateUsRemainingSeconds(context)
                 remainingWaitSec = sec
-                if (sec <= 0) {
-                    rateUsStatus = AiCreditManager.getRateUsStatus(context)
+                if (sec <= 0 || AiCreditManager.getRateUsStatus(context) == AiCreditManager.RateUsStatus.CLAIMABLE) {
+                    val claimed = AiCreditManager.claimRateUsBonus(context)
+                    if (claimed) {
+                        rateUsClaimed = true
+                        rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
+                        Toast.makeText(context, "🎉 Review verified! +3 Free AI Credits added to your balance!", Toast.LENGTH_LONG).show()
+                    } else {
+                        rateUsStatus = AiCreditManager.getRateUsStatus(context)
+                    }
                     break
                 }
             }
@@ -336,13 +343,7 @@ fun AiCreditQuestCard(
                     AiCreditManager.RateUsStatus.NOT_STARTED -> "Rate"
                 }
 
-                val rateRewardLabel = when (rateUsStatus) {
-                    AiCreditManager.RateUsStatus.PENDING_REVIEW -> {
-                        val mins = (remainingWaitSec + 59) / 60
-                        "⏳ ${mins}m"
-                    }
-                    else -> "+3"
-                }
+                val rateRewardLabel = "+3"
 
                 item {
                     SlimQuestChip(
@@ -373,10 +374,9 @@ fun AiCreditQuestCard(
                                             Toast.makeText(context, "🎉 Review verified! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
                                         }
                                     } else {
-                                        val mins = (sec + 59) / 60
                                         Toast.makeText(
                                             context,
-                                            "⏳ Your review is under verification (~${mins} min). Please check back in a moment to claim +3 credits!",
+                                            "⭐ Your review is under review. Credits will be added in 3-4 minutes!",
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
@@ -384,18 +384,27 @@ fun AiCreditQuestCard(
                                 AiCreditManager.RateUsStatus.NOT_STARTED -> {
                                     val activity = com.zenvora.app.core.monetization.AdMobInterstitialManager.findActivity(context)
                                     if (activity != null) {
-                                        ReviewPromptManager.launchReviewFlow(activity)
+                                        ReviewPromptManager.launchReviewFlow(activity) {
+                                            AiCreditManager.submitRateUsForReview(context)
+                                            rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
+                                            remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
+                                            Toast.makeText(
+                                                context,
+                                                "⭐ Review submitted! Status is now Under Review. Credits will be added in 3-4 minutes.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                     } else {
                                         ReviewPromptManager.openPlayStore(context)
+                                        AiCreditManager.submitRateUsForReview(context)
+                                        rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
+                                        remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
+                                        Toast.makeText(
+                                            context,
+                                            "⭐ Review opened! Status is now Under Review. Credits will be added in 3-4 minutes.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
                                     }
-                                    AiCreditManager.submitRateUsForReview(context)
-                                    rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
-                                    remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
-                                    Toast.makeText(
-                                        context,
-                                        "⭐ Review opened! Verification in progress (~3 min). Come back to claim +3 credits!",
-                                        Toast.LENGTH_LONG
-                                    ).show()
                                 }
                             }
                         }

@@ -54,6 +54,11 @@ export interface UserTelemetryItem {
   questRateUsSubmittedAt?: number;
   questCompletedCount?: number;
   currentQuestStep?: "STEP_1_NOTIFICATION" | "STEP_2_DEFAULT_PDF" | "STEP_3_RATE_US" | "STEP_4_REFERRAL" | "COMPLETED";
+  // Subscription Intelligence
+  subscriptionTier?: "free" | "pro_monthly" | "pro_yearly" | "pro_lifetime" | string;
+  subscriptionStatus?: "none" | "active" | "expiring_soon" | "expired";
+  subscriptionExpiresAt?: number;
+  subscriptionStartedAt?: number;
 }
 
 export interface UsersSummary {
@@ -78,6 +83,11 @@ export interface UsersSummary {
   stuckStep3Count: number;
   pendingReviewCount: number;
   completedAllQuestsCount: number;
+  // Subscription analytics
+  totalSubscribers: number;
+  activeSubscribers: number;
+  expiringSubscribers: number;
+  expiredSubscribers: number;
 }
 
 // In-memory module cache to prevent reset to 0 across page transitions
@@ -220,6 +230,10 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           questRateUsSubmittedAt: rateSubmittedAt,
           questCompletedCount: completedCount,
           currentQuestStep: (d.currentQuestStep as any) || currentStep,
+          subscriptionTier: d.subscriptionTier || (d.isPremium ? "pro_monthly" : "free"),
+          subscriptionStatus: d.subscriptionStatus || (d.isPremium ? "active" : "none"),
+          subscriptionExpiresAt: d.subscriptionExpiresAt ? Number(d.subscriptionExpiresAt) : undefined,
+          subscriptionStartedAt: d.subscriptionStartedAt ? Number(d.subscriptionStartedAt) : undefined,
         });
       });
     } catch (clientErr) {
@@ -266,6 +280,10 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
       let stuckStep3Count = 0;
       let pendingReviewCount = 0;
       let completedAllQuestsCount = 0;
+      let totalSubscribers = 0;
+      let activeSubscribers = 0;
+      let expiringSubscribers = 0;
+      let expiredSubscribers = 0;
 
       const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
 
@@ -307,6 +325,24 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
         if ((u.questCompletedCount || 0) >= 4) {
           completedAllQuestsCount++;
         }
+
+        // Subscription metrics
+        const subTier = u.subscriptionTier || (u.isPremium ? "pro_monthly" : "free");
+        const subExpiresAt = u.subscriptionExpiresAt || 0;
+        const isPro = subTier !== "free";
+        if (isPro) {
+          totalSubscribers++;
+          if (subTier === "pro_lifetime") {
+            activeSubscribers++;
+          } else if (subExpiresAt > Date.now()) {
+            activeSubscribers++;
+            if (subExpiresAt - Date.now() <= 7 * 24 * 3600 * 1000) {
+              expiringSubscribers++;
+            }
+          } else if (subExpiresAt > 0) {
+            expiredSubscribers++;
+          }
+        }
       });
 
       cachedUsers = loadedUsers;
@@ -331,6 +367,10 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
         stuckStep3Count,
         pendingReviewCount,
         completedAllQuestsCount,
+        totalSubscribers,
+        activeSubscribers,
+        expiringSubscribers,
+        expiredSubscribers,
       };
 
       notifyListeners();
@@ -386,4 +426,113 @@ export async function updateUserRemoteControls(
 
   notifyListeners();
   return true;
+}
+
+/**
+ * Computes human-readable remaining subscription duration for admin display.
+ */
+export function getSubscriptionTimeRemaining(expiresAt?: number, tier?: string): {
+  text: string;
+  isExpiringSoon: boolean;
+  isExpired: boolean;
+  colorClass: string;
+} {
+  if (!tier || tier === "free") {
+    return { text: "Free Plan", isExpiringSoon: false, isExpired: false, colorClass: "text-slate-400" };
+  }
+  if (tier === "pro_lifetime") {
+    return { text: "Lifetime Pro ♾️", isExpiringSoon: false, isExpired: false, colorClass: "text-amber-400 font-bold" };
+  }
+  if (!expiresAt || expiresAt === 0) {
+    return { text: "Active (No Expiry)", isExpiringSoon: false, isExpired: false, colorClass: "text-emerald-400" };
+  }
+
+  const now = Date.now();
+  const diffMs = expiresAt - now;
+
+  if (diffMs <= 0) {
+    const daysAgo = Math.floor(Math.abs(diffMs) / (24 * 3600 * 1000));
+    return {
+      text: daysAgo === 0 ? "Expired today" : `Expired ${daysAgo}d ago`,
+      isExpiringSoon: false,
+      isExpired: true,
+      colorClass: "text-rose-400 font-semibold",
+    };
+  }
+
+  const days = Math.floor(diffMs / (24 * 3600 * 1000));
+  if (days < 7) {
+    return {
+      text: `Expires in ${days} ${days === 1 ? "day" : "days"} ⚠️`,
+      isExpiringSoon: true,
+      isExpired: false,
+      colorClass: "text-amber-400 font-bold",
+    };
+  }
+  if (days < 30) {
+    return {
+      text: `Expires in ${days} days`,
+      isExpiringSoon: days < 14,
+      isExpired: false,
+      colorClass: days < 14 ? "text-amber-300" : "text-emerald-400",
+    };
+  }
+  const months = Math.floor(days / 30);
+  const remDays = days % 30;
+  return {
+    text: `Expires in ${months}m ${remDays > 0 ? remDays + "d" : ""}`,
+    isExpiringSoon: false,
+    isExpired: false,
+    colorClass: "text-emerald-400",
+  };
+}
+
+/**
+ * Grants or modifies a user subscription remotely from the admin dashboard.
+ */
+export async function updateUserSubscription(
+  userId: string,
+  tier: "free" | "pro_monthly" | "pro_yearly" | "pro_lifetime",
+  durationMonths: number = 1
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const expiresAt = tier === "pro_lifetime"
+      ? 0
+      : Date.now() + durationMonths * 30 * 24 * 60 * 60 * 1000;
+    const status = tier === "free" ? "none" : "active";
+    const isPremium = tier !== "free";
+
+    const db = getClientFirestore();
+    const { doc, setDoc } = await import("firebase/firestore");
+
+    await setDoc(
+      doc(db, "users", userId),
+      {
+        subscriptionTier: tier,
+        subscriptionStatus: status,
+        subscriptionExpiresAt: expiresAt,
+        subscriptionStartedAt: Date.now(),
+        isPremium,
+      },
+      { merge: true }
+    );
+
+    // Update in-memory cache
+    cachedUsers = cachedUsers.map((u) => {
+      if (u.uid === userId) {
+        return {
+          ...u,
+          subscriptionTier: tier,
+          subscriptionStatus: status,
+          subscriptionExpiresAt: expiresAt,
+          isPremium,
+        };
+      }
+      return u;
+    });
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || "Failed to update subscription." };
+  }
 }
