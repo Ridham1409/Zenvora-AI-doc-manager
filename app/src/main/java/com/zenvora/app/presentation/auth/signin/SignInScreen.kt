@@ -903,10 +903,12 @@ fun SignInScreen(
                     ) {
                         Text(
                             text = "Welcome to Zenvora AI Document Manager.\n\n" +
-                                    "1. Local Storage: All documents and processed scans are stored strictly on your local device. Zenvora does not host or sync your files to external remote servers.\n\n" +
-                                    "2. On-Device AI: OCR extraction, categorization, and text analysis operate locally using on-device machine learning models.\n\n" +
-                                    "3. User Responsibility: You are responsible for maintaining backups of your local documents. Ensure device security via PIN or biometric lock.\n\n" +
-                                    "4. Lawful Use: You agree to use Zenvora solely in compliance with applicable local and international laws.",
+                                    "1. Sovereign Ownership: You retain 100% intellectual property ownership of all documents, images, scans, and notes processed in Zenvora.\n\n" +
+                                    "2. Local Storage & Backups: All documents and processed scans are stored strictly on your local device. Zenvora does not host or mirror your files on cloud servers. You are responsible for maintaining backups using Zenvora's local backup tool.\n\n" +
+                                    "3. AI Query Scoping & Credits: AI interactions ('Ask with AI') are strictly scoped to the active document. AI credits are virtual tokens authoritatively managed in Firebase Firestore and hold no monetary cash value.\n\n" +
+                                    "4. Profile Data: Mobile phone numbers and optional birth dates are securely stored for account authentication, credit synchronization, and birthday perks.\n\n" +
+                                    "5. Voluntary Reviews: Store ratings and reviews are 100% voluntary with zero incentives, gating, or artificial timers.\n\n" +
+                                    "6. Lawful Use & Disclaimers: You agree to use Zenvora lawfully. AI outputs are informational and do not constitute certified legal, financial, or medical advice.",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp
@@ -946,11 +948,13 @@ fun SignInScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Privacy is at the core of Zenvora.\n\n" +
-                                    "1. Zero Cloud Uploads: Your documents, photos, scanned pages, and extracted text never leave your phone. They are stored in your device's private app storage or Android Storage Access Framework.\n\n" +
-                                    "2. Authentication: Google Sign-In is used purely for identity verification and profile customization. No document contents are shared with Google or third parties.\n\n" +
-                                    "3. On-Device Processing: OCR and AI models run offline using Google ML Kit on-device libraries. No scan data or PII is sent to external cloud APIs.\n\n" +
-                                    "4. Data Deletion: When you delete documents or folders within Zenvora, they are permanently removed from local storage.",
+                            text = "Privacy is at the core of Zenvora's architecture.\n\n" +
+                                    "1. Zero Cloud Document Uploads: Your documents, PDFs, photos, scanned pages, and extracted text never leave your phone. They are stored in your device's private app storage or Android Storage Access Framework.\n\n" +
+                                    "2. On-Device OCR & AI Scoping: Text recognition (OCR) and document indexing run offline on-device. When you tap 'Ask with AI', context is strictly scoped to that active document only.\n\n" +
+                                    "3. Account & Profile Data: Mobile number, optional birth date (used solely for birthday greetings and perks), and AI credit balances are securely stored in Firebase with end-to-end TLS encryption.\n\n" +
+                                    "4. AdMob Isolation: Advertisements do not access your documents, filenames, OCR text, or query transcripts.\n\n" +
+                                    "5. Compliance: Full adherence to Google Play Data Safety, Indian DPDP Act 2023, GDPR, and CCPA.\n\n" +
+                                    "6. Data Deletion: Delete files locally anytime, or delete your cloud account instantly in Settings > Account Settings.",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp

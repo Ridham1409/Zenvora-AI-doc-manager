@@ -1531,11 +1531,11 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Privacy is at the core of Zenvora.\n\n" +
-                                "1. Local Storage: Your documents, photos, and scanned pages are stored strictly in your device's private app storage or Android Storage Access Framework.\n\n" +
-                                "2. On-Device AI & OCR: Text recognition and document categorization are processed locally on your device using Google ML Kit models.\n\n" +
-                                "3. Authentication & Cloud: Google Sign-In and cloud telemetry are used for authentication and app optimization. Document files remain local on your device.\n\n" +
-                                "4. Data Deletion: When you delete documents or folders within Zenvora, they are removed from storage. Account deletion is available under Account Settings.",
+                            text = "Privacy is at the core of Zenvora's architecture.\n\n" +
+                                "1. Zero Cloud Document Uploads: Your documents, PDFs, photos, and scanned records are stored strictly in your device's private storage or Android Storage Access Framework. No files are uploaded to remote servers.\n\n" +
+                                "2. On-Device OCR & Scoped AI: Text extraction runs locally on your hardware. When using 'Ask with AI', query context is strictly scoped to the active document only.\n\n" +
+                                "3. Secure Profile & Credits: Mobile number, optional birth date (for birthday greetings/perks), and authoritative AI credit ledgers are encrypted in transit and stored in Firebase Firestore.\n\n" +
+                                "4. Full Compliance & Deletion: Compliant with Google Play Data Safety, Indian DPDP Act 2023, GDPR, and CCPA. Delete local documents anytime, or permanently delete your account in Account Settings.",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp
@@ -1575,10 +1575,11 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "1. Acceptance: By using Zenvora, you agree to these Terms of Service.\n\n" +
-                                "2. Sovereign Ownership: You retain 100% ownership and intellectual property rights over all documents, images, and content you process with Zenvora.\n\n" +
-                                "3. Local Security: You are responsible for maintaining backups of your sensitive documents using Zenvora's local backup and restore feature.\n\n" +
-                                "4. Disclaimer: The software is provided as-is without warranty of any kind.",
+                            text = "1. Sovereign Ownership: You retain 100% ownership and intellectual property rights over all documents, images, and content you process with Zenvora.\n\n" +
+                                "2. Local Storage & Backups: All documents and processed scans remain locally on your phone. You are responsible for maintaining backups using Zenvora's local backup feature.\n\n" +
+                                "3. AI Services & Credits: AI query context is strictly document-scoped. In-app AI credits are virtual utility tokens stored in Firebase with no fiat cash value.\n\n" +
+                                "4. Voluntary Reviews: Google Play ratings and reviews are completely voluntary with zero incentives, rewards, or gating.\n\n" +
+                                "5. Disclaimers: Zenvora and AI outputs are provided 'as is' for personal and professional productivity without warranty of any kind.",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp
