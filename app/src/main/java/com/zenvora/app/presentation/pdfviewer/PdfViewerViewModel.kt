@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.zenvora.app.core.util.DispatcherProvider
 import com.zenvora.app.core.util.DocumentShareManager
 import com.zenvora.app.data.local.db.dao.DocumentDao
@@ -655,6 +656,54 @@ class PdfViewerViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private val pageTextCache = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+    suspend fun getPageText(pageIndex: Int): String = withContext(dispatchers.io) {
+        pageTextCache[pageIndex]?.let { return@withContext it }
+
+        val file = activeWorkingFile
+        var text = ""
+
+        // 1. Digital text extraction via PDFBox
+        if (file != null && file.exists()) {
+            try {
+                val pdDoc = PDDocument.load(file)
+                val stripper = PDFTextStripper()
+                stripper.startPage = pageIndex + 1
+                stripper.endPage = pageIndex + 1
+                text = stripper.getText(pdDoc)?.trim() ?: ""
+                pdDoc.close()
+            } catch (_: Exception) {}
+        }
+
+        // 2. If digital text is missing or sparse (< 20 chars), extract using on-device ML Kit OCR
+        if (text.length < 20) {
+            val bitmap = getPageBitmap(pageIndex, 1400)
+            if (bitmap != null) {
+                try {
+                    val ocrText = ocrEngine.recognizeBitmapText(bitmap).trim()
+                    if (ocrText.isNotBlank()) {
+                        text = if (text.isNotBlank()) "$text\n$ocrText".trim() else ocrText
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+
+        if (text.isNotBlank()) {
+            pageTextCache[pageIndex] = text
+        }
+        text
+    }
+
+    fun copyTextToClipboard(context: Context, text: String, label: String = "Zenvora PDF Text") {
+        try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            val clip = android.content.ClipData.newPlainText(label, text)
+            clipboard?.setPrimaryClip(clip)
+            _uiState.value = _uiState.value.copy(operationSuccessMessage = "Text copied to clipboard")
+        } catch (_: Exception) {}
     }
 
     override fun onCleared() {

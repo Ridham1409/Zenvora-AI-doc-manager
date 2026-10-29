@@ -1,7 +1,8 @@
-package com.zenvora.app.presentation.home
+﻿package com.zenvora.app.presentation.home
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import android.graphics.Bitmap
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
@@ -58,10 +60,11 @@ import androidx.core.content.FileProvider
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.component.ZenvoraElevationLevel
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
+import com.zenvora.app.presentation.tools.DocumentResizeBottomSheet
+import java.io.File
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import com.zenvora.app.presentation.scan.CompleteScannerSheet
-import java.io.File
 import java.io.FileOutputStream
 
 /**
@@ -172,6 +175,37 @@ fun AddDocumentActionSheet(
         if (!uris.isNullOrEmpty()) {
             onImportMultipleUris(uris)
             onDismissRequest()
+        }
+    }
+
+    var resizeTargetFile by remember { mutableStateOf<File?>(null) }
+    var resizeTargetName by remember { mutableStateOf("") }
+
+    val resizeFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val contentResolver = context.contentResolver
+            var name = "Document"
+            try {
+                contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && nameIndex != -1) {
+                        cursor.getString(nameIndex)?.let { name = it }
+                    }
+                }
+            } catch (_: Exception) {}
+            val ext = name.substringAfterLast('.', "tmp")
+            val tempFile = File(context.cacheDir, "resize_${System.currentTimeMillis()}.$ext")
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    tempFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                resizeTargetName = name
+                resizeTargetFile = tempFile
+            } catch (e: Exception) {
+                Toast.makeText(context, "Unable to read file: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -307,7 +341,7 @@ fun AddDocumentActionSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // 2-Column Hero Actions
                 Row(
@@ -318,7 +352,7 @@ fun AddDocumentActionSheet(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(164.dp)
+                            .height(126.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(
                                 Brush.linearGradient(
@@ -415,7 +449,7 @@ fun AddDocumentActionSheet(
                     ZenvoraCard(
                         modifier = Modifier
                             .weight(1f)
-                            .height(164.dp),
+                            .height(126.dp),
                         shape = RoundedCornerShape(24.dp),
                         level = ZenvoraElevationLevel.LEVEL_1,
                         onClick = {
@@ -482,7 +516,7 @@ fun AddDocumentActionSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Acquisition Sources Header
                 Row(
@@ -509,7 +543,7 @@ fun AddDocumentActionSheet(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Acquisition Sources List
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // 1. Import from Photos / Gallery
                     AcquisitionSourceRow(
                         title = "Import Photos & Images",
@@ -539,39 +573,16 @@ fun AddDocumentActionSheet(
                         iconBg = Color(0xFFF59E0B).copy(alpha = 0.12f),
                         onClick = { folderPickerLauncher.launch(null) }
                     )
-                }
 
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Offline Trust Badge Pill
-                val badgeBg = if (isDark) Color(0xFF10B981).copy(alpha = 0.15f) else Color(0xFF6FFBBE).copy(alpha = 0.25f)
-                val badgeContentColor = if (isDark) Color(0xFF6EE7B7) else Color(0xFF005236)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .background(badgeBg)
-                        .border(1.dp, badgeContentColor.copy(alpha = 0.25f), RoundedCornerShape(50))
-                        .padding(vertical = 10.dp, horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.VerifiedUser,
-                            contentDescription = null,
-                            tint = badgeContentColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Your files stay private on your phone · Local Storage",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeContentColor
-                        )
-                    }
+                    // 4. Compress to Target Size (Government Portals)
+                    AcquisitionSourceRow(
+                        title = "Compress to Target Size",
+                        subtitle = "Resize PDF or Image (< 100 KB, < 2 MB, etc.) for portals",
+                        icon = Icons.Default.AspectRatio,
+                        iconTint = Color(0xFF10B981),
+                        iconBg = Color(0xFF10B981).copy(alpha = 0.12f),
+                        onClick = { resizeFilePickerLauncher.launch(arrayOf("application/pdf", "image/*")) }
+                    )
                 }
             }
         }
@@ -588,6 +599,23 @@ fun AddDocumentActionSheet(
                 scanReviewUri = null
                 tempCameraUri = null
                 onImportUri(finalUri)
+                onDismissRequest()
+            }
+        )
+    }
+
+    if (resizeTargetFile != null) {
+        DocumentResizeBottomSheet(
+            file = resizeTargetFile!!,
+            displayName = resizeTargetName,
+            onDismissRequest = {
+                resizeTargetFile?.delete()
+                resizeTargetFile = null
+            },
+            onSaveToLibrary = { compressedFile ->
+                onImportUri(Uri.fromFile(compressedFile))
+                resizeTargetFile?.delete()
+                resizeTargetFile = null
                 onDismissRequest()
             }
         )
@@ -613,13 +641,13 @@ private fun AcquisitionSourceRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(36.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(iconBg)
                     .border(1.dp, iconTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
@@ -629,7 +657,7 @@ private fun AcquisitionSourceRow(
                     imageVector = icon,
                     contentDescription = title,
                     tint = iconTint,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
 

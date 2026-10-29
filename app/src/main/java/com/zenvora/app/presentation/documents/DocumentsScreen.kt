@@ -1,4 +1,4 @@
-package com.zenvora.app.presentation.documents
+﻿package com.zenvora.app.presentation.documents
 
 import android.app.Activity
 import android.net.Uri
@@ -92,6 +92,20 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Transform
+import com.zenvora.app.core.util.DocumentFormat
+import com.zenvora.app.core.util.DocumentFormatConverter
+import com.zenvora.app.presentation.navigation.AppBottomBarController
+import com.zenvora.app.core.util.DocumentActionHelper
+import com.zenvora.app.presentation.tools.DocumentResizeBottomSheet
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Surface
 import com.zenvora.app.core.monetization.ZenvoraAdBanner
 import com.zenvora.app.presentation.collage.CollageEditorSheet
@@ -161,10 +175,14 @@ fun DocumentsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var docToResize by remember { mutableStateOf<DocumentEntity?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showSearchBar by remember { mutableStateOf(false) }
 
     // Dialog states for item actions
+        var docToShareFormat by remember { mutableStateOf<DocumentEntity?>(null) }
+    var docToConvert by remember { mutableStateOf<DocumentEntity?>(null) }
     var docToRename by remember { mutableStateOf<DocumentEntity?>(null) }
     var renameInput by remember { mutableStateOf("") }
     var docToDelete by remember { mutableStateOf<DocumentEntity?>(null) }
@@ -222,6 +240,24 @@ fun DocumentsScreen(
     LaunchedEffect(initialFolderId) {
         if (initialFolderId != null) {
             viewModel.selectFolder(initialFolderId)
+        }
+    }
+
+    BackHandler(enabled = state.isSelectionMode || state.isFolderSelectionMode) {
+        if (state.isSelectionMode) {
+            viewModel.exitSelectionMode()
+        }
+        if (state.isFolderSelectionMode) {
+            viewModel.clearFolderSelection()
+        }
+    }
+
+    LaunchedEffect(state.isSelectionMode, state.isFolderSelectionMode) {
+        AppBottomBarController.setSelectionActive(state.isSelectionMode || state.isFolderSelectionMode)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            AppBottomBarController.setSelectionActive(false)
         }
     }
 
@@ -634,23 +670,7 @@ fun DocumentsScreen(
                             }
                         }
 
-                        if (state.rootFolders.isEmpty()) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 20.dp)
-                                ) {
-                                    EmptyState(
-                                        icon = Icons.Default.Folder,
-                                        title = "No Custom Folders",
-                                        description = "Organize your documents by creating custom folders. Your original files remain completely safe on your device.",
-                                        actionLabel = "Create Folder",
-                                        onActionClick = { showCreateFolderDialog = true }
-                                    )
-                                }
-                            }
-                        } else {
+                        if (state.rootFolders.isNotEmpty()) {
                             items(state.rootFolders, key = { it.id }) { folderWithCount ->
                                 Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                                     FolderCard(
@@ -770,13 +790,60 @@ fun DocumentsScreen(
                                                 )
                                             }
                                         },
-                                        onShareClick = {
-                                            DocumentShareManager.shareDocument(
+                                        onPreviewPdfClick = {
+                                            if (onOpenPdfViewer != null) {
+                                                onOpenPdfViewer(document.id)
+                                            } else {
+                                                DocumentShareManager.openDocumentWithFallback(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    mimeType = document.mimeType,
+                                                    displayName = document.displayName
+                                                )
+                                            }
+                                        },
+                                        onSendEmailClick = {
+                                            DocumentActionHelper.sendEmail(
                                                 context = context,
                                                 uriString = document.uriString,
                                                 mimeType = document.mimeType,
                                                 displayName = document.displayName
                                             )
+                                        },
+                                        onPrintClick = {
+                                            DocumentActionHelper.printDocument(
+                                                context = context,
+                                                uriString = document.uriString,
+                                                displayName = document.displayName
+                                            )
+                                        },
+                                        onSaveToGalleryClick = {
+                                            scope.launch {
+                                                DocumentActionHelper.saveToGallery(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    displayName = document.displayName
+                                                )
+                                            }
+                                        },
+                                        onSaveToStorageClick = {
+                                            scope.launch {
+                                                DocumentActionHelper.saveToStorage(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    displayName = document.displayName,
+                                                    mimeType = document.mimeType
+                                                )
+                                            }
+                                        },
+                                        onResizeClick = {
+                                            docToResize = document
+                                        },
+                                        onShareClick = {
+                                            docToShareFormat = document
+                                        },
+                                        onConvertClick = {
+                                            docToConvert = document
                                         },
                                         onRenameClick = {
                                             docToRename = document
@@ -1377,14 +1444,61 @@ fun DocumentsScreen(
                                                             )
                                                         }
                                                     },
-                                                    onShareClick = {
-                                                        DocumentShareManager.shareDocument(
-                                                            context = context,
-                                                            uriString = document.uriString,
-                                                            mimeType = document.mimeType,
-                                                            displayName = document.displayName
-                                                        )
-                                                    },
+                                                    onPreviewPdfClick = {
+                                            if (onOpenPdfViewer != null) {
+                                                onOpenPdfViewer(document.id)
+                                            } else {
+                                                DocumentShareManager.openDocumentWithFallback(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    mimeType = document.mimeType,
+                                                    displayName = document.displayName
+                                                )
+                                            }
+                                        },
+                                        onSendEmailClick = {
+                                            DocumentActionHelper.sendEmail(
+                                                context = context,
+                                                uriString = document.uriString,
+                                                mimeType = document.mimeType,
+                                                displayName = document.displayName
+                                            )
+                                        },
+                                        onPrintClick = {
+                                            DocumentActionHelper.printDocument(
+                                                context = context,
+                                                uriString = document.uriString,
+                                                displayName = document.displayName
+                                            )
+                                        },
+                                        onSaveToGalleryClick = {
+                                            scope.launch {
+                                                DocumentActionHelper.saveToGallery(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    displayName = document.displayName
+                                                )
+                                            }
+                                        },
+                                        onSaveToStorageClick = {
+                                            scope.launch {
+                                                DocumentActionHelper.saveToStorage(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    displayName = document.displayName,
+                                                    mimeType = document.mimeType
+                                                )
+                                            }
+                                        },
+                                        onResizeClick = {
+                                            docToResize = document
+                                        },
+                                        onShareClick = {
+                                            docToShareFormat = document
+                                        },
+                                        onConvertClick = {
+                                            docToConvert = document
+                                        },
                                                     onRenameClick = {
                                                         docToRename = document
                                                         renameInput = document.displayName
@@ -1415,7 +1529,56 @@ fun DocumentsScreen(
                                             onToggleSelection = { viewModel.toggleSelection(document.id) },
                                             onFavoriteClick = { viewModel.toggleFavorite(document.id, document.isFavorite) },
                                             onOpenClick = {},
-                                            onShareClick = {},
+                                            onPreviewPdfClick = {
+                                            if (onOpenPdfViewer != null) {
+                                                onOpenPdfViewer(document.id)
+                                            } else {
+                                                DocumentShareManager.openDocumentWithFallback(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    mimeType = document.mimeType,
+                                                    displayName = document.displayName
+                                                )
+                                            }
+                                        },
+                                        onSendEmailClick = {
+                                            DocumentActionHelper.sendEmail(
+                                                context = context,
+                                                uriString = document.uriString,
+                                                mimeType = document.mimeType,
+                                                displayName = document.displayName
+                                            )
+                                        },
+                                        onPrintClick = {
+                                            DocumentActionHelper.printDocument(
+                                                context = context,
+                                                uriString = document.uriString,
+                                                displayName = document.displayName
+                                            )
+                                        },
+                                        onSaveToGalleryClick = {
+                                            scope.launch {
+                                                DocumentActionHelper.saveToGallery(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    displayName = document.displayName
+                                                )
+                                            }
+                                        },
+                                        onSaveToStorageClick = {
+                                            scope.launch {
+                                                DocumentActionHelper.saveToStorage(
+                                                    context = context,
+                                                    uriString = document.uriString,
+                                                    displayName = document.displayName,
+                                                    mimeType = document.mimeType
+                                                )
+                                            }
+                                        },
+                                        onResizeClick = {
+                                            docToResize = document
+                                        },
+                                        onShareClick = {},
                                             onRenameClick = {},
                                             onDeleteClick = {}
                                         )
@@ -1991,6 +2154,81 @@ fun DocumentsScreen(
                 onDismiss = { showShareExportSheet = false }
             )
         }
+
+        // Dedicated Document Resize / Target Size Compressor Sheet
+            if (docToShareFormat != null) {
+        ShareFormatDialog(
+            document = docToShareFormat!!,
+            onDismiss = { docToShareFormat = null },
+            onSelectFormat = { format ->
+                val doc = docToShareFormat ?: return@ShareFormatDialog
+                docToShareFormat = null
+                scope.launch {
+                    val file = DocumentFormatConverter.prepareShareFile(context, doc, format)
+                    if (file != null) {
+                        DocumentShareManager.shareDocument(
+                            context = context,
+                            uriString = file.absolutePath,
+                            mimeType = format.mimeType,
+                            displayName = file.name
+                        )
+                    } else {
+                        Toast.makeText(context, "Could not prepare file for sharing", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (docToConvert != null) {
+        ConvertToDialog(
+            document = docToConvert!!,
+            onDismiss = { docToConvert = null },
+            onSelectFormat = { format ->
+                val doc = docToConvert ?: return@ConvertToDialog
+                docToConvert = null
+                scope.launch {
+                    Toast.makeText(context, "Converting document to ${format.extension.uppercase()}...", Toast.LENGTH_SHORT).show()
+                    val result = DocumentFormatConverter.convertAndSaveInSameFolder(
+                        context = context,
+                        document = doc,
+                        targetFormat = format,
+                        documentImporter = viewModel.documentImporterInstance
+                    )
+                    when (result) {
+                        is com.zenvora.app.data.local.storage.ImportResult.Success -> {
+                            Toast.makeText(context, "✓ Converted and saved in same folder!", Toast.LENGTH_LONG).show()
+                        }
+                        is com.zenvora.app.data.local.storage.ImportResult.Error -> {
+                            Toast.makeText(context, "Conversion failed: ${result.message}", Toast.LENGTH_LONG).show()
+                        }
+                        else -> {}
+                    }
+                }
+            }
+        )
+    }
+
+    if (docToResize != null) {
+            val targetDoc = docToResize!!
+            val resolvedFile = remember(targetDoc.id) {
+                DocumentActionHelper.resolveLocalFile(context, targetDoc.uriString, targetDoc.displayName)
+            }
+            if (resolvedFile != null && resolvedFile.exists()) {
+                DocumentResizeBottomSheet(
+                    file = resolvedFile,
+                    displayName = targetDoc.displayName,
+                    onDismissRequest = { docToResize = null },
+                    onSaveToLibrary = { compressedFile ->
+                        viewModel.registerNewDocument(compressedFile, targetDoc.mimeType, compressedFile.name)
+                        docToResize = null
+                    }
+                )
+            } else {
+                Toast.makeText(context, "Cannot read file for resizing", Toast.LENGTH_SHORT).show()
+                docToResize = null
+            }
+        }
     }
 }
 }
@@ -2232,7 +2470,14 @@ private fun RefinedDocumentCard(
     onToggleSelection: () -> Unit = {},
     onFavoriteClick: () -> Unit,
     onOpenClick: () -> Unit,
+    onPreviewPdfClick: (() -> Unit)? = null,
+    onSendEmailClick: (() -> Unit)? = null,
+    onPrintClick: (() -> Unit)? = null,
+    onSaveToGalleryClick: (() -> Unit)? = null,
+    onSaveToStorageClick: (() -> Unit)? = null,
+    onResizeClick: (() -> Unit)? = null,
     onShareClick: () -> Unit,
+    onConvertClick: (() -> Unit)? = null,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onMoveToFolderClick: (() -> Unit)? = null,
@@ -2343,13 +2588,13 @@ private fun RefinedDocumentCard(
                                     onDismissRequest = { showMenu = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Open", fontSize = 13.sp) },
+                                        text = { Text("PDF Preview", fontSize = 13.sp) },
                                         leadingIcon = {
-                                            Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
                                         },
                                         onClick = {
                                             showMenu = false
-                                            onOpenClick()
+                                            if (onPreviewPdfClick != null) onPreviewPdfClick() else onOpenClick()
                                         }
                                     )
                                     DropdownMenuItem(
@@ -2362,6 +2607,55 @@ private fun RefinedDocumentCard(
                                             onShareClick()
                                         }
                                     )
+
+                                    if (onPrintClick != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Print", fontSize = 13.sp) },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Print, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onPrintClick()
+                                            }
+                                        )
+                                    }
+                                    if (onSaveToGalleryClick != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Save to Gallery", fontSize = 13.sp) },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Image, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onSaveToGalleryClick()
+                                            }
+                                        )
+                                    }
+                                    if (onSaveToStorageClick != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Save to storage", fontSize = 13.sp) },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Download, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onSaveToStorageClick()
+                                            }
+                                        )
+                                    }
+                                    if (onResizeClick != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Resize / Compress", fontSize = 13.sp) },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.AspectRatio, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onResizeClick()
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text("Rename", fontSize = 13.sp) },
                                         leadingIcon = {

@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
+import com.zenvora.app.presentation.tools.DocumentResizeBottomSheet
 import com.zenvora.app.presentation.pdfviewer.SignatureCaptureDialog
 import com.zenvora.app.presentation.pdfviewer.PdfSignaturePlacementDialog
 import com.zenvora.app.presentation.pdfviewer.PdfStampDialog
@@ -140,6 +142,7 @@ fun PdfPageGalleryScreen(
     var showSignaturePlacementDialog by remember { mutableStateOf(false) }
     var showStampDialog by remember { mutableStateOf(false) }
     var showWatermarkDialog by remember { mutableStateOf(false) }
+    var showResizeBottomSheet by remember { mutableStateOf(false) }
 
     // Intercept back button when in single page preview or selection mode
     BackHandler {
@@ -295,28 +298,6 @@ fun PdfPageGalleryScreen(
                                 )
                             }
 
-                            // Stamp Action in Header
-                            IconButton(
-                                onClick = { showStampDialog = true }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Approval,
-                                    contentDescription = "Stamp Selected Pages",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            // Watermark Action in Header
-                            IconButton(
-                                onClick = { showWatermarkDialog = true }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.BrandingWatermark,
-                                    contentDescription = "Watermark Selected Pages",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
                             // Delete Action in Header
                             IconButton(
                                 onClick = {
@@ -352,6 +333,34 @@ fun PdfPageGalleryScreen(
                             )
                         }
                     } else {
+                        if (state.isImageDocument) {
+                            Button(
+                                onClick = {
+                                    viewModel.convertImageToPdf(context) { newDocId ->
+                                        Toast.makeText(context, "Converted to PDF successfully!", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier.padding(end = 6.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "To PDF",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, color = Color.White)
+                                )
+                            }
+                        }
+
+
+
                         // Toggle Selection Mode
                         OutlinedButton(
                             onClick = { viewModel.toggleSelectionMode() },
@@ -711,6 +720,20 @@ fun PdfPageGalleryScreen(
                         viewModel.clearSelection()
                         viewModel.loadDocumentAndPages()
                         Toast.makeText(context, "Watermark applied to PDF", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+
+        // 4f. Document Resize / Target Size Compressor Bottom Sheet
+        if (showResizeBottomSheet) {
+            viewModel.getResolvedPdfFile()?.let { file ->
+                DocumentResizeBottomSheet(
+                    file = file,
+                    displayName = state.document?.displayName ?: file.name,
+                    onDismissRequest = { showResizeBottomSheet = false },
+                    onSaveToLibrary = { _ ->
+                        viewModel.loadDocumentAndPages()
                     }
                 )
             }

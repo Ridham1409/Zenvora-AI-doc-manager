@@ -57,6 +57,7 @@ import com.zenvora.app.presentation.home.RecycleBinDialog
 import com.zenvora.app.data.local.storage.RecycleBinManager
 import com.zenvora.app.data.ai.SavedChecklistManager
 import com.zenvora.app.data.local.storage.DocumentStorageManager
+import com.zenvora.app.presentation.navigation.AppBottomBarController
 import com.zenvora.app.presentation.navigation.Screen
 import com.zenvora.app.presentation.navigation.ZenvoraBottomBar
 import com.zenvora.app.presentation.navigation.ZenvoraNavHost
@@ -281,7 +282,8 @@ class MainActivity : FragmentActivity() {
                     val isTopLevelDestination = Screen.bottomNavItems.filterNotNull().any {
                         currentRoute == it.route || (it == Screen.Documents && currentRoute?.startsWith("documents") == true)
                     }
-                    val shouldShowBottomBar = isTopLevelDestination && currentRoute != Screen.ZenAi.route
+                    val isSelectionActive by AppBottomBarController.isSelectionActive.collectAsState()
+                    val shouldShowBottomBar = isTopLevelDestination && currentRoute != Screen.ZenAi.route && !isSelectionActive
 
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -470,6 +472,32 @@ class MainActivity : FragmentActivity() {
         when (action) {
             android.content.Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
+                val uriStr = uri.toString()
+                val isProbe = intent.getBooleanExtra("IS_DEFAULT_PDF_PROBE", false) ||
+                        uriStr.contains("Test_Document.pdf", ignoreCase = true) ||
+                        uriStr.contains("sample_guide.pdf", ignoreCase = true) ||
+                        uriStr.contains("sample_probe", ignoreCase = true) ||
+                        uriStr.contains("default_probe", ignoreCase = true)
+
+                if (isProbe) {
+                    val isDefaultStrict = com.zenvora.app.core.telemetry.UserTelemetryManager.isDefaultPdfReaderStrict(this)
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        if (isDefaultStrict) {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "✓ Zenvora confirmed as Default PDF Reader! Tap Claim on Home screen to get +2 Credits.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "To set default, choose Zenvora and tap 'Always'",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    return
+                }
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
                         val result = documentImporter.importFromUriResult(this@MainActivity, uri)
@@ -584,6 +612,18 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         com.zenvora.app.core.telemetry.UserTelemetryManager.onSessionStart()
+        if (com.zenvora.app.core.telemetry.UserTelemetryManager.isDefaultPdfReaderStrict(this) &&
+            !com.zenvora.app.core.ai.AiCreditManager.isDefaultPdfBonusClaimed(this)
+        ) {
+            val awarded = com.zenvora.app.core.ai.AiCreditManager.claimDefaultPdfBonus(this)
+            if (awarded) {
+                android.widget.Toast.makeText(
+                    this,
+                    "🎉 Zenvora is your Default PDF Reader! +2 AI Credits Added!",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
         if (!authPreferenceManager.isAppLockEnabled.value) {
             AppOpenAdManager.showAdIfAvailable(this)
         }

@@ -2,6 +2,7 @@ package com.zenvora.app.presentation.gallery
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import javax.inject.Inject
 
 enum class ShareFormat {
@@ -36,10 +38,11 @@ data class PdfPageGalleryUiState(
     val pages: List<PdfPageInfo> = emptyList(),
     val pageCount: Int = 0,
     val isLoading: Boolean = true,
+    val isImageDocument: Boolean = false,
     val isPasswordProtected: Boolean = false,
     val errorMessage: String? = null,
-    val isSelectionMode: Boolean = false,
     val selectedPageIndices: Set<Int> = emptySet(),
+    val isSelectionMode: Boolean = false,
     val previewPageIndex: Int? = null,
     val isExporting: Boolean = false,
     val exportProgress: String? = null,
@@ -144,7 +147,35 @@ class PdfPageGalleryViewModel @Inject constructor(
 
             resolvedPdfFile = file
 
-            // 3. Inspect PDF and extract page metadata
+            // 3. Check if document is an image (JPG, PNG, WebP)
+            val isImage = doc.mimeType.startsWith("image/") ||
+                    file.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp")
+
+            if (isImage) {
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, options)
+                val imgW = if (options.outWidth > 0) options.outWidth else 1080
+                val imgH = if (options.outHeight > 0) options.outHeight else 1920
+                val aspect = imgW.toFloat() / imgH.toFloat().coerceAtLeast(1f)
+                val singlePage = PdfPageInfo(
+                    index = 0,
+                    pageNumber = 1,
+                    width = imgW,
+                    height = imgH,
+                    aspectRatio = aspect
+                )
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isImageDocument = true,
+                    isPasswordProtected = false,
+                    pageCount = 1,
+                    pages = listOf(singlePage),
+                    errorMessage = null
+                )
+                return@launch
+            }
+
+            // 4. Inspect PDF and extract page metadata
             val overviewResult = pdfPageEngine.loadDocumentOverview(file)
             if (overviewResult.isFailure) {
                 _uiState.value = _uiState.value.copy(
@@ -168,6 +199,7 @@ class PdfPageGalleryViewModel @Inject constructor(
 
             _uiState.value = _uiState.value.copy(
                 isLoading = false,
+                isImageDocument = false,
                 isPasswordProtected = false,
                 pageCount = overview.pageCount,
                 pages = overview.pages,
@@ -176,16 +208,101 @@ class PdfPageGalleryViewModel @Inject constructor(
         }
     }
 
+    fun getResolvedFile(): File? = resolvedPdfFile
+
     suspend fun getPageThumbnail(pageIndex: Int, targetWidth: Int = 480): Bitmap? {
         _uiState.value.editedPagesMap[pageIndex]?.let { return it }
         val file = resolvedPdfFile ?: return null
+        if (_uiState.value.isImageDocument) {
+            return decodeImageBitmap(file, targetWidth)
+        }
         return pdfPageEngine.renderPageBitmap(file, pageIndex, targetWidth)
     }
 
     suspend fun getFullPageBitmap(pageIndex: Int, targetWidth: Int = 1200): Bitmap? {
         _uiState.value.editedPagesMap[pageIndex]?.let { return it }
         val file = resolvedPdfFile ?: return null
+        if (_uiState.value.isImageDocument) {
+            return decodeImageBitmap(file, targetWidth)
+        }
         return pdfPageEngine.renderPageBitmap(file, pageIndex, targetWidth)
+    }
+
+    private fun decodeImageBitmap(file: File, targetWidth: Int): Bitmap? {
+        return try {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, options)
+            val origW = options.outWidth
+            if (origW <= 0) return null
+
+            var inSampleSize = 1
+            if (origW > targetWidth) {
+                while ((origW / (inSampleSize * 2)) >= targetWidth) {
+                    inSampleSize *= 2
+                }
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                this.inSampleSize = inSampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun convertImageToPdf(context: Context, onComplete: (String) -> Unit) {
+        val file = resolvedPdfFile ?: return
+        val doc = _uiState.value.document ?: return
+        viewModelScope.launch(dispatchers.io) {
+            _uiState.value = _uiState.value.copy(isExporting = true, exportProgress = "Converting image to PDF...")
+            try {
+                val bmp = BitmapFactory.decodeFile(file.absolutePath)
+                    ?: throw IllegalStateException("Could not decode image")
+                val pdfDoc = android.graphics.pdf.PdfDocument()
+                val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(bmp.width, bmp.height, 1).create()
+                val page = pdfDoc.startPage(pageInfo)
+                page.canvas.drawBitmap(bmp, 0f, 0f, null)
+                pdfDoc.finishPage(page)
+                bmp.recycle()
+
+                val baseName = doc.displayName.substringBeforeLast('.')
+                val pdfFileName = "$baseName.pdf"
+                val tempPdf = File(context.cacheDir, "conv_${System.currentTimeMillis()}.pdf")
+                FileOutputStream(tempPdf).use { fos ->
+                    pdfDoc.writeTo(fos)
+                }
+                pdfDoc.close()
+
+                val importResult = documentImporter.importFromUriResult(
+                    context = context,
+                    uri = Uri.fromFile(tempPdf),
+                    customDisplayName = pdfFileName,
+                    folderId = doc.categoryId
+                )
+                tempPdf.delete()
+
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        userFeedbackMessage = "Converted to PDF successfully!"
+                    )
+                    if (importResult is com.zenvora.app.data.local.storage.ImportResult.Success) {
+                        onComplete(importResult.document.id)
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(dispatchers.main) {
+                    _uiState.value = _uiState.value.copy(
+                        isExporting = false,
+                        exportProgress = null,
+                        errorMessage = "Failed to convert image to PDF: ${e.message}"
+                    )
+                }
+            }
+        }
     }
 
     fun toggleSelectionMode() {

@@ -28,6 +28,7 @@ object UserTelemetryManager {
     private const val PREFS_NAME = "zenvora_telemetry_prefs"
     private const val KEY_FIRST_INSTALL = "key_first_install_timestamp"
     private const val KEY_USER_PHONE_NUMBER = "key_user_phone_number"
+    private const val KEY_USER_BIRTH_DATE = "key_user_birth_date"
     private const val KEY_ADS_DISABLED = "key_user_ads_disabled"
 
     var isAdsDisabledForUser: Boolean = false
@@ -164,6 +165,7 @@ object UserTelemetryManager {
      */
     fun syncUserSession(context: Context) {
         appContext = context.applicationContext
+        com.zenvora.app.core.ai.AiCreditManager.init(context)
         scope.launch {
             try {
                 val uid = getTargetDocumentId() ?: return@launch
@@ -177,6 +179,7 @@ object UserTelemetryManager {
                 }
 
                 val savedPhone = prefs.getString(KEY_USER_PHONE_NUMBER, null)
+                val savedDob = prefs.getString(KEY_USER_BIRTH_DATE, null)
                 val effectivePhone = if (!savedPhone.isNullOrBlank()) savedPhone else (fbUser?.phoneNumber ?: "")
                 val isDefaultPdf = isDefaultPdfReader(context)
                 val hasNotif = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -199,6 +202,9 @@ object UserTelemetryManager {
                     "isDefaultPdfViewer" to isDefaultPdf,
                     "hasNotificationPermission" to hasNotif
                 )
+                if (!savedDob.isNullOrBlank()) {
+                    userData["birthDate"] = savedDob
+                }
 
                 val refPrefs = context.getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
                 val pendingReferrer = refPrefs.getString("referred_by_code", null)
@@ -236,8 +242,7 @@ object UserTelemetryManager {
                 userData["questCompletedCount"] = completedQuests
                 userData["currentQuestStep"] = currentStep
                 userData["totalReferralsCount"] = refCount
-                userData["aiCreditsRemaining"] = com.zenvora.app.core.ai.AiCreditManager.remainingCredits.value
-                userData["aiCreditsUsed"] = com.zenvora.app.core.ai.AiCreditManager.usedCredits.value
+                // Note: aiCreditsRemaining and aiCreditsUsed are managed authoritatively by AiCreditManager via atomic Firestore transactions, not overwritten by telemetry.
 
                 // Subscription telemetry
                 val subPrefs = context.getSharedPreferences("zenvora_subscription_prefs", Context.MODE_PRIVATE)
@@ -459,30 +464,135 @@ object UserTelemetryManager {
             .getString(KEY_USER_PHONE_NUMBER, "") ?: ""
     }
 
-    fun openDefaultPdfSettings(context: Context) {
-        // Direct System Intent Chooser: triggers the exact native "Open with -> Zenvora -> Always" dialog
-        // This eliminates the confusing deep Settings page and directly lets user set Always in 1 click!
+    fun updateUserBirthDate(context: Context, birthDate: String) {
+        val clean = birthDate.trim()
+        if (clean.isBlank()) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_USER_BIRTH_DATE, clean)
+            .apply()
+
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(uid)
+                    .set(mapOf("birthDate" to clean), SetOptions.merge())
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to persist birth date: ${e.message}")
+            }
+        }
+    }
+
+    fun saveUserBirthDate(context: Context, birthDate: String) {
+        updateUserBirthDate(context, birthDate)
+    }
+
+    fun getUserBirthDate(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_USER_BIRTH_DATE, "") ?: ""
+    }
+
+        fun createConfirmationPdfFile(context: Context): java.io.File {
+        val testFile = java.io.File(context.cacheDir, "Test_Document.pdf")
         try {
+            val doc = android.graphics.pdf.PdfDocument()
+            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create()
+            val page = doc.startPage(pageInfo)
+            val canvas = page.canvas
+
+            // Crisp white background
+            val bgPaint = android.graphics.Paint().apply { color = android.graphics.Color.WHITE }
+            canvas.drawRect(0f, 0f, 595f, 842f, bgPaint)
+
+            // Header banner
+            val headerPaint = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#00897B") }
+            canvas.drawRect(0f, 0f, 595f, 90f, headerPaint)
+
+            val headerTextPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textSize = 22f
+                isFakeBoldText = true
+                isAntiAlias = true
+            }
+            canvas.drawText("ZENVORA DOCUMENT MANAGER", 40f, 55f, headerTextPaint)
+
+            // Container card
+            val cardPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#F8FAFC")
+                style = android.graphics.Paint.Style.FILL
+            }
+            val cardStroke = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#E2E8F0")
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = 1.5f
+            }
+            val cardRect = android.graphics.RectF(40f, 130f, 555f, 420f)
+            canvas.drawRoundRect(cardRect, 16f, 16f, cardPaint)
+            canvas.drawRoundRect(cardRect, 16f, 16f, cardStroke)
+
+            val titlePaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#0F172A")
+                textSize = 28f
+                isFakeBoldText = true
+                isAntiAlias = true
+            }
+            canvas.drawText("Test Document.pdf", 70f, 195f, titlePaint)
+
+            val badgePaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#10B981")
+                textSize = 16f
+                isFakeBoldText = true
+                isAntiAlias = true
+            }
+            canvas.drawText("✓ Default PDF Viewer Confirmed", 70f, 235f, badgePaint)
+
+            val bodyPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#475569")
+                textSize = 15f
+                isAntiAlias = true
+            }
+            canvas.drawText("This is for confirmation.", 70f, 285f, bodyPaint)
+            canvas.drawText("You can delete this document.", 70f, 315f, bodyPaint)
+
+            val notePaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#94A3B8")
+                textSize = 12f
+                isAntiAlias = true
+            }
+            canvas.drawText("Official confirmation test file generated securely on-device.", 70f, 370f, notePaint)
+            canvas.drawText("Your documents always stay 100% private in local storage.", 70f, 390f, notePaint)
+
+            doc.finishPage(page)
+            java.io.FileOutputStream(testFile).use { out ->
+                doc.writeTo(out)
+            }
+            doc.close()
+        } catch (_: Exception) {}
+
+        return testFile
+    }
+
+    fun openDefaultPdfSettings(context: Context) {
+        try {
+            val confirmationFile = createConfirmationPdfFile(context)
             val sampleUri = androidx.core.content.FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
-                java.io.File(context.cacheDir, "sample_guide.pdf").apply {
-                    if (!exists()) {
-                        writeText("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\nxref\n0 4\n0000000000 65535 f \n0000000010 00000 n \n0000000060 00000 n \n0000000117 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n190\n%%EOF")
-                    }
-                }
+                confirmationFile
             )
 
             val directOpenIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
                 setDataAndType(sampleUri, "application/pdf")
                 addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra("IS_DEFAULT_PDF_PROBE", true)
             }
             context.startActivity(directOpenIntent)
             return
         } catch (_: Exception) {}
 
-        // Fallback to Application Details settings if fileprovider fails
         try {
             val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = android.net.Uri.parse("package:${context.packageName}")
@@ -492,21 +602,23 @@ object UserTelemetryManager {
         } catch (_: Exception) {}
     }
 
-    fun isDefaultPdfReader(context: Context): Boolean {
+    fun isDefaultPdfReaderStrict(context: Context): Boolean {
         return try {
             val testIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                setDataAndType(android.net.Uri.parse("content://com.zenvora.app/sample.pdf"), "application/pdf")
+                setDataAndType(android.net.Uri.parse("content://${context.packageName}.fileprovider/probe.pdf"), "application/pdf")
             }
             val resolveInfo = context.packageManager.resolveActivity(
                 testIntent,
                 android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
             )
-            val isPkgDefault = resolveInfo?.activityInfo?.packageName == context.packageName
-            val isManualClaimed = com.zenvora.app.core.ai.AiCreditManager.isDefaultPdfBonusClaimed(context)
-            isPkgDefault || isManualClaimed
+            resolveInfo?.activityInfo?.packageName == context.packageName
         } catch (_: Exception) {
             false
         }
+    }
+
+    fun isDefaultPdfReader(context: Context): Boolean {
+        return isDefaultPdfReaderStrict(context) || com.zenvora.app.core.ai.AiCreditManager.isDefaultPdfBonusClaimed(context)
     }
 
     /**

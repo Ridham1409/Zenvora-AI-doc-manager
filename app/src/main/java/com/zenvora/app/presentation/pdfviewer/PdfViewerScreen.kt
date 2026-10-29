@@ -69,6 +69,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.horizontalScroll
@@ -82,6 +83,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.zenvora.app.presentation.ai.ZenAiChatSheet
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCut
@@ -253,6 +257,9 @@ fun PdfViewerScreen(
             viewModel.extractOcr(context)
         }
     }
+    var isTextSelectMode by remember { mutableStateOf(false) }
+    var selectedPageForText by remember { mutableStateOf<Int?>(null) }
+    var showFullDocumentTextSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showToolsBar by remember { mutableStateOf(false) }
 
@@ -340,6 +347,15 @@ fun PdfViewerScreen(
                                 )
                             }
 
+                            // 2b. Select & Copy Text Mode Toggle
+                            IconButton(onClick = { isTextSelectMode = !isTextSelectMode }) {
+                                Icon(
+                                    imageVector = Icons.Default.SelectAll,
+                                    contentDescription = "Select & Copy Text",
+                                    tint = if (isTextSelectMode) PrimaryAccent else MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+
                             // 3. Share Button
                             IconButton(
                                 onClick = {
@@ -407,6 +423,14 @@ fun PdfViewerScreen(
                                         onClick = {
                                             showMoreMenu = false
                                             viewModel.toggleFavorite()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (isTextSelectMode) "Exit Text Selection" else "Select & Copy Text") },
+                                        leadingIcon = { Icon(Icons.Default.SelectAll, contentDescription = null, tint = PrimaryAccent) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            isTextSelectMode = !isTextSelectMode
                                         }
                                     )
                                     DropdownMenuItem(
@@ -619,6 +643,7 @@ fun PdfViewerScreen(
                             var pivotX by remember { mutableFloatStateOf(0.5f) }
                             var pivotY by remember { mutableFloatStateOf(0.5f) }
                             val coroutineScope = rememberCoroutineScope()
+                            var zoomAnimJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
                             Box(
                                 modifier = Modifier
@@ -627,32 +652,60 @@ fun PdfViewerScreen(
                                     .pointerInput(Unit) {
                                         detectTapGestures(
                                             onDoubleTap = { tapOffset ->
-                                                coroutineScope.launch {
-                                                    val targetScale = if (docScale > 1.2f) 1f else 2.5f
-                                                    val anim = androidx.compose.animation.core.Animatable(docScale)
+                                                zoomAnimJob?.cancel()
+                                                zoomAnimJob = coroutineScope.launch {
+                                                    val startScale = docScale
                                                     val startOffsetX = docOffsetX
                                                     val startOffsetY = docOffsetY
-                                                    if (targetScale > 1.2f && size.width > 0 && size.height > 0) {
-                                                        pivotX = (tapOffset.x / size.width).coerceIn(0.1f, 0.9f)
-                                                        pivotY = (tapOffset.y / size.height).coerceIn(0.1f, 0.9f)
-                                                    }
-                                                    anim.animateTo(targetScale, androidx.compose.animation.core.tween(240)) {
-                                                        docScale = value
-                                                        if (value <= 1.05f) {
-                                                            docOffsetX = 0f
-                                                            docOffsetY = 0f
-                                                        } else {
-                                                            val ratio = (value - 1f) / (targetScale - 1f).coerceAtLeast(0.01f)
-                                                            docOffsetX = startOffsetX * ratio
-                                                            docOffsetY = startOffsetY * ratio
+
+                                                    if (docScale > 1.15f) {
+                                                        // Google Drive style zoom out: interpolate scale and offset back to 1f and centered
+                                                        val targetScale = 1f
+                                                        val targetOffsetX = 0f
+                                                        val targetOffsetY = 0f
+
+                                                        val anim = androidx.compose.animation.core.Animatable(0f)
+                                                        anim.animateTo(
+                                                            targetValue = 1f,
+                                                            animationSpec = androidx.compose.animation.core.tween(
+                                                                durationMillis = 220,
+                                                                easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                                            )
+                                                        ) {
+                                                            val p = value
+                                                            docScale = androidx.compose.ui.util.lerp(startScale, targetScale, p)
+                                                            docOffsetX = androidx.compose.ui.util.lerp(startOffsetX, targetOffsetX, p)
+                                                            docOffsetY = androidx.compose.ui.util.lerp(startOffsetY, targetOffsetY, p)
                                                         }
-                                                    }
-                                                    docScale = targetScale
-                                                    if (targetScale <= 1.01f) {
+                                                        docScale = 1f
                                                         docOffsetX = 0f
                                                         docOffsetY = 0f
                                                         pivotX = 0.5f
                                                         pivotY = 0.5f
+                                                    } else {
+                                                        // Google Drive style zoom in: center pivot on tap location, smoothly scale to 2.4f
+                                                        if (size.width > 0 && size.height > 0) {
+                                                            pivotX = (tapOffset.x / size.width).coerceIn(0.05f, 0.95f)
+                                                            pivotY = (tapOffset.y / size.height).coerceIn(0.05f, 0.95f)
+                                                        }
+                                                        val targetScale = 2.4f
+                                                        val targetOffsetX = 0f
+                                                        val targetOffsetY = 0f
+
+                                                        val anim = androidx.compose.animation.core.Animatable(0f)
+                                                        anim.animateTo(
+                                                            targetValue = 1f,
+                                                            animationSpec = androidx.compose.animation.core.tween(
+                                                                durationMillis = 220,
+                                                                easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                                            )
+                                                        ) {
+                                                            val p = value
+                                                            docScale = androidx.compose.ui.util.lerp(startScale, targetScale, p)
+                                                            docOffsetX = androidx.compose.ui.util.lerp(startOffsetX, targetOffsetX, p)
+                                                            docOffsetY = androidx.compose.ui.util.lerp(startOffsetY, targetOffsetY, p)
+                                                        }
+                                                        docScale = targetScale
                                                     }
                                                 }
                                             }
@@ -743,6 +796,12 @@ fun PdfViewerScreen(
                                             pageIndex = pageIdx,
                                             targetWidthPx = screenWidthPx,
                                             loadPage = viewModel::getPageBitmap,
+                                            getPageText = viewModel::getPageText,
+                                            isTextSelectMode = isTextSelectMode,
+                                            onOpenTextSheet = { selectedPageForText = pageIdx },
+                                            onCopyPageText = { text ->
+                                                viewModel.copyTextToClipboard(context, text, "Page ${pageIdx + 1} Text")
+                                            },
                                             pageNumber = pageIdx + 1,
                                             totalPages = state.pageCount
                                         )
@@ -1177,6 +1236,86 @@ fun PdfViewerScreen(
                 )
             }
 
+            // Page-specific Selectable Text ModalBottomSheet
+            if (selectedPageForText != null) {
+                val pageIdx = selectedPageForText!!
+                val pageNum = pageIdx + 1
+                val textState = produceState(initialValue = "Extracting text...", key1 = pageIdx) {
+                    value = viewModel.getPageText(pageIdx)
+                }
+
+                ModalBottomSheet(
+                    onDismissRequest = { selectedPageForText = null }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.75f)
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .navigationBarsPadding()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Page $pageNum Text",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        viewModel.copyTextToClipboard(context, textState.value, "Page $pageNum Text")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Copy All")
+                                }
+                                IconButton(onClick = { selectedPageForText = null }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close")
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = "💡 Long press any word to select text, drag handles, or copy.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                .padding(12.dp)
+                        ) {
+                            androidx.compose.foundation.rememberScrollState().let { scrollState ->
+                                SelectionContainer(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(scrollState)
+                                ) {
+                                    Text(
+                                        text = if (textState.value.isNotBlank()) textState.value else "No readable text detected on this page.",
+                                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Converted Images Collection Viewer Bottom Sheet
             if (state.convertedImages.isNotEmpty()) {
                 val convertedSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1485,6 +1624,10 @@ private fun PdfPageCard(
     pageIndex: Int,
     targetWidthPx: Int,
     loadPage: suspend (Int, Int) -> Bitmap?,
+    getPageText: suspend (Int) -> String,
+    isTextSelectMode: Boolean,
+    onOpenTextSheet: () -> Unit,
+    onCopyPageText: (String) -> Unit,
     pageNumber: Int,
     totalPages: Int,
     modifier: Modifier = Modifier
@@ -1493,12 +1636,17 @@ private fun PdfPageCard(
         value = loadPage(pageIndex, targetWidthPx)
     }
 
+    val pageTextState = produceState(initialValue = "", key1 = pageIndex) {
+        if (isTextSelectMode) {
+            value = getPageText(pageIndex)
+        }
+    }
+
     val bitmap = bitmapState.value
-    // Maintain strict aspect ratio consistency between placeholder and rendered page to eliminate layout jumping
     val pageAspectRatio = if (bitmap != null && bitmap.height > 0) {
         bitmap.width.toFloat() / bitmap.height.toFloat()
     } else {
-        1f / 1.4142f // Standard ISO 216 / A4 document aspect ratio
+        1f / 1.4142f
     }
 
     Box(
@@ -1519,6 +1667,108 @@ private fun PdfPageCard(
                     .clip(RoundedCornerShape(12.dp)),
                 contentScale = ContentScale.FillWidth
             )
+
+            // Selectable Text Layer when Text Selection Mode is active
+            if (isTextSelectMode && pageTextState.value.isNotBlank()) {
+                Surface(
+                    color = Color.White.copy(alpha = 0.94f),
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Selectable Text • Page $pageNumber",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryAccent
+                                )
+                            )
+                            Surface(
+                                onClick = { onCopyPageText(pageTextState.value) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = PrimaryAccent.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, PrimaryAccent.copy(alpha = 0.3f))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = "Copy page text",
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Copy All",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PrimaryAccent
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SelectionContainer(
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Text(
+                                text = pageTextState.value,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = Color.Black,
+                                    lineHeight = 22.sp
+                                )
+                            )
+                        }
+                    }
+                }
+            } else if (!isTextSelectMode) {
+                // Subtle Quick Copy / Select Text pill in top-right of page card
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(8.dp),
+                    contentAlignment = Alignment.TopEnd
+                ) {
+                    Surface(
+                        onClick = onOpenTextSheet,
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.Black.copy(alpha = 0.55f),
+                        contentColor = Color.White
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = "Select or copy text",
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "Select Text",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
         } else {
             Box(
                 modifier = Modifier

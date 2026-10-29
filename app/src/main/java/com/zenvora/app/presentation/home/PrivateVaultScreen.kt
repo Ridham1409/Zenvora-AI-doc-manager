@@ -136,18 +136,27 @@ fun PrivateVaultScreen(
 
     val biometricAuthManager = remember { BiometricAuthManager(context) }
 
-    // Direct File Picker for adding documents straight to Private Vault
+    // Direct File Picker for adding documents straight to Private Vault (Multi-file selection enabled)
     val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri>? ->
+        if (!uris.isNullOrEmpty()) {
             isImporting = true
-            hiddenVaultManager.importDirectlyToVault(uri) { imported ->
-                isImporting = false
-                if (imported != null) {
-                    Toast.makeText(context, "Added to Private Vault", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "Failed to import document", Toast.LENGTH_SHORT).show()
+            val remaining = java.util.concurrent.atomic.AtomicInteger(uris.size)
+            val successCounter = java.util.concurrent.atomic.AtomicInteger(0)
+            uris.forEach { uri ->
+                hiddenVaultManager.importDirectlyToVault(uri) { imported ->
+                    if (imported != null) successCounter.incrementAndGet()
+                    if (remaining.decrementAndGet() == 0) {
+                        isImporting = false
+                        val count = successCounter.get()
+                        if (count > 0) {
+                            val msg = if (count == 1) "Added 1 document to Private Vault" else "Added $count documents to Private Vault"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Failed to import documents", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             }
         }

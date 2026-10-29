@@ -76,6 +76,9 @@ class PdfEditorViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(PdfEditorUiState())
     val uiState: StateFlow<PdfEditorUiState> = _uiState.asStateFlow()
 
+    fun getSourceFile(): File? = sourceFile
+    fun reloadDocument() { loadDocument() }
+
     private var sourceFile: File? = null
 
     init {

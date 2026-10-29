@@ -170,7 +170,7 @@ class ZenAiViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(
             inputText = "",
             isProcessing = true,
-            processingStatus = "Searching document library…"
+            processingStatus = if (documentContext != null) "Analyzing ${documentContext.displayName}…" else "Searching document library…"
         )
 
         viewModelScope.launch(dispatchers.io) {
@@ -184,7 +184,7 @@ class ZenAiViewModel @Inject constructor(
 
                 // Step 3: Reasoning & verifying
                 _uiState.value = _uiState.value.copy(processingStatus = "Reasoning & verifying document context…")
-                val response = retrievalEngine.query(queryToSend)
+                val response = retrievalEngine.query(queryToSend, scopedDocument = documentContext)
 
                 // Step 4: Synthesizing final response
                 _uiState.value = _uiState.value.copy(processingStatus = "Synthesizing answer…")

@@ -315,8 +315,8 @@ fun InteractiveCropDialog(
                                 (pTL + pBL) / 2f
                             )
                             for (ep in edgeCenters) {
-                                drawCircle(Color.White, radius = 6.dp.toPx(), center = ep)
-                                drawCircle(Color(0xFF00897B), radius = 4.dp.toPx(), center = ep)
+                                drawCircle(Color.White, radius = 8.dp.toPx(), center = ep)
+                                drawCircle(Color(0xFF00897B), radius = 5.5.dp.toPx(), center = ep)
                             }
                         }
 
@@ -338,12 +338,38 @@ fun InteractiveCropDialog(
                                             val dBR = hypot(touchNorm.x - br.x, touchNorm.y - br.y)
                                             val dBL = hypot(touchNorm.x - bl.x, touchNorm.y - bl.y)
 
-                                            val threshold = 0.14f
+                                            val edgeTop = (tl + tr) / 2f
+                                            val edgeRight = (tr + br) / 2f
+                                            val edgeBottom = (bl + br) / 2f
+                                            val edgeLeft = (tl + bl) / 2f
+
+                                            val dTop = hypot(touchNorm.x - edgeTop.x, touchNorm.y - edgeTop.y)
+                                            val dRight = hypot(touchNorm.x - edgeRight.x, touchNorm.y - edgeRight.y)
+                                            val dBottom = hypot(touchNorm.x - edgeBottom.x, touchNorm.y - edgeBottom.y)
+                                            val dLeft = hypot(touchNorm.x - edgeLeft.x, touchNorm.y - edgeLeft.y)
+
+                                            val cornerThreshold = 0.12f
+                                            val edgeThreshold = 0.11f
+                                            val minCornerDist = minOf(dTL, dTR, dBR, dBL)
+                                            val minEdgeDist = minOf(dTop, dRight, dBottom, dLeft)
+
                                             activeHandle = when {
-                                                dTL < threshold && dTL <= minOf(dTR, dBR, dBL) -> "TL"
-                                                dTR < threshold && dTR <= minOf(dTL, dBR, dBL) -> "TR"
-                                                dBR < threshold && dBR <= minOf(dTL, dTR, dBL) -> "BR"
-                                                dBL < threshold -> "BL"
+                                                minCornerDist < cornerThreshold && minCornerDist <= minEdgeDist -> {
+                                                    when (minCornerDist) {
+                                                        dTL -> "TL"
+                                                        dTR -> "TR"
+                                                        dBR -> "BR"
+                                                        else -> "BL"
+                                                    }
+                                                }
+                                                minEdgeDist < edgeThreshold -> {
+                                                    when (minEdgeDist) {
+                                                        dTop -> "EDGE_TOP"
+                                                        dRight -> "EDGE_RIGHT"
+                                                        dBottom -> "EDGE_BOTTOM"
+                                                        else -> "EDGE_LEFT"
+                                                    }
+                                                }
                                                 else -> "PAN"
                                             }
                                         },
@@ -366,6 +392,30 @@ fun InteractiveCropDialog(
                                                 }
                                                 "BL" -> {
                                                     bl = Offset((bl.x + dx).coerceIn(0f, br.x - 0.08f), (bl.y + dy).coerceIn(tl.y + 0.08f, 1f))
+                                                }
+                                                "EDGE_TOP" -> {
+                                                    val safeDy = dy.coerceIn(-minOf(tl.y, tr.y), minOf(bl.y - tl.y, br.y - tr.y) - 0.05f)
+                                                    val safeDx = dx.coerceIn(-minOf(tl.x, tr.x), 1f - maxOf(tl.x, tr.x))
+                                                    tl = Offset(tl.x + safeDx, tl.y + safeDy)
+                                                    tr = Offset(tr.x + safeDx, tr.y + safeDy)
+                                                }
+                                                "EDGE_BOTTOM" -> {
+                                                    val safeDy = dy.coerceIn(-(minOf(bl.y - tl.y, br.y - tr.y) - 0.05f), 1f - maxOf(bl.y, br.y))
+                                                    val safeDx = dx.coerceIn(-minOf(bl.x, br.x), 1f - maxOf(bl.x, br.x))
+                                                    bl = Offset(bl.x + safeDx, bl.y + safeDy)
+                                                    br = Offset(br.x + safeDx, br.y + safeDy)
+                                                }
+                                                "EDGE_LEFT" -> {
+                                                    val safeDx = dx.coerceIn(-minOf(tl.x, bl.x), minOf(tr.x - tl.x, br.x - bl.x) - 0.05f)
+                                                    val safeDy = dy.coerceIn(-minOf(tl.y, bl.y), 1f - maxOf(tl.y, bl.y))
+                                                    tl = Offset(tl.x + safeDx, tl.y + safeDy)
+                                                    bl = Offset(bl.x + safeDx, bl.y + safeDy)
+                                                }
+                                                "EDGE_RIGHT" -> {
+                                                    val safeDx = dx.coerceIn(-(minOf(tr.x - tl.x, br.x - bl.x) - 0.05f), 1f - maxOf(tr.x, br.x))
+                                                    val safeDy = dy.coerceIn(-minOf(tr.y, br.y), 1f - maxOf(tr.y, br.y))
+                                                    tr = Offset(tr.x + safeDx, tr.y + safeDy)
+                                                    br = Offset(br.x + safeDx, br.y + safeDy)
                                                 }
                                                 "PAN" -> {
                                                     // Move all 4 corners together

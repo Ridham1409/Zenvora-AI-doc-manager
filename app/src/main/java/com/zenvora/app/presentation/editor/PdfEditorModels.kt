@@ -16,7 +16,8 @@ enum class EditorTool(val label: String) {
     SIGNATURE("Signature"),
     STAMP("Stamp"),
     SPLIT("Split"),
-    MERGE("Merge")
+    MERGE("Merge"),
+    RESIZE("Resize")
 }
 
 data class DrawingPoint(

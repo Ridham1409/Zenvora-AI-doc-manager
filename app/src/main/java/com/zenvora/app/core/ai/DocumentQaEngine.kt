@@ -46,10 +46,14 @@ class DocumentQaEngine @Inject constructor(
     /**
      * Answers a natural-language question grounded in the user's local documents.
      */
-    suspend fun answerQuestion(userQuery: String): QaAnswer = withContext(dispatchers.default) {
+    suspend fun answerQuestion(userQuery: String, scopedDocument: DocumentEntity? = null): QaAnswer = withContext(dispatchers.default) {
         val rawQuery = userQuery.trim()
         val detectedLanguage = detectLanguage(rawQuery)
         val intent = parseIntent(rawQuery)
+
+        if (scopedDocument != null) {
+            return@withContext handleScopedDocumentQuestion(rawQuery, detectedLanguage, scopedDocument, intent)
+        }
 
         when (intent) {
             is QaIntent.QueryExpiryDate -> handleExpiryDateQuery(intent.targetDocType, detectedLanguage, rawQuery)
@@ -59,6 +63,150 @@ class DocumentQaEngine @Inject constructor(
             is QaIntent.GeneralDocumentQuestion -> handleGeneralQuestion(rawQuery, detectedLanguage)
             else -> handleGeneralQuestion(rawQuery, detectedLanguage)
         }
+    }
+
+    private suspend fun handleScopedDocumentQuestion(
+        rawQuery: String,
+        language: DetectedLanguage,
+        doc: DocumentEntity,
+        intent: QaIntent
+    ): QaAnswer = withContext(dispatchers.default) {
+        val docText = doc.extractedText ?: ""
+        val structured = intelligenceEngine.extractStructuredData(doc, useCloudAiIfAvailable = true)
+
+        // 1. If asking specifically for Expiry Date
+        if (intent is QaIntent.QueryExpiryDate || rawQuery.contains("expiry", ignoreCase = true) || rawQuery.contains("validity", ignoreCase = true) || rawQuery.contains("expire", ignoreCase = true)) {
+            val exp = structured.expiryDate ?: Regex("""(?i)(?:valid\s+(?:till|to|thru|upto)|expiry|expires|validity)[:\s]*([0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{2,4}|[0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})""")
+                .find(docText)?.groupValues?.get(1)
+            val reply = if (!exp.isNullOrBlank()) {
+                when (language) {
+                    DetectedLanguage.GUJARATI -> "${doc.displayName} ની સમાપ્તિ તારીખ **$exp** છે."
+                    DetectedLanguage.ROMAN_GUJARATI -> "${doc.displayName} ni expiry date **$exp** che."
+                    DetectedLanguage.HINDI -> "${doc.displayName} की समाप्ति तिथि **$exp** है।"
+                    DetectedLanguage.ENGLISH -> "The expiry date for **${doc.displayName}** is **$exp**."
+                }
+            } else {
+                when (language) {
+                    DetectedLanguage.GUJARATI -> "${doc.displayName} માં કોઈ સમાપ્તિ તારીખ મળી નથી."
+                    DetectedLanguage.ROMAN_GUJARATI -> "${doc.displayName} ma koi expiry date nathi mali."
+                    DetectedLanguage.HINDI -> "${doc.displayName} में कोई समाप्ति तिथि नहीं मिली।"
+                    DetectedLanguage.ENGLISH -> "No expiry date was specified or found in **${doc.displayName}**."
+                }
+            }
+            return@withContext QaAnswer(
+                replyText = reply,
+                sourceDocument = doc,
+                candidateDocuments = listOf(doc),
+                structuredData = structured,
+                suggestedFollowUps = listOf("Summarize this document", "What is the document number?")
+            )
+        }
+
+        // 2. If asking specifically for Reference / ID / Number
+        if (intent is QaIntent.QueryReferenceNumber || rawQuery.contains("number", ignoreCase = true) || rawQuery.contains("id", ignoreCase = true) || rawQuery.contains("pan", ignoreCase = true) || rawQuery.contains("aadhaar", ignoreCase = true)) {
+            val ref = structured.referenceNumber ?: Regex("""(?i)(?:number|no\.?|id|pan|licence|license|reg)[:\s]*([A-Z0-9/-]{5,20})""")
+                .find(docText)?.groupValues?.get(1)
+            val reply = if (!ref.isNullOrBlank()) {
+                "The reference / ID number for **${doc.displayName}** is **$ref**."
+            } else {
+                "No reference or ID number was detected in **${doc.displayName}**."
+            }
+            return@withContext QaAnswer(
+                replyText = reply,
+                sourceDocument = doc,
+                candidateDocuments = listOf(doc),
+                structuredData = structured,
+                suggestedFollowUps = listOf("Summarize this document", "What is the expiry date?")
+            )
+        }
+
+        // 3. General Question / Summary strictly scoped to this single document
+        if (openRouterConfig.isConfigured) {
+            val langPrompt = when (language) {
+                DetectedLanguage.GUJARATI -> "Gujarati (ગુજરાતી)"
+                DetectedLanguage.ROMAN_GUJARATI -> "Roman Gujarati (Gujlish)"
+                DetectedLanguage.HINDI -> "Hindi (हिंदी)"
+                DetectedLanguage.ENGLISH -> "English"
+            }
+
+            val textSnippet = if (docText.isNotBlank()) docText.take(6000) else "No text extracted from document."
+
+            val systemPrompt = """
+                You are Xpeartz, the AI document assistant for Zenvora.
+                Respond naturally, politely, and helpfully.
+                Current response language target: $langPrompt.
+                
+                CRITICAL SCOPE & PRIVACY RULE:
+                You are strictly answering questions about ONE opened document: "${doc.displayName}" (Category: ${doc.categoryId}).
+                You must NEVER mention, speculate about, or search other files in the user's library.
+                Use ONLY the document content provided below:
+                ---
+                $textSnippet
+                ---
+                Instructions:
+                1. If user asks to summarize, give a concise, well-structured bullet-point summary of this document.
+                2. If user asks any question, answer strictly from this document's text.
+                3. If the answer or requested information is NOT in this document, politely state that this information is not found in "${doc.displayName}".
+            """.trimIndent()
+
+            val result = openRouterClient.chatCompletion(
+                messages = listOf(
+                    OpenRouterMessage(role = "system", content = systemPrompt),
+                    OpenRouterMessage(role = "user", content = rawQuery)
+                ),
+                temperature = 0.2
+            )
+
+            if (result is OpenRouterResult.Success) {
+                return@withContext QaAnswer(
+                    replyText = result.data.content,
+                    sourceDocument = doc,
+                    candidateDocuments = listOf(doc),
+                    isCloudAiUsed = true,
+                    suggestedFollowUps = listOf("Summarize document", "Check key dates")
+                )
+            }
+        }
+
+        // Offline Scoped Fallback
+        val lowerText = docText.lowercase(Locale.ROOT)
+        val queryTokens = rawQuery.lowercase(Locale.ROOT)
+            .split(Regex("\\s+"))
+            .filter { it.length >= 3 && it !in setOf("what", "when", "how", "this", "that", "the", "for", "and", "give", "show", "tell", "from", "with", "document") }
+
+        if (rawQuery.contains("summarize", ignoreCase = true) || rawQuery.contains("summary", ignoreCase = true) || rawQuery.contains("about", ignoreCase = true)) {
+            val summaryText = if (docText.isNotBlank()) {
+                val lines = docText.lines().filter { it.isNotBlank() }.take(8)
+                "📄 **Summary for ${doc.displayName}**:\n\n" + lines.joinToString("\n") { "• $it" }
+            } else {
+                "📄 **${doc.displayName}** is stored in your library (Category: ${doc.categoryId}). No digital text could be extracted."
+            }
+            return@withContext QaAnswer(
+                replyText = summaryText,
+                sourceDocument = doc,
+                candidateDocuments = listOf(doc),
+                suggestedFollowUps = listOf("Check expiry date", "Check reference number")
+            )
+        }
+
+        val matchingSentences = if (queryTokens.isEmpty() || docText.isBlank()) emptyList() else {
+            docText.split(Regex("(?<=[.!?\\n])\\s+"))
+                .filter { sentence -> queryTokens.any { token -> sentence.contains(token, ignoreCase = true) } }
+                .take(3)
+        }
+
+        val reply = if (matchingSentences.isNotEmpty()) {
+            "From **${doc.displayName}**:\n\n" + matchingSentences.joinToString("\n\n") { "“${it.trim()}”" }
+        } else {
+            "I couldn't find information regarding “$rawQuery” in **${doc.displayName}**."
+        }
+
+        QaAnswer(
+            replyText = reply,
+            sourceDocument = doc,
+            candidateDocuments = listOf(doc),
+            suggestedFollowUps = listOf("Summarize this document", "Check expiry date")
+        )
     }
 
     suspend fun handleExpiryDateQuery(

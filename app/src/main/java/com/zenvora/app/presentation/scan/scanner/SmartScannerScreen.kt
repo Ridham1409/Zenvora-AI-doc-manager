@@ -41,6 +41,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -292,7 +293,13 @@ fun SmartScannerScreen(
     }
 
     val detector = remember { ScanBoundaryDetector() }
-    val controller = remember { AutoCaptureController() }
+    val controller = remember {
+        AutoCaptureController(
+            requiredStableFrames = 6,
+            maxCornerDrift = 0.040f,
+            cooldownDurationMs = 1800L
+        )
+    }
 
     var scanMode by remember { mutableStateOf(controller.mode) }
     var scannerState by remember { mutableStateOf(controller.state) }
@@ -566,10 +573,24 @@ fun SmartScannerScreen(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // 1. CameraX PreviewView with Tap-to-Focus
+        // 1. CameraX PreviewView with Pinch-to-Zoom & Tap-to-Focus
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .pointerInput(camera) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (zoom != 1f) {
+                            camera?.let { cam ->
+                                val zoomState = cam.cameraInfo.zoomState.value
+                                val currentRatio = zoomState?.zoomRatio ?: 1f
+                                val minRatio = zoomState?.minZoomRatio ?: 1f
+                                val maxRatio = zoomState?.maxZoomRatio ?: 8f
+                                val target = (currentRatio * zoom).coerceIn(minRatio, minOf(maxRatio, 6f))
+                                cam.cameraControl.setZoomRatio(target)
+                            }
+                        }
+                    }
+                }
                 .pointerInput(previewWidth, previewHeight) {
                     detectTapGestures { offset ->
                         val cam = camera ?: return@detectTapGestures
@@ -793,6 +814,53 @@ fun SmartScannerScreen(
                     // Bottom-Left corner bracket
                     drawLine(outlineColor, p3, p3 + Offset(bracketLen, 0f), bracketStroke.width)
                     drawLine(outlineColor, p3, p3 + Offset(0f, -bracketLen), bracketStroke.width)
+
+                    // Animated countdown progress border along quadrilateral
+                    if (scanMode == ScanMode.AUTO && stabilityProgress > 0.02f) {
+                        val d01 = kotlin.math.hypot(p1.x - p0.x, p1.y - p0.y)
+                        val d12 = kotlin.math.hypot(p2.x - p1.x, p2.y - p1.y)
+                        val d23 = kotlin.math.hypot(p3.x - p2.x, p3.y - p2.y)
+                        val d30 = kotlin.math.hypot(p0.x - p3.x, p0.y - p3.y)
+                        val totalPerimeter = d01 + d12 + d23 + d30
+                        val targetLen = totalPerimeter * stabilityProgress
+
+                        val progressPath = Path().apply {
+                            moveTo(p0.x, p0.y)
+                            if (targetLen <= d01) {
+                                val f = (targetLen / d01).coerceIn(0f, 1f)
+                                lineTo(p0.x + (p1.x - p0.x) * f, p0.y + (p1.y - p0.y) * f)
+                            } else {
+                                lineTo(p1.x, p1.y)
+                                val rem1 = targetLen - d01
+                                if (rem1 <= d12) {
+                                    val f = (rem1 / d12).coerceIn(0f, 1f)
+                                    lineTo(p1.x + (p2.x - p1.x) * f, p1.y + (p2.y - p1.y) * f)
+                                } else {
+                                    lineTo(p2.x, p2.y)
+                                    val rem2 = rem1 - d12
+                                    if (rem2 <= d23) {
+                                        val f = (rem2 / d23).coerceIn(0f, 1f)
+                                        lineTo(p2.x + (p3.x - p2.x) * f, p2.y + (p3.y - p2.y) * f)
+                                    } else {
+                                        lineTo(p3.x, p3.y)
+                                        val rem3 = rem2 - d23
+                                        val f = (rem3 / d30).coerceIn(0f, 1f)
+                                        lineTo(p3.x + (p0.x - p3.x) * f, p3.y + (p0.y - p3.y) * f)
+                                    }
+                                }
+                            }
+                        }
+
+                        drawPath(
+                            path = progressPath,
+                            color = Color(0xFF10B981),
+                            style = Stroke(
+                                width = 5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    }
                 }
 
                 // Tap-to-focus visual bracket indicator
@@ -1051,7 +1119,14 @@ fun SmartScannerScreen(
 
                     Column {
                         Text(
-                            text = if (isPaused) "Auto-Capture Paused" else scannerState.title,
+                            text = if (isPaused) {
+                                "Auto-Capture Paused"
+                            } else if (scanMode == ScanMode.AUTO && scannerState == ScannerState.STABILIZING) {
+                                val remaining = (maxOf(0.1f, (1f - stabilityProgress) * 1.3f) * 10).toInt() / 10.0
+                                "Holding steady... ${remaining}s"
+                            } else {
+                                scannerState.title
+                            },
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp

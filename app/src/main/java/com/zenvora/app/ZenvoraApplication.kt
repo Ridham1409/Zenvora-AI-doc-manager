@@ -49,6 +49,11 @@ class ZenvoraApplication : Application(), SingletonImageLoader.Factory {
         } catch (_: Exception) {
             // Safe fallback
         }
+        try {
+            com.zenvora.app.core.ai.AiCreditManager.init(this)
+        } catch (_: Exception) {
+            // Safe fallback
+        }
     }
 
 

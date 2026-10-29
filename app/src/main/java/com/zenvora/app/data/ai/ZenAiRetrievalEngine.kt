@@ -87,20 +87,57 @@ class ZenAiRetrievalEngine @Inject constructor(
         }
     }
 
-    suspend fun query(userQuery: String): ZenAiResponse = withContext(dispatchers.default) {
+    suspend fun query(userQuery: String, scopedDocument: DocumentEntity? = null): ZenAiResponse = withContext(dispatchers.default) {
         val rawQuery = userQuery.trim()
         if (rawQuery.isBlank()) {
             return@withContext ZenAiResponse(
                 query = userQuery,
-                replyText = "How can I help you find your documents today? Try asking for your licence, marksheets, or bills.",
-                matchedDocuments = emptyList(),
-                suggestedFollowUps = listOf(
-                    "Show my identity documents",
-                    "Show all my certificates",
-                    "Show recent documents",
-                    "Show my bank documents"
-                )
+                replyText = if (scopedDocument != null) {
+                    "Ask me anything about \"${scopedDocument.displayName}\", such as key dates, reference numbers, or a summary."
+                } else {
+                    "How can I help you find your documents today? Try asking for your licence, marksheets, or bills."
+                },
+                matchedDocuments = if (scopedDocument != null) listOf(
+                    ZenAiMatchedDoc(
+                        document = scopedDocument,
+                        score = 100f,
+                        matchReason = "Active opened document",
+                        ocrSnippet = scopedDocument.extractedText?.take(150)
+                    )
+                ) else emptyList(),
+                suggestedFollowUps = if (scopedDocument != null) {
+                    listOf("Summarize this document", "What is the document number?", "What is the expiry date?")
+                } else {
+                    listOf(
+                        "Show my identity documents",
+                        "Show all my certificates",
+                        "Show recent documents",
+                        "Show my bank documents"
+                    )
+                }
             )
+        }
+
+        // Strict Document Scoping: When opened from a specific document, scope context ONLY to that document!
+        if (scopedDocument != null) {
+            if (qaEngine != null) {
+                val qaAnswer = qaEngine.answerQuestion(rawQuery, scopedDocument = scopedDocument)
+                return@withContext ZenAiResponse(
+                    query = userQuery,
+                    replyText = qaAnswer.replyText,
+                    matchedDocuments = listOf(
+                        ZenAiMatchedDoc(
+                            document = scopedDocument,
+                            score = 100f,
+                            matchReason = "Active opened document",
+                            ocrSnippet = scopedDocument.extractedText?.take(150)
+                        )
+                    ),
+                    suggestedFollowUps = qaAnswer.suggestedFollowUps,
+                    isUncertain = qaAnswer.needsClarification,
+                    isCloudAiUsed = qaAnswer.isCloudAiUsed
+                )
+            }
         }
 
         val normalizedQuery = rawQuery.lowercase(Locale.ROOT)
@@ -111,7 +148,6 @@ class ZenAiRetrievalEngine @Inject constructor(
         val isCloud = qaEngine?.isCloudConfigured == true
 
         // 1. Check conversational intents (Greetings, Capabilities, Time, Date, Privacy)
-        // If cloud AI (OpenRouter) is configured, allow queries (including greetings/general questions) to flow to OpenRouter via qaEngine
         if (!isCloud) {
             val conversationalResponse = checkConversationalIntent(rawQuery, normalizedQuery)
             if (conversationalResponse != null) {

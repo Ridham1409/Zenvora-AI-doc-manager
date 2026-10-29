@@ -94,32 +94,14 @@ object DocumentShareManager {
     ): Result<Unit> {
         return runCatching {
             val resolvedMime = resolveMimeType(uriString, mimeType)
-
-            // If sharing a PDF, attempt to generate a temporary branded copy ("Shared with Zenvora")
-            // Strictly preserves original user document. If branded creation fails or is encrypted,
-            // gracefully falls back to sharing the unbranded original.
-            val targetUriString = if (resolvedMime == "application/pdf" || uriString.endsWith(".pdf", ignoreCase = true)) {
-                val brandedFile = kotlinx.coroutines.runBlocking {
-                    try {
-                        PdfBrandingManager.createBrandedPdfCopy(context, uriString, displayName)
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                brandedFile?.absolutePath ?: uriString
-            } else {
-                uriString
-            }
-
-            val shareUri: Uri = resolveShareableUri(context, targetUriString)
+            val shareUri: Uri = resolveShareableUri(context, uriString)
 
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = resolvedMime
                 putExtra(Intent.EXTRA_STREAM, shareUri)
                 putExtra(Intent.EXTRA_SUBJECT, displayName)
                 val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
-                val refSuffix = if (uid.isNotBlank()) "?code=" + uid else ""
-                val shareCaption = "📄 Shared via Zenvora AI Document Manager\n⚡ The sender uses Zenvora to read, search and chat with PDFs using AI!\n👉 Download Zenvora on Google Play: https://play.google.com/store/apps/details?id=com.xpeartz.zenvora" + (if (uid != null) "&referrer=utm_source%3Dzenvora%26utm_campaign%3D$uid" else "")
+                val shareCaption = "📄 Shared via Zenvora AI Document Manager\n⚡ Fast, private document reader and AI assistant!\n👉 Download Zenvora: https://play.google.com/store/apps/details?id=com.xpeartz.zenvora"
                 putExtra(Intent.EXTRA_TEXT, shareCaption)
                 clipData = ClipData.newRawUri(displayName, shareUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

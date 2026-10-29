@@ -1,4 +1,4 @@
-package com.zenvora.app.presentation.auth.signin
+﻿package com.zenvora.app.presentation.auth.signin
 
 import android.app.Activity
 import android.widget.Toast
@@ -32,6 +32,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
@@ -45,6 +48,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
+import java.util.Calendar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +112,7 @@ import com.zenvora.app.presentation.auth.AuthViewModel
  *
  * Preserves all existing Firebase Google, Email, and Phone authentication logic and error handling.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignInScreen(
     onSignInSuccess: () -> Unit,
@@ -127,6 +136,13 @@ fun SignInScreen(
     // Mobile Number state (Mandatory for Google Sign-In)
     var mobileNumber by remember { mutableStateOf(UserTelemetryManager.getUserPhoneNumber(context).removePrefix("+91 ").trim()) }
     var mobileNumberError by remember { mutableStateOf<String?>(null) }
+
+    // Date of Birth state (Mandatory for birthday perks & registration)
+    var birthDate by remember { mutableStateOf(UserTelemetryManager.getUserBirthDate(context)) }
+    var birthDateError by remember { mutableStateOf<String?>(null) }
+
+    // BottomSheet state for Google Sign-In
+    var showAuthBottomSheet by remember { mutableStateOf(false) }
 
     // Consent & Legal states
     var isConsentAccepted by remember { mutableStateOf(false) }
@@ -200,6 +216,10 @@ fun SignInScreen(
                     if (fullPhone.isNotBlank()) {
                         UserTelemetryManager.saveUserPhoneNumber(context, fullPhone)
                     }
+                    if (birthDate.isNotBlank()) {
+                        UserTelemetryManager.saveUserBirthDate(context, birthDate)
+                    }
+                    showAuthBottomSheet = false
                     onSignInSuccess()
                 }
             } else {
@@ -466,6 +486,105 @@ fun SignInScreen(
                     }
                 }
 
+                // Mandatory Date of Birth Field (for birthday perks & AI gifts)
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Date of Birth *",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = 1.dp,
+                                color = if (birthDateError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                focusManager.clearFocus()
+                                val calendar = Calendar.getInstance()
+                                val datePickerDialog = android.app.DatePickerDialog(
+                                    context,
+                                    { _, year, month, dayOfMonth ->
+                                        val formattedDay = dayOfMonth.toString().padStart(2, '0')
+                                        val formattedMonth = (month + 1).toString().padStart(2, '0')
+                                        birthDate = "$formattedDay/$formattedMonth/$year"
+                                        birthDateError = null
+                                    },
+                                    calendar.get(Calendar.YEAR) - 20,
+                                    calendar.get(Calendar.MONTH),
+                                    calendar.get(Calendar.DAY_OF_MONTH)
+                                )
+                                val maxCal = Calendar.getInstance()
+                                maxCal.add(Calendar.YEAR, -5)
+                                datePickerDialog.datePicker.maxDate = maxCal.timeInMillis
+                                val minCal = Calendar.getInstance()
+                                minCal.add(Calendar.YEAR, -110)
+                                datePickerDialog.datePicker.minDate = minCal.timeInMillis
+                                datePickerDialog.show()
+                            }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Cake,
+                                contentDescription = null,
+                                tint = PrimaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = if (birthDate.isNotBlank()) birthDate else "Select Date of Birth (DD/MM/YYYY)",
+                                fontSize = 14.sp,
+                                fontWeight = if (birthDate.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (birthDate.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = "Open Calendar",
+                                tint = PrimaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "🎂 Receive special gifts & free AI credits on your birthday!",
+                        fontSize = 11.5.sp,
+                        color = PrimaryAccent.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+                    )
+
+                    AnimatedVisibility(
+                        visible = birthDateError != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Text(
+                            text = birthDateError ?: "",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 8.dp, top = 4.dp)
+                        )
+                    }
+                }
+
                 // Mandatory Terms of Use & Privacy Policy Consent Checkbox
                 Column(
                     modifier = Modifier.fillMaxWidth()
@@ -541,69 +660,61 @@ fun SignInScreen(
                     }
                 }
 
-                // Premium Google Sign-In Action Button (58dp, 20dp corners, 1.5dp border)
+                // Primary Sign In / Sign Up Action Button
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
-                        .shadow(4.dp, RoundedCornerShape(20.dp), spotColor = Color(0xFF0045BC).copy(alpha = 0.12f))
+                        .height(56.dp)
+                        .shadow(4.dp, RoundedCornerShape(20.dp), spotColor = Color(0xFF0045BC).copy(alpha = 0.25f))
                         .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(
-                            width = 1.5.dp,
-                            color = if (consentErrorMessage != null && !isConsentAccepted)
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-                            else
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(20.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(PrimaryAccent, SecondaryAccent)
+                            )
                         )
                         .clickable(enabled = !uiState.isLoading) {
                             val cleanDigits = mobileNumber.filter { it.isDigit() }
                             if (cleanDigits.length < 10) {
-                                mobileNumberError = "Please enter your 10-digit mobile number before signing in."
+                                mobileNumberError = "Please enter your 10-digit mobile number."
                                 return@clickable
                             }
                             mobileNumberError = null
 
+                            if (birthDate.isBlank()) {
+                                birthDateError = "Please select your date of birth to continue."
+                                return@clickable
+                            }
+                            birthDateError = null
+
                             if (!isConsentAccepted) {
-                                consentErrorMessage = "Please agree to the Terms of Use and Privacy Policy to continue."
+                                consentErrorMessage = "Please agree to the Terms of Use and Privacy Policy."
                                 return@clickable
                             }
                             consentErrorMessage = null
 
-                            if (!uiState.isLoading) {
-                                val client = googleSignInClient
-                                if (client != null) {
-                                    // Ensure account picker opens fresh without cached stale credentials
-                                    client.signOut().addOnCompleteListener {
-                                        googleSignInLauncher.launch(client.signInIntent)
-                                    }
-                                } else {
-                                    viewModel.setErrorMessage("Google Sign-In service is unavailable on this device.")
-                                }
-                            }
+                            showAuthBottomSheet = true
                         }
                         .padding(horizontal = 20.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_google_logo),
-                            contentDescription = "Google Logo",
-                            modifier = Modifier.size(24.dp)
-                        )
                         Text(
-                            text = "Continue with Google",
+                            text = "Sign In / Sign Up",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f)
+                            color = Color.White
                         )
-                        Spacer(modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Default.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -864,6 +975,186 @@ fun SignInScreen(
                     }
                 }
             )
+        }
+
+        // Sliding Bottom Sheet for Google Sign-In
+        if (showAuthBottomSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { if (!uiState.isLoading) showAuthBottomSheet = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Sign In to Zenvora",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Choose your Google Account to complete registration",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // User Details Verification Badge
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.PhoneAndroid,
+                                    contentDescription = null,
+                                    tint = PrimaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "+91 $mobileNumber",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Cake,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF59E0B),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = birthDate,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // Continue with Google Button
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .shadow(3.dp, RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+                            .clickable(enabled = !uiState.isLoading) {
+                                val client = googleSignInClient
+                                if (client != null) {
+                                    client.signOut().addOnCompleteListener {
+                                        googleSignInLauncher.launch(client.signInIntent)
+                                    }
+                                } else {
+                                    viewModel.setErrorMessage("Google Sign-In is unavailable on this device.")
+                                }
+                            }
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_google_logo),
+                                contentDescription = "Google Logo",
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = "Continue with Google",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.size(24.dp))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = "🔒 Your documents and data remain strictly on your phone",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
+
+        // Full-screen Loading Overlay during Authentication
+        if (uiState.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .clickable(enabled = false) {},
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 10.dp,
+                    modifier = Modifier
+                        .fillMaxWidth(0.85f)
+                        .padding(20.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = PrimaryAccent,
+                            strokeWidth = 3.5.dp,
+                            modifier = Modifier.size(46.dp)
+                        )
+                        Text(
+                            text = "Logging in your account...",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Securing your workspace and syncing your account preferences...",
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -23,8 +23,9 @@ import javax.inject.Singleton
  */
 @Singleton
 class OpenRouterConfig @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context? = null
 ) {
+    constructor() : this(null)
 
     companion object {
         private const val PREFS_NAME = "zenvora_openrouter_prefs"
@@ -40,7 +41,7 @@ class OpenRouterConfig @Inject constructor(
     }
 
     private val prefs by lazy {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     @Volatile
@@ -54,16 +55,18 @@ class OpenRouterConfig @Inject constructor(
 
     init {
         // Initial telemetry sync on startup
-        syncTelemetryToFirestore()
+        if (context != null) {
+            syncTelemetryToFirestore()
+        }
     }
 
     fun getActiveKeyIndex(): Int {
-        val saved = prefs.getInt(KEY_ACTIVE_INDEX, 0)
+        val saved = prefs?.getInt(KEY_ACTIVE_INDEX, 0) ?: 0
         return if (saved in API_KEYS.indices) saved else 0
     }
 
     fun getExhaustedKeyIndices(): Set<Int> {
-        val raw = prefs.getStringSet(KEY_EXHAUSTED_INDICES, emptySet()) ?: emptySet()
+        val raw = prefs?.getStringSet(KEY_EXHAUSTED_INDICES, emptySet()) ?: emptySet()
         return raw.mapNotNull { it.toIntOrNull() }.toSet()
     }
 
@@ -130,10 +133,10 @@ class OpenRouterConfig @Inject constructor(
             }
         }
 
-        prefs.edit()
-            .putInt(KEY_ACTIVE_INDEX, nextIdx)
-            .putStringSet(KEY_EXHAUSTED_INDICES, currentExhausted.map { it.toString() }.toSet())
-            .apply()
+        prefs?.edit()
+            ?.putInt(KEY_ACTIVE_INDEX, nextIdx)
+            ?.putStringSet(KEY_EXHAUSTED_INDICES, currentExhausted.map { it.toString() }.toSet())
+            ?.apply()
 
         syncTelemetryToFirestore(nextIdx, currentExhausted, reason)
         return nextIdx
@@ -143,10 +146,10 @@ class OpenRouterConfig @Inject constructor(
      * Resets the key pool when admin refills credits.
      */
     fun resetExhaustedKeys() {
-        prefs.edit()
-            .putInt(KEY_ACTIVE_INDEX, 0)
-            .remove(KEY_EXHAUSTED_INDICES)
-            .apply()
+        prefs?.edit()
+            ?.putInt(KEY_ACTIVE_INDEX, 0)
+            ?.remove(KEY_EXHAUSTED_INDICES)
+            ?.apply()
         syncTelemetryToFirestore(0, emptySet(), "Key pool reset to Primary")
     }
 

@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Approval
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Clear
@@ -116,6 +117,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.zenvora.app.core.util.DocumentScanProcessor
 import com.zenvora.app.core.util.ScanFilterMode
 import com.zenvora.app.presentation.scan.InteractiveCropDialog
+import com.zenvora.app.presentation.tools.DocumentResizeBottomSheet
+import java.io.File
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import kotlinx.coroutines.launch
 
@@ -136,6 +139,7 @@ fun PdfEditorScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     var showCropDialog by remember { mutableStateOf(false) }
+    var showResizeBottomSheet by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
     val activePage = uiState.pages.getOrNull(uiState.activePageIndex)
@@ -289,7 +293,8 @@ fun PdfEditorScreen(
                     EditorTool.STAMP to Icons.Default.Approval,
                     EditorTool.ROTATE to Icons.Default.RotateRight,
                     EditorTool.CROP to Icons.Default.Crop,
-                    EditorTool.FILTER to Icons.Default.FilterAlt
+                    EditorTool.FILTER to Icons.Default.FilterAlt,
+                    EditorTool.RESIZE to Icons.Default.AspectRatio
                 )
 
                 tools.forEach { (tool, icon) ->
@@ -302,6 +307,8 @@ fun PdfEditorScreen(
                                 viewModel.rotateActivePage()
                             } else if (tool == EditorTool.CROP) {
                                 showCropDialog = true
+                            } else if (tool == EditorTool.RESIZE) {
+                                showResizeBottomSheet = true
                             } else if (tool == EditorTool.SPLIT) {
                                 viewModel.setShowSplitDialog(true)
                             } else {
@@ -1407,6 +1414,25 @@ fun PdfEditorScreen(
                 showCropDialog = false
             }
         )
+    }
+
+    // 6b. Resize / Compress Document Bottom Sheet
+    if (showResizeBottomSheet) {
+        val file = viewModel.getSourceFile()
+        if (file != null && file.exists()) {
+            DocumentResizeBottomSheet(
+                file = file,
+                displayName = uiState.document?.displayName ?: file.name,
+                onDismissRequest = { showResizeBottomSheet = false },
+                onSaveToLibrary = { _ ->
+                    showResizeBottomSheet = false
+                    viewModel.reloadDocument()
+                }
+            )
+        } else {
+            Toast.makeText(context, "Cannot read file for resizing", Toast.LENGTH_SHORT).show()
+            showResizeBottomSheet = false
+        }
     }
 
     // 7. Split PDF Dialog

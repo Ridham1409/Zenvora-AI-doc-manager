@@ -248,7 +248,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.ReviewDocuments.route)
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
                 onOpenSmartScanner = {
                     navController.navigate(Screen.SmartScanner.createRoute())
@@ -278,7 +278,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
                 onLaunchScanner = {
                     navController.navigate(Screen.SmartScanner.route)
@@ -322,7 +322,7 @@ fun ZenvoraNavHost(
                     navController.navigate(Screen.PdfPageGallery.createRoute(docId))
                 },
                 onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    navController.navigate(Screen.PdfViewer.createRoute(docId))
                 },
                 onNavigateToSettings = {
                     navController.navigate(Screen.Settings.route)

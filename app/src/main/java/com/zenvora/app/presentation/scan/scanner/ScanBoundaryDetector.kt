@@ -1,4 +1,4 @@
-package com.zenvora.app.presentation.scan.scanner
+﻿package com.zenvora.app.presentation.scan.scanner
 
 import android.graphics.RectF
 import androidx.camera.core.ImageProxy
@@ -157,12 +157,12 @@ class ScanBoundaryDetector {
     companion object {
         const val MIN_LUMINANCE = 35f
         const val MAX_LUMINANCE = 240f
-        const val SHARPNESS_THRESHOLD = 22.0f
-        const val MAX_MOTION_DELTA = 5.8f // Hand shake / frame-to-frame motion threshold
+        const val SHARPNESS_THRESHOLD = 16.0f
+        const val MAX_MOTION_DELTA = 7.5f // Hand shake / frame-to-frame motion threshold
         const val SMOOTHING_FACTOR = 0.35f
         const val FAST_SMOOTHING_FACTOR = 0.80f
         const val MAX_TILT = 0.55f // ~29 degrees max rotation tolerance
-        const val MAX_HYSTERESIS_FRAMES = 4
+        const val MAX_HYSTERESIS_FRAMES = 5
     }
 
     private var smoothedCorners: List<Offset>? = null

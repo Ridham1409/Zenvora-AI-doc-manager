@@ -1,4 +1,4 @@
-package com.zenvora.app.presentation.home
+﻿package com.zenvora.app.presentation.home
 
 import android.app.Activity
 import com.zenvora.app.presentation.notification.NotificationsBottomSheet
@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.DocumentScanner
@@ -123,6 +124,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.zenvora.app.core.ai.AiCreditManager
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.component.ZenvoraBrandLogo
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
@@ -152,6 +154,21 @@ import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Transform
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.AspectRatio
+import com.zenvora.app.core.util.DocumentActionHelper
+import com.zenvora.app.core.util.DocumentFormat
+import com.zenvora.app.core.util.DocumentFormatConverter
+import com.zenvora.app.core.util.DocumentShareManager
+import com.zenvora.app.presentation.documents.ShareFormatDialog
+import com.zenvora.app.presentation.documents.ConvertToDialog
+import com.zenvora.app.presentation.tools.DocumentResizeBottomSheet
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.zenvora.app.core.designsystem.component.ConfettiCelebration
@@ -209,6 +226,9 @@ fun HomeScreen(
     var showScannerSheet by remember { mutableStateOf(false) }
     var newFolderCoverUri by remember { mutableStateOf<Uri?>(null) }
     var documentToMove by remember { mutableStateOf<DocumentEntity?>(null) }
+        var docToShareFormat by remember { mutableStateOf<DocumentEntity?>(null) }
+    var docToConvert by remember { mutableStateOf<DocumentEntity?>(null) }
+    var docToResize by remember { mutableStateOf<DocumentEntity?>(null) }
     var documentToRename by remember { mutableStateOf<DocumentEntity?>(null) }
     var renameText by remember { mutableStateOf("") }
 
@@ -573,27 +593,48 @@ fun HomeScreen(
                 } else {
                     items(state.searchResults, key = { it.id }) { doc ->
                         RecentDocumentRow(
-                            document = doc,
-                            onClick = {
-                                onNavigateToDetail(doc.id)
-                            },
-                            onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
-                            onMoveToFolder = { documentToMove = doc },
-                            onRename = {
-                                documentToRename = doc
-                                renameText = doc.displayName
-                            },
-                            onEdit = { onNavigateToDetail(doc.id) },
-                            onHide = {
-                                viewModel.hideDocument(doc)
-                                Toast.makeText(context, "Hidden in Private Vault", Toast.LENGTH_SHORT).show()
-                            },
-                            onDelete = {
-                                viewModel.moveToRecycleBin(doc)
-                                Toast.makeText(context, "Moved to Recycle Bin", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
+                                             document = doc,
+                                             onClick = {
+                                                 onNavigateToDetail(doc.id)
+                                             },
+                                             onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
+                                             onPreviewPdf = {
+                                                 if (onOpenPdfViewer != null) onOpenPdfViewer(doc.id) else onNavigateToDetail(doc.id)
+                                             },
+                                             onShare = { docToShareFormat = doc },
+                                             onConvert = { docToConvert = doc },
+                                             onSendEmail = {
+                                                 DocumentActionHelper.sendEmail(context, doc.uriString, doc.mimeType, doc.displayName)
+                                             },
+                                             onPrint = {
+                                                 DocumentActionHelper.printDocument(context, doc.uriString, doc.displayName)
+                                             },
+                                             onSaveToGallery = {
+                                                 scope.launch {
+                                                     DocumentActionHelper.saveToGallery(context, doc.uriString, doc.displayName)
+                                                 }
+                                             },
+                                             onSaveToStorage = {
+                                                 scope.launch {
+                                                     DocumentActionHelper.saveToStorage(context, doc.uriString, doc.displayName, doc.mimeType)
+                                                 }
+                                             },
+                                             onResize = { docToResize = doc },
+                                             onMoveToFolder = { documentToMove = doc },
+                                             onRename = {
+                                                 documentToRename = doc
+                                                 renameText = doc.displayName
+                                             },
+                                             onEdit = { onNavigateToDetail(doc.id) },
+                                             onHide = {
+                                                 viewModel.hideDocument(doc)
+                                                 Toast.makeText(context, "Hidden in Private Vault", Toast.LENGTH_SHORT).show()
+                                             },
+                                             onDelete = {
+                                                 viewModel.moveToRecycleBin(doc)
+                                                 Toast.makeText(context, "Moved to Recycle Bin", Toast.LENGTH_SHORT).show()
+                                             }
+                                         )
                     }
                 }
             } else {
@@ -1034,6 +1075,28 @@ fun HomeScreen(
                                                 onNavigateToDetail(doc.id)
                                             },
                                             onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
+                                            onPreviewPdf = {
+                                                if (onOpenPdfViewer != null) onOpenPdfViewer(doc.id) else onNavigateToDetail(doc.id)
+                                            },
+                                            onShare = { docToShareFormat = doc },
+                                            onConvert = { docToConvert = doc },
+                                            onSendEmail = {
+                                                DocumentActionHelper.sendEmail(context, doc.uriString, doc.mimeType, doc.displayName)
+                                            },
+                                            onPrint = {
+                                                DocumentActionHelper.printDocument(context, doc.uriString, doc.displayName)
+                                            },
+                                            onSaveToGallery = {
+                                                scope.launch {
+                                                    DocumentActionHelper.saveToGallery(context, doc.uriString, doc.displayName)
+                                                }
+                                            },
+                                            onSaveToStorage = {
+                                                scope.launch {
+                                                    DocumentActionHelper.saveToStorage(context, doc.uriString, doc.displayName, doc.mimeType)
+                                                }
+                                            },
+                                            onResize = { docToResize = doc },
                                             onMoveToFolder = { documentToMove = doc },
                                             onRename = {
                                                 documentToRename = doc
@@ -1463,6 +1526,81 @@ fun HomeScreen(
         )
 
         // Rename Document Dialog (triggered from 3-dot options menu)
+                if (docToShareFormat != null) {
+            ShareFormatDialog(
+                document = docToShareFormat!!,
+                onDismiss = { docToShareFormat = null },
+                onSelectFormat = { format ->
+                    val doc = docToShareFormat ?: return@ShareFormatDialog
+                    docToShareFormat = null
+                    scope.launch {
+                        val file = DocumentFormatConverter.prepareShareFile(context, doc, format)
+                        if (file != null) {
+                            DocumentShareManager.shareDocument(
+                                context = context,
+                                uriString = file.absolutePath,
+                                mimeType = format.mimeType,
+                                displayName = file.name
+                            )
+                        } else {
+                            Toast.makeText(context, "Could not prepare file for sharing", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            )
+        }
+
+        if (docToConvert != null) {
+            ConvertToDialog(
+                document = docToConvert!!,
+                onDismiss = { docToConvert = null },
+                onSelectFormat = { format ->
+                    val doc = docToConvert ?: return@ConvertToDialog
+                    docToConvert = null
+                    scope.launch {
+                        Toast.makeText(context, "Converting document to ${format.extension.uppercase()}...", Toast.LENGTH_SHORT).show()
+                        val result = DocumentFormatConverter.convertAndSaveInSameFolder(
+                            context = context,
+                            document = doc,
+                            targetFormat = format,
+                            documentImporter = viewModel.documentImporterInstance
+                        )
+                        when (result) {
+                            is com.zenvora.app.data.local.storage.ImportResult.Success -> {
+                                Toast.makeText(context, "✓ Converted and saved in same folder!", Toast.LENGTH_LONG).show()
+                            }
+                            is com.zenvora.app.data.local.storage.ImportResult.Error -> {
+                                Toast.makeText(context, "Conversion failed: ${result.message}", Toast.LENGTH_LONG).show()
+                            }
+                            else -> {}
+                        }
+                    }
+                }
+            )
+        }
+
+        if (docToResize != null) {
+            val targetDoc = docToResize!!
+            val resolvedFile = remember(targetDoc.id) {
+                DocumentActionHelper.resolveLocalFile(context, targetDoc.uriString, targetDoc.displayName)
+            }
+            if (resolvedFile != null && resolvedFile.exists()) {
+                DocumentResizeBottomSheet(
+                    file = resolvedFile,
+                    displayName = targetDoc.displayName,
+                    onDismissRequest = { docToResize = null },
+                    onSaveToLibrary = { compressedFile ->
+                        viewModel.importDocument(context, Uri.fromFile(compressedFile))
+                        docToResize = null
+                        Toast.makeText(context, "Document successfully resized & saved!", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            } else {
+                Toast.makeText(context, "Cannot read file for resizing", Toast.LENGTH_SHORT).show()
+                docToResize = null
+            }
+        }
+
         if (documentToRename != null) {
             AlertDialog(
                 onDismissRequest = { documentToRename = null },
@@ -1788,6 +1926,14 @@ private fun RecentDocumentRow(
     document: DocumentEntity,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onPreviewPdf: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    onConvert: (() -> Unit)? = null,
+    onSendEmail: (() -> Unit)? = null,
+    onPrint: (() -> Unit)? = null,
+    onSaveToGallery: (() -> Unit)? = null,
+    onSaveToStorage: (() -> Unit)? = null,
+    onResize: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
@@ -1856,40 +2002,43 @@ private fun RecentDocumentRow(
                                 text = document.categoryId.replaceFirstChar { it.uppercase() },
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.sp
+                                    fontSize = 10.5.sp
                                 ),
-                                color = PrimaryAccent,
-                                maxLines = 1
+                                color = PrimaryAccent
                             )
                         }
 
+                        // File Size & Date
                         Text(
-                            text = "${Formatters.formatShortTimestamp(document.createdAt)} • ${Formatters.formatFileSize(document.sizeBytes)}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = colors.textSecondary,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            text = "${Formatters.formatFileSize(document.sizeBytes)} • ${Formatters.formatShortTimestamp(document.createdAt)}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 11.sp
+                            ),
+                            color = colors.textSecondary
                         )
                     }
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 1. Star Favorite Toggle (Where folder icon used to be)
+            // Right side: Star favorite + 3-dot dropdown menu
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                // 1. Star Favorite Toggle
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
-                        imageVector = if (document.isFavorite) Icons.Default.Star else Icons.Outlined.StarOutline,
-                        contentDescription = "Favorite",
+                        imageVector = if (document.isFavorite) Icons.Default.Star else Icons.Outlined.StarBorder,
+                        contentDescription = if (document.isFavorite) "Remove from favorites" else "Add to favorites",
                         tint = if (document.isFavorite) Color(0xFFF59E0B) else colors.textSecondary.copy(alpha = 0.6f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
-                // 2. Three Vertical Dots (⋮) (Where star used to be) with DropdownMenu
+                // 2. Three Vertical Dots (⋮) with full rich DropdownMenu
                 Box {
                     IconButton(
                         onClick = { showMenu = true },
@@ -1908,31 +2057,82 @@ private fun RecentDocumentRow(
                         onDismissRequest = { showMenu = false },
                         modifier = Modifier.background(colors.surface)
                     ) {
-                        if (onMoveToFolder != null) {
+                        DropdownMenuItem(
+                            text = { Text("PDF Preview", fontSize = 13.sp, color = colors.textPrimary) },
+                            leadingIcon = {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
+                            },
+                            onClick = {
+                                showMenu = false
+                                if (onPreviewPdf != null) onPreviewPdf() else onClick()
+                            }
+                        )
+                        if (onShare != null) {
                             DropdownMenuItem(
-                                text = { Text("Move to Folder", color = colors.textPrimary) },
+                                text = { Text("Share", fontSize = 13.sp, color = colors.textPrimary) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.DriveFileMove,
-                                        contentDescription = null,
-                                        tint = PrimaryAccent
-                                    )
+                                    Icon(Icons.Default.Share, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMenu = false
-                                    onMoveToFolder()
+                                    onShare()
+                                }
+                            )
+                        }
+
+                        if (onPrint != null) {
+                            DropdownMenuItem(
+                                text = { Text("Print", fontSize = 13.sp, color = colors.textPrimary) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Print, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onPrint()
+                                }
+                            )
+                        }
+                        if (onSaveToGallery != null) {
+                            DropdownMenuItem(
+                                text = { Text("Save to Gallery", fontSize = 13.sp, color = colors.textPrimary) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Image, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onSaveToGallery()
+                                }
+                            )
+                        }
+                        if (onSaveToStorage != null) {
+                            DropdownMenuItem(
+                                text = { Text("Save to storage", fontSize = 13.sp, color = colors.textPrimary) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Download, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onSaveToStorage()
+                                }
+                            )
+                        }
+                        if (onResize != null) {
+                            DropdownMenuItem(
+                                text = { Text("Resize / Compress", fontSize = 13.sp, color = colors.textPrimary) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.AspectRatio, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onResize()
                                 }
                             )
                         }
                         if (onRename != null) {
                             DropdownMenuItem(
-                                text = { Text("Rename", color = colors.textPrimary) },
+                                text = { Text("Rename", fontSize = 13.sp, color = colors.textPrimary) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = PrimaryAccent
-                                    )
+                                    Icon(Icons.Default.Edit, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMenu = false
@@ -1940,31 +2140,23 @@ private fun RecentDocumentRow(
                                 }
                             )
                         }
-                        if (onEdit != null) {
+                        if (onMoveToFolder != null) {
                             DropdownMenuItem(
-                                text = { Text("Edit / Details", color = colors.textPrimary) },
+                                text = { Text("Move to Folder", fontSize = 13.sp, color = colors.textPrimary) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Info,
-                                        contentDescription = null,
-                                        tint = PrimaryAccent
-                                    )
+                                    Icon(Icons.Default.DriveFileMove, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMenu = false
-                                    onEdit()
+                                    onMoveToFolder()
                                 }
                             )
                         }
                         if (onHide != null) {
                             DropdownMenuItem(
-                                text = { Text("Hide in Private Vault", color = colors.textPrimary) },
+                                text = { Text("Hide in Private Vault", fontSize = 13.sp, color = colors.textPrimary) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = null,
-                                        tint = PrimaryAccent
-                                    )
+                                    Icon(Icons.Default.Lock, contentDescription = null, tint = PrimaryAccent, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMenu = false
@@ -1974,13 +2166,9 @@ private fun RecentDocumentRow(
                         }
                         if (onDelete != null) {
                             DropdownMenuItem(
-                                text = { Text("Move to Recycle Bin", color = Color(0xFFE11D48)) },
+                                text = { Text("Move to Recycle Bin", fontSize = 13.sp, color = Color(0xFFEF4444)) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = null,
-                                        tint = Color(0xFFE11D48)
-                                    )
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMenu = false
@@ -1999,6 +2187,7 @@ private fun RecentDocumentRow(
  * Folded-corner document thumbnail preview matching code.html lines 245-256
  */
 @Composable
+
 private fun FoldedCornerDocumentThumbnail(
     categoryColor: Color,
     isPdf: Boolean,

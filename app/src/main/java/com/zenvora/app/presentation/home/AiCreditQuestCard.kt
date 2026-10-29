@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.zenvora.app.core.ai.AiCreditManager
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
@@ -78,6 +81,9 @@ fun AiCreditQuestCard(
     var remainingWaitSec by remember { mutableIntStateOf(AiCreditManager.getRateUsRemainingSeconds(context)) }
     var referralsCount by remember { mutableIntStateOf(0) }
     val questPrefs = remember { context.getSharedPreferences("zenvora_quest_prefs", Context.MODE_PRIVATE) }
+    var referralClaimed by remember {
+        mutableStateOf(AiCreditManager.isReferralBonusClaimed(context) || questPrefs.getBoolean("quest_referral_done", false))
+    }
     var isCollapsed by remember { mutableStateOf(questPrefs.getBoolean("is_quest_bar_collapsed", false)) }
     val toggleCollapse: () -> Unit = {
         val next = !isCollapsed
@@ -85,27 +91,7 @@ fun AiCreditQuestCard(
         questPrefs.edit().putBoolean("is_quest_bar_collapsed", next).apply()
     }
 
-    // Periodic check for verification countdown while pending
-    LaunchedEffect(rateUsStatus) {
-        if (rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW) {
-            while (rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW) {
-                kotlinx.coroutines.delay(1500L)
-                val sec = AiCreditManager.getRateUsRemainingSeconds(context)
-                remainingWaitSec = sec
-                if (sec <= 0 || AiCreditManager.getRateUsStatus(context) == AiCreditManager.RateUsStatus.CLAIMABLE) {
-                    val claimed = AiCreditManager.claimRateUsBonus(context)
-                    if (claimed) {
-                        rateUsClaimed = true
-                        rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
-                        Toast.makeText(context, "🎉 Review verified! +3 Free AI Credits added to your balance!", Toast.LENGTH_LONG).show()
-                    } else {
-                        rateUsStatus = AiCreditManager.getRateUsStatus(context)
-                    }
-                    break
-                }
-            }
-        }
-    }
+    // Google Play Compliant: Voluntary rating flow, no fake countdowns or incentives
 
     var hasNotificationPermission by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
@@ -128,6 +114,30 @@ fun AiCreditQuestCard(
         }
     }
 
+    LaunchedEffect(currentCredits) {
+        defaultPdfClaimed = AiCreditManager.isDefaultPdfBonusClaimed(context)
+        isDefaultPdf = UserTelemetryManager.isDefaultPdfReader(context)
+        notifClaimed = AiCreditManager.isNotificationBonusClaimed(context)
+        rateUsClaimed = AiCreditManager.isRateUsBonusClaimed(context)
+        referralClaimed = AiCreditManager.isReferralBonusClaimed(context) || questPrefs.getBoolean("quest_referral_done", false)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                isDefaultPdf = UserTelemetryManager.isDefaultPdfReaderStrict(context) || UserTelemetryManager.isDefaultPdfReader(context)
+                defaultPdfClaimed = AiCreditManager.isDefaultPdfBonusClaimed(context)
+                notifClaimed = AiCreditManager.isNotificationBonusClaimed(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     // Auto-refresh states and fetch real-time referrals count from Firestore
     LaunchedEffect(Unit) {
         hasNotificationPermission = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -143,12 +153,20 @@ fun AiCreditQuestCard(
         }
     }
 
-    val totalQuests = 4
+    val totalQuests = 3
     var completedCount = 0
     if (notifClaimed) completedCount++
     if (defaultPdfClaimed) completedCount++
-    if (rateUsClaimed) completedCount++
-    if (referralsCount > 0) completedCount++
+    if (referralClaimed || referralsCount > 0) completedCount++
+
+    // If all quests are completed, mark as permanently hidden and do not render
+    val isAllCompleted = AiCreditManager.isAllQuestsCompleted(context) || completedCount >= totalQuests
+    if (isAllCompleted) {
+        LaunchedEffect(Unit) {
+            AiCreditManager.setAllQuestsCompleted(context)
+        }
+        return
+    }
 
     val progress by animateFloatAsState(
         targetValue = (completedCount.toFloat() / totalQuests.toFloat()).coerceIn(0f, 1f),
@@ -320,6 +338,9 @@ fun AiCreditQuestCard(
                 }
 
                 // 2. Default PDF Reader (+2 Credits)
+                val isStrictDefault = UserTelemetryManager.isDefaultPdfReaderStrict(context) || isDefaultPdf
+                val canClaimDefault = isStrictDefault && !defaultPdfClaimed
+
                 item {
                     SlimQuestChip(
                         icon = Icons.Default.PictureAsPdf,
@@ -327,11 +348,10 @@ fun AiCreditQuestCard(
                         title = "Default PDF",
                         reward = "+2",
                         isClaimed = defaultPdfClaimed,
-                        actionLabel = if (defaultPdfClaimed) "Done" else if (isDefaultPdf) "Claim" else "Set",
+                        actionLabel = if (defaultPdfClaimed) "Done" else if (canClaimDefault) "Claim" else "Set",
                         onClick = {
                             if (defaultPdfClaimed) return@SlimQuestChip
-                            isDefaultPdf = UserTelemetryManager.isDefaultPdfReader(context)
-                            if (isDefaultPdf) {
+                            if (canClaimDefault) {
                                 val claimed = AiCreditManager.claimDefaultPdfBonus(context)
                                 if (claimed) {
                                     defaultPdfClaimed = true
@@ -344,77 +364,26 @@ fun AiCreditQuestCard(
                     )
                 }
 
-                // 3. Rate Us (+3 Credits) with Review Verification status
-                val rateActionLabel = when (rateUsStatus) {
-                    AiCreditManager.RateUsStatus.CLAIMED -> "Done"
-                    AiCreditManager.RateUsStatus.CLAIMABLE -> "Claim"
-                    AiCreditManager.RateUsStatus.PENDING_REVIEW -> "In Review"
-                    AiCreditManager.RateUsStatus.NOT_STARTED -> "Rate"
-                }
-
-                val rateRewardLabel = "+3"
-
+                // 4. Voluntary Rate App (Compliant with Google Play: unrewarded & voluntary)
                 item {
                     SlimQuestChip(
                         icon = Icons.Default.Star,
-                        iconTint = if (rateUsStatus == AiCreditManager.RateUsStatus.CLAIMABLE) Color(0xFF10B981) else Color(0xFFFBBF24),
-                        title = "Rate Us",
-                        reward = rateRewardLabel,
-                        isClaimed = rateUsStatus == AiCreditManager.RateUsStatus.CLAIMED,
-                        actionLabel = rateActionLabel,
+                        iconTint = Color(0xFFFBBF24),
+                        title = "Rate App",
+                        reward = "★",
+                        isClaimed = rateUsClaimed,
+                        actionLabel = if (rateUsClaimed) "Done" else "Rate",
                         onClick = {
-                            when (rateUsStatus) {
-                                AiCreditManager.RateUsStatus.CLAIMED -> return@SlimQuestChip
-                                AiCreditManager.RateUsStatus.CLAIMABLE -> {
-                                    val claimed = AiCreditManager.claimRateUsBonus(context)
-                                    if (claimed) {
-                                        rateUsClaimed = true
-                                        rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
-                                        Toast.makeText(context, "🎉 Review verified! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
-                                    }
+                            val act = com.zenvora.app.core.monetization.AdMobInterstitialManager.findActivity(context)
+                            if (act != null) {
+                                ReviewPromptManager.launchReviewFlow(act) {
+                                    rateUsClaimed = true
+                                    AiCreditManager.submitRateUsForReview(context)
                                 }
-                                AiCreditManager.RateUsStatus.PENDING_REVIEW -> {
-                                    val sec = AiCreditManager.getRateUsRemainingSeconds(context)
-                                    if (sec <= 0) {
-                                        val claimed = AiCreditManager.claimRateUsBonus(context)
-                                        if (claimed) {
-                                            rateUsClaimed = true
-                                            rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
-                                            Toast.makeText(context, "🎉 Review verified! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
-                                        }
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            "⭐ Your review is under review. Credits will be added in 3-4 minutes!",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                }
-                                AiCreditManager.RateUsStatus.NOT_STARTED -> {
-                                    val act = com.zenvora.app.core.monetization.AdMobInterstitialManager.findActivity(context)
-                                    if (act != null) {
-                                        ReviewPromptManager.launchReviewFlow(act) {
-                                            AiCreditManager.submitRateUsForReview(context)
-                                            rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
-                                            remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
-                                            Toast.makeText(
-                                                context,
-                                                "⭐ Your review is under review. Credits will be added in 3-4 minutes.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                    } else {
-                                        ReviewPromptManager.openPlayStore(context)
-                                        AiCreditManager.submitRateUsForReview(context)
-                                        rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
-                                        remainingWaitSec = AiCreditManager.getRateUsRemainingSeconds(context)
-                                        Toast.makeText(
-                                            context,
-                                            "⭐ Your review is under review. Credits will be added in 3-4 minutes.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                }
+                            } else {
+                                ReviewPromptManager.openPlayStore(context)
+                                rateUsClaimed = true
+                                AiCreditManager.submitRateUsForReview(context)
                             }
                         }
                     )
@@ -422,14 +391,15 @@ fun AiCreditQuestCard(
 
                 // 4. Refer 1 Friend (+5 Credits)
                 val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: "user"
+                val isReferralDone = referralClaimed || referralsCount > 0
                 item {
                     SlimQuestChip(
                         icon = Icons.Default.Share,
                         iconTint = Color(0xFF10B981),
                         title = if (referralsCount > 0) "Refer ($referralsCount)" else "Referral",
                         reward = "+5",
-                        isClaimed = false,
-                        actionLabel = "Invite",
+                        isClaimed = isReferralDone,
+                        actionLabel = if (isReferralDone) "Done" else "Invite",
                         onClick = {
                             val officialLink = "https://play.google.com/store/apps/details?id=com.xpeartz.zenvora&referrer=utm_source%3Dzenvora%26utm_campaign%3D$currentUid"
                             val shareIntent = Intent().apply {
@@ -441,6 +411,12 @@ fun AiCreditQuestCard(
                                 type = "text/plain"
                             }
                             context.startActivity(Intent.createChooser(shareIntent, "Refer a Friend & Get +5 Credits"))
+                            val claimed = AiCreditManager.claimReferralBonus(context)
+                            if (claimed) {
+                                referralClaimed = true
+                                questPrefs.edit().putBoolean("quest_referral_done", true).apply()
+                                Toast.makeText(context, "🎉 Referral invite shared! +5 Free AI Credits added!", Toast.LENGTH_LONG).show()
+                            }
                         }
                     )
                 }

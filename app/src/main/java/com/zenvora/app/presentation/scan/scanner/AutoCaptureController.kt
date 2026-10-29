@@ -48,10 +48,10 @@ enum class ScannerState(val title: String, val subtitle: String) {
  * chooses to add another page.
  */
 class AutoCaptureController(
-    val requiredStableFrames: Int = 5,
-    val maxCornerDrift: Float = 0.035f,
-    val cooldownDurationMs: Long = 1500L,
-    val maxLostFramesBeforeReset: Int = 3
+    val requiredStableFrames: Int = 6,
+    val maxCornerDrift: Float = 0.040f,
+    val cooldownDurationMs: Long = 1800L,
+    val maxLostFramesBeforeReset: Int = 4
 ) {
     var mode: ScanMode = ScanMode.AUTO
         private set
@@ -131,10 +131,7 @@ class AutoCaptureController(
         }
 
         val now = System.currentTimeMillis()
-        if (now - lastCaptureTimestamp < cooldownDurationMs) {
-            stabilityProgress = 0f
-            return
-        }
+        val isCoolingDown = (now - lastCaptureTimestamp < cooldownDurationMs)
 
         if (isPaused) {
             state = ScannerState.SEARCHING
@@ -153,7 +150,6 @@ class AutoCaptureController(
                 state = ScannerState.SEARCHING
                 resetStability()
             } else {
-                // Soft stability decay during single-frame drop to prevent UI fluttering
                 consecutiveStableFrames = maxOf(0, consecutiveStableFrames - 1)
                 stabilityProgress = (consecutiveStableFrames.toFloat() / requiredStableFrames).coerceIn(0f, 1f)
             }
@@ -163,7 +159,7 @@ class AutoCaptureController(
         // Reset lost frame counter on valid detection
         consecutiveLostFrames = 0
 
-        // Strict 4-corner Euclidean drift gating
+        // Robust 4-corner Euclidean drift gating
         val currentCorners = boundary.corners
         val prevCorners = previousCorners
 
@@ -189,10 +185,12 @@ class AutoCaptureController(
         val isCandidateReady = isPositionStable &&
                 boundary.isSharp &&
                 boundary.isAdequateLight &&
-                boundary.confidence >= 0.70f
+                boundary.confidence >= 0.65f
 
         if (isCandidateReady) {
-            consecutiveStableFrames++
+            if (!isCoolingDown) {
+                consecutiveStableFrames++
+            }
             stabilityProgress = (consecutiveStableFrames.toFloat() / requiredStableFrames).coerceIn(0f, 1f)
 
             if (consecutiveStableFrames >= 2) {
@@ -201,7 +199,7 @@ class AutoCaptureController(
                 state = ScannerState.CANDIDATE_FOUND
             }
 
-            if (mode == ScanMode.AUTO && consecutiveStableFrames >= requiredStableFrames) {
+            if (mode == ScanMode.AUTO && consecutiveStableFrames >= requiredStableFrames && !isCoolingDown) {
                 state = ScannerState.CAPTURING
                 lastCaptureTimestamp = now
                 consecutiveStableFrames = 0
@@ -209,8 +207,8 @@ class AutoCaptureController(
                 onAutoCapture()
             }
         } else {
-            // Drop stability counter rapidly on camera shake or blur to prevent firing blurry frames
-            consecutiveStableFrames = maxOf(0, consecutiveStableFrames - 2)
+            // Soft decay instead of abrupt zeroing to tolerate minor hand tremor or slight wind
+            consecutiveStableFrames = maxOf(0, consecutiveStableFrames - 1)
             stabilityProgress = (consecutiveStableFrames.toFloat() / requiredStableFrames).coerceIn(0f, 1f)
             if (consecutiveStableFrames >= 2) {
                 state = ScannerState.STABILIZING

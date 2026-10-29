@@ -216,7 +216,7 @@ fun ZenAiChatSheet(
                             }
                         }
                         Text(
-                            text = "Find & organize documents instantly",
+                            text = if (activeDocument != null) "Scoping to: ${activeDocument.displayName}" else "Find & organize documents instantly",
                             fontSize = 11.sp,
                             color = colors.textSecondary
                         )
@@ -393,7 +393,7 @@ fun ZenAiChatSheet(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
                         keyboardController?.hide()
-                        viewModel.sendMessage()
+                        viewModel.sendMessage(documentContext = activeDocument)
                     })
                 )
 
@@ -410,7 +410,7 @@ fun ZenAiChatSheet(
                         )
                         .clickable(enabled = state.inputText.isNotBlank() && !state.isProcessing) {
                             keyboardController?.hide()
-                            viewModel.sendMessage()
+                            viewModel.sendMessage(documentContext = activeDocument)
                         },
                     contentAlignment = Alignment.Center
                 ) {
