@@ -347,15 +347,6 @@ fun PdfViewerScreen(
                                 )
                             }
 
-                            // 2b. Select & Copy Text Mode Toggle
-                            IconButton(onClick = { isTextSelectMode = !isTextSelectMode }) {
-                                Icon(
-                                    imageVector = Icons.Default.SelectAll,
-                                    contentDescription = "Select & Copy Text",
-                                    tint = if (isTextSelectMode) PrimaryAccent else MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-
                             // 3. Share Button
                             IconButton(
                                 onClick = {
@@ -426,11 +417,11 @@ fun PdfViewerScreen(
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text(if (isTextSelectMode) "Exit Text Selection" else "Select & Copy Text") },
-                                        leadingIcon = { Icon(Icons.Default.SelectAll, contentDescription = null, tint = PrimaryAccent) },
+                                        text = { Text("Extract / Copy Page Text") },
+                                        leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null, tint = PrimaryAccent) },
                                         onClick = {
                                             showMoreMenu = false
-                                            isTextSelectMode = !isTextSelectMode
+                                            selectedPageForText = (visiblePageIndex - 1).coerceAtLeast(0)
                                         }
                                     )
                                     DropdownMenuItem(
@@ -650,76 +641,26 @@ fun PdfViewerScreen(
                                     .fillMaxSize()
                                     .clipToBounds()
                                     .pointerInput(Unit) {
-                                        detectTapGestures(
-                                            onDoubleTap = { tapOffset ->
-                                                zoomAnimJob?.cancel()
-                                                zoomAnimJob = coroutineScope.launch {
-                                                    val startScale = docScale
-                                                    val startOffsetX = docOffsetX
-                                                    val startOffsetY = docOffsetY
+                                        var lastTapTime = 0L
+                                        var lastTapPos = Offset.Zero
 
-                                                    if (docScale > 1.15f) {
-                                                        // Google Drive style zoom out: interpolate scale and offset back to 1f and centered
-                                                        val targetScale = 1f
-                                                        val targetOffsetX = 0f
-                                                        val targetOffsetY = 0f
-
-                                                        val anim = androidx.compose.animation.core.Animatable(0f)
-                                                        anim.animateTo(
-                                                            targetValue = 1f,
-                                                            animationSpec = androidx.compose.animation.core.tween(
-                                                                durationMillis = 220,
-                                                                easing = androidx.compose.animation.core.FastOutSlowInEasing
-                                                            )
-                                                        ) {
-                                                            val p = value
-                                                            docScale = androidx.compose.ui.util.lerp(startScale, targetScale, p)
-                                                            docOffsetX = androidx.compose.ui.util.lerp(startOffsetX, targetOffsetX, p)
-                                                            docOffsetY = androidx.compose.ui.util.lerp(startOffsetY, targetOffsetY, p)
-                                                        }
-                                                        docScale = 1f
-                                                        docOffsetX = 0f
-                                                        docOffsetY = 0f
-                                                        pivotX = 0.5f
-                                                        pivotY = 0.5f
-                                                    } else {
-                                                        // Google Drive style zoom in: center pivot on tap location, smoothly scale to 2.4f
-                                                        if (size.width > 0 && size.height > 0) {
-                                                            pivotX = (tapOffset.x / size.width).coerceIn(0.05f, 0.95f)
-                                                            pivotY = (tapOffset.y / size.height).coerceIn(0.05f, 0.95f)
-                                                        }
-                                                        val targetScale = 2.4f
-                                                        val targetOffsetX = 0f
-                                                        val targetOffsetY = 0f
-
-                                                        val anim = androidx.compose.animation.core.Animatable(0f)
-                                                        anim.animateTo(
-                                                            targetValue = 1f,
-                                                            animationSpec = androidx.compose.animation.core.tween(
-                                                                durationMillis = 220,
-                                                                easing = androidx.compose.animation.core.FastOutSlowInEasing
-                                                            )
-                                                        ) {
-                                                            val p = value
-                                                            docScale = androidx.compose.ui.util.lerp(startScale, targetScale, p)
-                                                            docOffsetX = androidx.compose.ui.util.lerp(startOffsetX, targetOffsetX, p)
-                                                            docOffsetY = androidx.compose.ui.util.lerp(startOffsetY, targetOffsetY, p)
-                                                        }
-                                                        docScale = targetScale
-                                                    }
-                                                }
-                                            }
-                                        )
-                                    }
-                                    .pointerInput(Unit) {
                                         awaitEachGesture {
-                                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+                                            val downTime = System.currentTimeMillis()
+                                            val downPos = down.position
+                                            var isPanStarted = false
+                                            var totalPanX = 0f
+                                            var totalPanY = 0f
+                                            val touchSlop = viewConfiguration.touchSlop
+                                            var isMultiTouch = false
+
                                             do {
-                                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                                val event = awaitPointerEvent(pass = PointerEventPass.Main)
                                                 val pressedChanges = event.changes.filter { it.pressed }
                                                 val pressedCount = pressedChanges.size
 
                                                 if (pressedCount >= 2) {
+                                                    isMultiTouch = true
                                                     val zoomDelta = event.calculateZoom()
                                                     val panDelta = event.calculatePan()
 
@@ -755,17 +696,94 @@ fun PdfViewerScreen(
                                                     }
                                                 } else if (pressedCount == 1 && docScale > 1.05f) {
                                                     val panDelta = event.calculatePan()
-                                                    val maxPanX = (size.width * (docScale - 1f)) / 2f
-                                                    val maxPanY = (size.height * (docScale - 1f)) / 2f
-                                                    docOffsetX = (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
-                                                    docOffsetY = (docOffsetY + panDelta.y * 0.7f).coerceIn(-maxPanY, maxPanY)
-                                                    event.changes.forEach {
-                                                        if (it.positionChanged()) {
-                                                            it.consume()
+                                                    totalPanX += panDelta.x
+                                                    totalPanY += panDelta.y
+                                                    val panDistance = Math.hypot(totalPanX.toDouble(), totalPanY.toDouble()).toFloat()
+                                                    if (!isPanStarted && panDistance > touchSlop) {
+                                                        isPanStarted = true
+                                                    }
+                                                    if (isPanStarted) {
+                                                        val maxPanX = (size.width * (docScale - 1f)) / 2f
+                                                        val maxPanY = (size.height * (docScale - 1f)) / 2f
+                                                        docOffsetX = (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
+                                                        docOffsetY = (docOffsetY + panDelta.y * 0.7f).coerceIn(-maxPanY, maxPanY)
+                                                        event.changes.forEach {
+                                                            if (it.positionChanged()) {
+                                                                it.consume()
+                                                            }
                                                         }
                                                     }
                                                 }
                                             } while (event.changes.any { it.pressed })
+
+                                            // Gesture finished (finger lifted)
+                                            val upTime = System.currentTimeMillis()
+                                            val gestureDuration = upTime - downTime
+                                            val panDistance = Math.hypot(totalPanX.toDouble(), totalPanY.toDouble()).toFloat()
+
+                                            // Detect double-tap: quick tap without significant pan
+                                            if (!isMultiTouch && !isPanStarted && gestureDuration < 320L && panDistance < touchSlop * 1.5f) {
+                                                val timeSinceLastTap = downTime - lastTapTime
+                                                val distSinceLastTap = (downPos - lastTapPos).getDistance()
+
+                                                if (timeSinceLastTap in 40L..420L && distSinceLastTap < 140f) {
+                                                    // Double tap triggered
+                                                    lastTapTime = 0L
+                                                    zoomAnimJob?.cancel()
+                                                    zoomAnimJob = coroutineScope.launch {
+                                                        val startScale = docScale
+                                                        val startOffsetX = docOffsetX
+                                                        val startOffsetY = docOffsetY
+
+                                                        if (docScale > 1.05f) {
+                                                            // Google Drive style zoom out: interpolate scale and offset back to 1f and centered
+                                                            val anim = androidx.compose.animation.core.Animatable(0f)
+                                                            anim.animateTo(
+                                                                targetValue = 1f,
+                                                                animationSpec = androidx.compose.animation.core.tween(
+                                                                    durationMillis = 220,
+                                                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                                                )
+                                                            ) {
+                                                                val p = value
+                                                                docScale = androidx.compose.ui.util.lerp(startScale, 1f, p)
+                                                                docOffsetX = androidx.compose.ui.util.lerp(startOffsetX, 0f, p)
+                                                                docOffsetY = androidx.compose.ui.util.lerp(startOffsetY, 0f, p)
+                                                            }
+                                                            docScale = 1f
+                                                            docOffsetX = 0f
+                                                            docOffsetY = 0f
+                                                            pivotX = 0.5f
+                                                            pivotY = 0.5f
+                                                        } else {
+                                                            // Google Drive style zoom in: center pivot on tap location, smoothly scale to 2.4f
+                                                            if (size.width > 0 && size.height > 0) {
+                                                                pivotX = (downPos.x / size.width).coerceIn(0.05f, 0.95f)
+                                                                pivotY = (downPos.y / size.height).coerceIn(0.05f, 0.95f)
+                                                            }
+                                                            val anim = androidx.compose.animation.core.Animatable(0f)
+                                                            anim.animateTo(
+                                                                targetValue = 1f,
+                                                                animationSpec = androidx.compose.animation.core.tween(
+                                                                    durationMillis = 220,
+                                                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                                                )
+                                                            ) {
+                                                                val p = value
+                                                                docScale = androidx.compose.ui.util.lerp(startScale, 2.4f, p)
+                                                                docOffsetX = androidx.compose.ui.util.lerp(startOffsetX, 0f, p)
+                                                                docOffsetY = androidx.compose.ui.util.lerp(startOffsetY, 0f, p)
+                                                            }
+                                                            docScale = 2.4f
+                                                        }
+                                                    }
+                                                } else {
+                                                    lastTapTime = downTime
+                                                    lastTapPos = downPos
+                                                }
+                                            } else if (isPanStarted || isMultiTouch) {
+                                                lastTapTime = 0L
+                                            }
 
                                             if (docScale <= 1.05f) {
                                                 docScale = 1f
@@ -1731,39 +1749,6 @@ private fun PdfPageCard(
                                     color = Color.Black,
                                     lineHeight = 22.sp
                                 )
-                            )
-                        }
-                    }
-                }
-            } else if (!isTextSelectMode) {
-                // Subtle Quick Copy / Select Text pill in top-right of page card
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .padding(8.dp),
-                    contentAlignment = Alignment.TopEnd
-                ) {
-                    Surface(
-                        onClick = onOpenTextSheet,
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color.Black.copy(alpha = 0.55f),
-                        contentColor = Color.White
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Select or copy text",
-                                tint = Color.White,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "Select Text",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
                             )
                         }
                     }

@@ -29,6 +29,9 @@ import {
   ArrowUpDown,
   Send,
   Crown,
+  Cake,
+  Trash2,
+  ShieldAlert,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth/auth-context";
 import {
@@ -39,7 +42,9 @@ import {
   subscribeUserTelemetry,
   updateUserRemoteControls,
   getSubscriptionTimeRemaining,
+  deleteUserFromDatabase,
 } from "../../lib/services/user-telemetry-store";
+import { isBirthdayToday, isUpcomingBirthday, calculateAge } from "../../lib/utils/birthday";
 import { UserDetailsModal } from "../../components/users/UserDetailsModal";
 
 function formatBytes(bytes: number): string {
@@ -80,16 +85,13 @@ function formatDuration(seconds?: number): string {
 
 type FunnelFilter =
   | "all"
+  | "birthdays_today"
   | "rate_pending"
   | "pro_active"
-  | "pro_expiring"
-  | "stuck_step1"
-  | "stuck_step2"
-  | "stuck_step3"
+  | "inactive_uninstalled"
+  | "deleted_accounts"
   | "referrers"
-  | "low_credits"
-  | "high_ai"
-  | "inactive";
+  | "low_credits";
 
 type SortOption = "lastActive" | "activeTime" | "credits" | "docsCount" | "name";
 
@@ -105,12 +107,13 @@ export default function UsersDirectoryPage() {
   const [selectedUser, setSelectedUser] = useState<UserTelemetryItem | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
-  // Check URL params for filter=rate_pending
+  // Check URL params for filter=rate_pending or filter=birthdays_today
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const f = params.get("filter");
       if (f === "rate_pending") setFunnelFilter("rate_pending");
+      if (f === "birthdays_today") setFunnelFilter("birthdays_today");
     }
   }, []);
 
@@ -137,7 +140,7 @@ export default function UsersDirectoryPage() {
     return () => unsubscribe();
   }, []);
 
-  // One-click 1-second actions
+  // One-click remote action handlers
   const handleToggleAds = async (user: UserTelemetryItem) => {
     const nextVal = !user.adsDisabled;
     await updateUserRemoteControls(user.uid, { adsDisabled: nextVal });
@@ -145,10 +148,10 @@ export default function UsersDirectoryPage() {
     setTimeout(() => setActionFeedback(null), 3000);
   };
 
-  const handleGrantCredits = async (user: UserTelemetryItem, amount = 5) => {
+  const handleGrantCredits = async (user: UserTelemetryItem, amount = 5, customMsg?: string) => {
     const nextVal = (user.aiCreditsRemaining || 0) + amount;
     await updateUserRemoteControls(user.uid, { aiCreditsRemaining: nextVal });
-    setActionFeedback(`⚡ +${amount} credits granted to ${user.name}!`);
+    setActionFeedback(customMsg || `⚡ +${amount} credits granted to ${user.name}!`);
     setTimeout(() => setActionFeedback(null), 3000);
   };
 
@@ -163,33 +166,37 @@ export default function UsersDirectoryPage() {
     setTimeout(() => setActionFeedback(null), 3500);
   };
 
-  // Funnel counts
+  const handleDeleteUserDirect = async (u: UserTelemetryItem) => {
+    if (!window.confirm(`⚠️ Are you sure you want to permanently delete user "${u.name}" (${u.uid})?\n\nThis removes their account from database and auth.`)) {
+      return;
+    }
+    const res = await deleteUserFromDatabase(u.uid, getIdToken);
+    if (res.success) {
+      setActionFeedback(`🗑️ Deleted user ${u.name}`);
+      setTimeout(() => setActionFeedback(null), 3000);
+      refreshData(true);
+    } else {
+      alert(`Failed to delete user: ${res.error || "Unknown error"}`);
+    }
+  };
+
+  // Birthdays & Segment calculations
+  const todayBirthdays = useMemo(() => users.filter((u) => !u.isDeleted && isBirthdayToday(u.birthDate)), [users]);
+  const upcomingBirthdays = useMemo(() => users.filter((u) => !u.isDeleted && isUpcomingBirthday(u.birthDate, 7).isUpcoming), [users]);
   const countRatePending = useMemo(() => users.filter((u) => u.questRateUsStatus === "PENDING_REVIEW").length, [users]);
-  const countStuckStep1 = useMemo(() => users.filter((u) => !u.hasNotificationPermission && !u.questNotificationClaimed).length, [users]);
-  const countStuckStep2 = useMemo(() => users.filter((u) => !u.isDefaultPdfViewer && !u.questDefaultPdfClaimed).length, [users]);
-  const countStuckStep3 = useMemo(() => users.filter((u) => !u.questRateUsClaimed && u.questRateUsStatus !== "PENDING_REVIEW").length, [users]);
   const countProUsers = useMemo(() => users.filter((u) => (u.subscriptionTier && u.subscriptionTier !== "free") || u.isPremium).length, [users]);
-  const countExpiringPro = useMemo(() => {
-    const now = Date.now();
-    return users.filter((u) => {
-      const tier = u.subscriptionTier || (u.isPremium ? "pro_monthly" : "free");
-      if (tier === "free" || tier === "pro_lifetime") return false;
-      const exp = u.subscriptionExpiresAt || 0;
-      return (exp > now && exp - now <= 7 * 24 * 3600 * 1000) || (exp > 0 && exp <= now);
-    }).length;
+  const countInactiveOrUninstalled = useMemo(() => {
+    const fourteenDaysAgo = Date.now() - 14 * 24 * 60 * 60 * 1000;
+    return users.filter((u) => !u.isDeleted && (u.isAppUninstalled || u.lastActiveAt < fourteenDaysAgo)).length;
   }, [users]);
+  const countDeleted = useMemo(() => users.filter((u) => u.isDeleted).length, [users]);
   const countReferrers = useMemo(() => users.filter((u) => (u.totalReferralsCount || 0) > 0).length, [users]);
   const countLowCredits = useMemo(() => users.filter((u) => (u.aiCreditsRemaining ?? 1) <= 0).length, [users]);
-  const countHighAi = useMemo(() => users.filter((u) => (u.zenAiQuestionsCount || 0) >= 5).length, [users]);
-  const countInactive = useMemo(() => {
-    const threeDaysAgo = Date.now() - 3 * 24 * 60 * 60 * 1000;
-    return users.filter((u) => u.lastActiveAt < threeDaysAgo).length;
-  }, [users]);
 
   // Filtering
   const filteredUsers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    const threeDaysAgo = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    const fourteenDaysAgo = Date.now() - 14 * 24 * 60 * 60 * 1000;
 
     return users.filter((u) => {
       // Search
@@ -199,26 +206,20 @@ export default function UsersDirectoryPage() {
         const matchesPhone = (u.phoneNumber || "").includes(q);
         const matchesUid = u.uid.toLowerCase().includes(q);
         const matchesDevice = (u.deviceModel || "").toLowerCase().includes(q);
-        if (!matchesName && !matchesEmail && !matchesPhone && !matchesUid && !matchesDevice) {
+        const matchesBday = (u.birthDate || "").toLowerCase().includes(q);
+        if (!matchesName && !matchesEmail && !matchesPhone && !matchesUid && !matchesDevice && !matchesBday) {
           return false;
         }
       }
 
       // Funnel Tab Filter
+      if (funnelFilter === "birthdays_today") return isBirthdayToday(u.birthDate);
       if (funnelFilter === "rate_pending") return u.questRateUsStatus === "PENDING_REVIEW";
       if (funnelFilter === "pro_active") return (u.subscriptionTier && u.subscriptionTier !== "free") || u.isPremium;
-      if (funnelFilter === "pro_expiring") {
-        const exp = u.subscriptionExpiresAt || 0;
-        const now = Date.now();
-        return (exp > now && exp - now <= 7 * 24 * 3600 * 1000) || (exp > 0 && exp <= now);
-      }
-      if (funnelFilter === "stuck_step1") return !u.hasNotificationPermission && !u.questNotificationClaimed;
-      if (funnelFilter === "stuck_step2") return !u.isDefaultPdfViewer && !u.questDefaultPdfClaimed;
-      if (funnelFilter === "stuck_step3") return !u.questRateUsClaimed && u.questRateUsStatus !== "PENDING_REVIEW";
+      if (funnelFilter === "inactive_uninstalled") return !u.isDeleted && (u.isAppUninstalled || u.lastActiveAt < fourteenDaysAgo);
+      if (funnelFilter === "deleted_accounts") return Boolean(u.isDeleted);
       if (funnelFilter === "referrers") return (u.totalReferralsCount || 0) > 0;
       if (funnelFilter === "low_credits") return (u.aiCreditsRemaining ?? 1) <= 0;
-      if (funnelFilter === "high_ai") return (u.zenAiQuestionsCount || 0) >= 5;
-      if (funnelFilter === "inactive") return u.lastActiveAt < threeDaysAgo;
 
       return true;
     });
@@ -244,14 +245,14 @@ export default function UsersDirectoryPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-cyan-400 tracking-wider uppercase">
-                User Telemetry & Management
+                User Telemetry &amp; Management
               </span>
             </div>
             <h1 className="text-2xl font-extrabold text-white tracking-tight mt-1">
               All Users Intelligence Directory
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              Inspect user quest progress, manage remote ads suppression, approve app store reviews, and adjust AI credits.
+              Inspect user birth dates, delete accounts, track uninstalls, manage ads, and gift AI credits.
             </p>
           </div>
 
@@ -274,13 +275,109 @@ export default function UsersDirectoryPage() {
           </div>
         </div>
 
-        {/* Quest Funnel & Filter Tabs */}
+        {/* Dedicated Festive Birthday Section: Today's Celebrations */}
+        {todayBirthdays.length > 0 && (
+          <div className="rounded-2xl bg-gradient-to-r from-pink-950/40 via-purple-950/30 to-indigo-950/30 border border-pink-500/40 p-5 shadow-xl shadow-pink-950/20 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-pink-300 shadow-md">
+                  <Cake className="w-5 h-5 text-pink-400 animate-bounce" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                    <span>🎉 Today&apos;s Birthdays (આજના જન્મ દિવસ)</span>
+                    <span className="px-2 py-0.5 rounded-full bg-pink-500 text-slate-950 text-xs font-black">
+                      {todayBirthdays.length}
+                    </span>
+                  </h2>
+                  <p className="text-xs text-pink-200/80">
+                    Send celebratory birthday gifts to strengthen loyalty and delight users!
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Birthday Users Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {todayBirthdays.map((u) => {
+                const age = calculateAge(u.birthDate);
+                return (
+                  <div
+                    key={u.uid}
+                    className="p-3.5 rounded-xl bg-slate-950/80 border border-pink-500/30 flex items-center justify-between gap-3 shadow-sm hover:border-pink-500/60 transition-all"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {u.photoUrl ? (
+                        <img
+                          src={u.photoUrl}
+                          alt={u.name}
+                          className="w-10 h-10 rounded-xl object-cover border border-pink-500/40 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-pink-600 to-purple-600 text-white font-bold flex items-center justify-center text-sm shadow shrink-0">
+                          {(u.name.charAt(0) || "U").toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-bold text-white text-xs truncate">{u.name}</div>
+                        <div className="text-[11px] text-pink-300 font-medium flex items-center gap-1">
+                          <span>🎂 {u.birthDate}</span>
+                          {age !== null && <span className="text-slate-400">({age} yrs)</span>}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono truncate">
+                          {u.phoneNumber || u.email || u.uid.substring(0, 8)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() =>
+                        handleGrantCredits(
+                          u,
+                          10,
+                          `🎉 +10 Birthday Gift Credits sent to ${u.name}!`
+                        )
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-bold shadow-md shadow-pink-950 flex items-center gap-1.5 shrink-0 transition-colors"
+                      title="Send 10 AI Credits Birthday Gift"
+                    >
+                      <Gift className="w-3.5 h-3.5" />
+                      <span>🎁 Gift +10</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Upcoming Birthdays Strip */}
+            {upcomingBirthdays.length > 0 && (
+              <div className="pt-2 border-t border-pink-900/30 flex items-center gap-2 overflow-x-auto scrollbar-none text-xs text-slate-300">
+                <span className="text-[11px] text-pink-400 font-semibold whitespace-nowrap flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" /> Upcoming in next 7 days:
+                </span>
+                {upcomingBirthdays.map((u) => {
+                  const info = isUpcomingBirthday(u.birthDate, 7);
+                  return (
+                    <span
+                      key={u.uid}
+                      className="px-2 py-0.5 rounded-md bg-slate-900 text-[11px] text-slate-300 border border-slate-800 whitespace-nowrap"
+                    >
+                      <strong>{u.name}</strong> • {u.birthDate} (in {info.daysLeft}d)
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Clean, Segmented Filter Tabs (Zero Clutter) */}
         <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
           <button
             onClick={() => setFunnelFilter("all")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
               funnelFilter === "all"
-                ? "bg-cyan-600 text-white shadow-md shadow-cyan-900/30"
+                ? "bg-cyan-600 text-white shadow-md shadow-cyan-900/40"
                 : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
             }`}
           >
@@ -288,10 +385,24 @@ export default function UsersDirectoryPage() {
             <span>All Users ({users.length})</span>
           </button>
 
+          {todayBirthdays.length > 0 && (
+            <button
+              onClick={() => setFunnelFilter("birthdays_today")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                funnelFilter === "birthdays_today"
+                  ? "bg-pink-600 text-white shadow-md shadow-pink-900/40"
+                  : "bg-pink-950/40 text-pink-300 border border-pink-500/50 hover:bg-pink-900/40"
+              }`}
+            >
+              <Cake className="w-3.5 h-3.5" />
+              <span>🎂 Birthdays Today ({todayBirthdays.length})</span>
+            </button>
+          )}
+
           {countRatePending > 0 && (
             <button
               onClick={() => setFunnelFilter("rate_pending")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 animate-pulse ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 animate-pulse ${
                 funnelFilter === "rate_pending"
                   ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-900/40"
                   : "bg-amber-950/40 text-amber-300 border border-amber-500/50 hover:bg-amber-900/40"
@@ -305,114 +416,70 @@ export default function UsersDirectoryPage() {
           {countProUsers > 0 && (
             <button
               onClick={() => setFunnelFilter("pro_active")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
                 funnelFilter === "pro_active"
                   ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
                   : "bg-purple-950/40 text-purple-300 border border-purple-500/50 hover:bg-purple-900/40"
               }`}
             >
               <Crown className="w-3.5 h-3.5" />
-              <span>👑 Pro Users ({countProUsers})</span>
-            </button>
-          )}
-
-          {countExpiringPro > 0 && (
-            <button
-              onClick={() => setFunnelFilter("pro_expiring")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 animate-pulse ${
-                funnelFilter === "pro_expiring"
-                  ? "bg-amber-600 text-white shadow-md shadow-amber-900/40"
-                  : "bg-amber-950/40 text-amber-300 border border-amber-500/50 hover:bg-amber-900/40"
-              }`}
-            >
-              <Crown className="w-3.5 h-3.5" />
-              <span>⏳ Expiring Pro ({countExpiringPro})</span>
+              <span>👑 Pro / VIP ({countProUsers})</span>
             </button>
           )}
 
           <button
-            onClick={() => setFunnelFilter("stuck_step1")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-              funnelFilter === "stuck_step1"
-                ? "bg-blue-600 text-white shadow-md shadow-blue-900/30"
-                : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5" />
-            <span>Stuck Step 1: Notif ({countStuckStep1})</span>
-          </button>
-
-          <button
-            onClick={() => setFunnelFilter("stuck_step2")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-              funnelFilter === "stuck_step2"
+            onClick={() => setFunnelFilter("inactive_uninstalled")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+              funnelFilter === "inactive_uninstalled"
                 ? "bg-amber-600 text-white shadow-md shadow-amber-900/30"
                 : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
             }`}
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Stuck Step 2: Default PDF ({countStuckStep2})</span>
-          </button>
-
-          <button
-            onClick={() => setFunnelFilter("stuck_step3")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-              funnelFilter === "stuck_step3"
-                ? "bg-pink-600 text-white shadow-md shadow-pink-900/30"
-                : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
-            }`}
-          >
-            <Star className="w-3.5 h-3.5" />
-            <span>Stuck Step 3: Rate Us ({countStuckStep3})</span>
-          </button>
-
-          <button
-            onClick={() => setFunnelFilter("referrers")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-              funnelFilter === "referrers"
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-900/30"
-                : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
-            }`}
-          >
-            <Gift className="w-3.5 h-3.5" />
-            <span>Referrers ({countReferrers})</span>
-          </button>
-
-          <button
-            onClick={() => setFunnelFilter("high_ai")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-              funnelFilter === "high_ai"
-                ? "bg-violet-600 text-white shadow-md shadow-violet-900/30"
-                : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Power Users ({countHighAi})</span>
-          </button>
-
-          <button
-            onClick={() => setFunnelFilter("low_credits")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-              funnelFilter === "low_credits"
-                ? "bg-red-600 text-white shadow-md shadow-red-900/30"
-                : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5" />
-            <span>Zero Credits ({countLowCredits})</span>
-          </button>
-
-          <button
-            onClick={() => setFunnelFilter("inactive")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-              funnelFilter === "inactive"
-                ? "bg-slate-700 text-white"
-                : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
-            }`}
-          >
             <Clock className="w-3.5 h-3.5" />
-            <span>Inactive &gt; 3d ({countInactive})</span>
+            <span>⚠️ Inactive / Uninstalled ({countInactiveOrUninstalled})</span>
           </button>
+
+          {countDeleted > 0 && (
+            <button
+              onClick={() => setFunnelFilter("deleted_accounts")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                funnelFilter === "deleted_accounts"
+                  ? "bg-rose-600 text-white shadow-md shadow-rose-900/30"
+                  : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+              <span>🛑 Deleted Accounts ({countDeleted})</span>
+            </button>
+          )}
+
+          {countReferrers > 0 && (
+            <button
+              onClick={() => setFunnelFilter("referrers")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                funnelFilter === "referrers"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-900/30"
+                  : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
+              }`}
+            >
+              <Gift className="w-3.5 h-3.5" />
+              <span>Referrers ({countReferrers})</span>
+            </button>
+          )}
+
+          {countLowCredits > 0 && (
+            <button
+              onClick={() => setFunnelFilter("low_credits")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                funnelFilter === "low_credits"
+                  ? "bg-red-600 text-white shadow-md shadow-red-900/30"
+                  : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Zero Credits ({countLowCredits})</span>
+            </button>
+          )}
         </div>
 
         {/* Search & Sort Bar */}
@@ -421,7 +488,7 @@ export default function UsersDirectoryPage() {
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search user by name, email, phone, device, or UID..."
+              placeholder="Search user by name, email, phone, birth date, device, or UID..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-cyan-500 transition-colors"
@@ -460,20 +527,26 @@ export default function UsersDirectoryPage() {
             <Users className="w-10 h-10 text-slate-600 mx-auto mb-3" />
             <h3 className="text-base font-bold text-white">No Users Found</h3>
             <p className="text-xs text-slate-400 mt-1">
-              No registered user matches the search query or selected funnel filter.
+              No registered user matches the search query or selected filter.
             </p>
           </div>
         ) : (
           <div className="space-y-3">
             {sortedUsers.map((u) => {
               const isReviewPending = u.questRateUsStatus === "PENDING_REVIEW";
+              const isBdayToday = isBirthdayToday(u.birthDate);
+              const isInactive = !u.isDeleted && (u.isAppUninstalled || (u.lastActiveAt && (Date.now() - u.lastActiveAt > 14 * 86400000)));
 
               return (
                 <div
                   key={u.uid}
                   className={`p-4 rounded-xl border transition-all ${
-                    isReviewPending
-                      ? "bg-slate-950 border-amber-500/50 shadow-lg shadow-amber-950/20"
+                    u.isDeleted
+                      ? "bg-slate-950/60 border-rose-900/40 opacity-75"
+                      : isBdayToday
+                      ? "bg-slate-950 border-pink-500/50 shadow-md shadow-pink-950/20"
+                      : isReviewPending
+                      ? "bg-slate-950 border-amber-500/50 shadow-md shadow-amber-950/20"
                       : "bg-slate-950 border-slate-800/80 hover:border-slate-700"
                   }`}
                 >
@@ -495,16 +568,38 @@ export default function UsersDirectoryPage() {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="font-bold text-white text-sm tracking-tight">{u.name}</h3>
+
+                          {/* Account Lifecycle Status Badges */}
+                          {u.isDeleted ? (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 text-[10px] font-bold">
+                              🛑 Deleted
+                            </span>
+                          ) : isBdayToday ? (
+                            <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/40 text-[10px] font-extrabold animate-pulse">
+                              🎉 Birthday Today!
+                            </span>
+                          ) : isInactive ? (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800 text-[10px] font-bold">
+                              ⚠️ Inactive / Uninstalled
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800 text-[10px] font-bold">
+                              🟢 Active
+                            </span>
+                          )}
+
                           {u.adsDisabled && (
                             <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[9px] font-bold">
                               VIP (Ad-Free)
                             </span>
                           )}
+
                           {isReviewPending && (
                             <span className="px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 border border-amber-500/60 text-[9px] font-bold animate-pulse">
                               ⏳ In Review
                             </span>
                           )}
+
                           {(() => {
                             const isPro = (u.subscriptionTier && u.subscriptionTier !== "free") || u.isPremium;
                             if (!isPro) return null;
@@ -522,75 +617,29 @@ export default function UsersDirectoryPage() {
                               </span>
                             );
                           })()}
+
                           <span className="text-[10px] text-slate-500 font-mono">
                             {formatTimeAgo(u.lastActiveAt)}
                           </span>
                         </div>
 
+                        {/* Contact & Birth Date */}
                         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">
                           {u.email && <span>{u.email}</span>}
                           {u.phoneNumber && (
                             <span className="text-cyan-400 font-mono">{u.phoneNumber}</span>
                           )}
-                          <span className="text-slate-500">
-                            {u.deviceModel} • {u.androidVersion} • v{u.appVersion}
-                          </span>
-                        </div>
-
-                        {/* Quest Funnel Status Pills */}
-                        <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-                          {/* Step 1 Notif */}
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border flex items-center gap-1 ${
-                              u.questNotificationClaimed
-                                ? "bg-emerald-950/40 text-emerald-400 border-emerald-800/60"
-                                : u.hasNotificationPermission
-                                ? "bg-blue-950/40 text-blue-400 border-blue-800/60"
-                                : "bg-slate-900 text-slate-500 border-slate-800"
-                            }`}
-                            title="Step 1: Notifications"
-                          >
-                            <Bell className="w-3 h-3" />
-                            {u.questNotificationClaimed ? "Notif Claimed" : u.hasNotificationPermission ? "Notif Allowed" : "Notif Stuck"}
-                          </span>
-
-                          {/* Step 2 Default PDF */}
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border flex items-center gap-1 ${
-                              u.questDefaultPdfClaimed
-                                ? "bg-emerald-950/40 text-emerald-400 border-emerald-800/60"
-                                : u.isDefaultPdfViewer
-                                ? "bg-amber-950/40 text-amber-400 border-amber-800/60"
-                                : "bg-slate-900 text-slate-500 border-slate-800"
-                            }`}
-                            title="Step 2: Default PDF Viewer"
-                          >
-                            <FileText className="w-3 h-3" />
-                            {u.questDefaultPdfClaimed ? "Def PDF Claimed" : u.isDefaultPdfViewer ? "Def PDF Set" : "PDF Stuck"}
-                          </span>
-
-                          {/* Step 3 Rate Us */}
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border flex items-center gap-1 ${
-                              u.questRateUsClaimed
-                                ? "bg-emerald-950/40 text-emerald-400 border-emerald-800/60"
-                                : isReviewPending
-                                ? "bg-amber-950/60 text-amber-300 border-amber-500/60 animate-pulse"
-                                : "bg-slate-900 text-slate-500 border-slate-800"
-                            }`}
-                            title="Step 3: Play Store Rate Us"
-                          >
-                            <Star className="w-3 h-3" />
-                            {u.questRateUsClaimed ? "Rate Claimed (+3)" : isReviewPending ? "Review Pending" : "Not Rated"}
-                          </span>
-
-                          {/* Step 4 Referral */}
-                          {(u.totalReferralsCount || 0) > 0 && (
-                            <span className="px-2 py-0.5 rounded bg-emerald-950/40 text-emerald-300 border border-emerald-800/60 text-[10px] font-mono font-semibold flex items-center gap-1">
-                              <Gift className="w-3 h-3" />
-                              {u.totalReferralsCount} Referrals
+                          {u.birthDate && (
+                            <span className="text-pink-300 font-medium flex items-center gap-1">
+                              🎂 {u.birthDate}
+                              {calculateAge(u.birthDate) !== null && (
+                                <span className="text-slate-400 font-normal">({calculateAge(u.birthDate)} yrs)</span>
+                              )}
                             </span>
                           )}
+                          <span className="text-slate-500">
+                            {u.deviceModel} • v{u.appVersion}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -614,15 +663,33 @@ export default function UsersDirectoryPage() {
                         </div>
 
                         <div>
-                          <div className="text-[10px] text-slate-500">Docs / Storage</div>
+                          <div className="text-[10px] text-slate-500">Docs</div>
                           <div className="font-medium text-white font-mono">
-                            {u.totalDocumentsCount} ({formatBytes(u.storageUsedBytes)})
+                            {u.totalDocumentsCount}
                           </div>
                         </div>
                       </div>
 
                       {/* 1-Click Action Buttons */}
                       <div className="flex items-center gap-2">
+                        {/* Birthday Gift Button if today */}
+                        {isBdayToday && (
+                          <button
+                            onClick={() =>
+                              handleGrantCredits(
+                                u,
+                                10,
+                                `🎉 +10 Birthday Gift sent to ${u.name}!`
+                              )
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold flex items-center gap-1 shadow-md shadow-pink-950 transition-colors"
+                            title="Gift 10 AI Credits for Birthday"
+                          >
+                            <Gift className="w-3.5 h-3.5" />
+                            <span>🎁 Gift +10</span>
+                          </button>
+                        )}
+
                         {/* Approve Review Button if Pending */}
                         {isReviewPending && (
                           <button
@@ -648,32 +715,42 @@ export default function UsersDirectoryPage() {
                           {u.adsDisabled ? (
                             <>
                               <BellOff className="w-3.5 h-3.5 text-amber-400" />
-                              <span>Ads: OFF</span>
+                              <span className="hidden sm:inline">Ad-Free</span>
                             </>
                           ) : (
                             <>
-                              <Bell className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Ads: ON</span>
+                              <Bell className="w-3.5 h-3.5 text-slate-400" />
+                              <span className="hidden sm:inline">Ads On</span>
                             </>
                           )}
                         </button>
 
-                        {/* Quick +5 Credits Button */}
+                        {/* +5 Credits Quick Add */}
                         <button
                           onClick={() => handleGrantCredits(u, 5)}
-                          className="px-2 py-1.5 rounded-lg bg-violet-950/50 hover:bg-violet-900/50 text-violet-300 border border-violet-800/60 text-xs font-bold font-mono transition-colors"
-                          title="Grant +5 Free AI Credits"
+                          className="px-2.5 py-1.5 rounded-lg bg-violet-950/50 hover:bg-violet-900 text-violet-300 border border-violet-700/50 text-xs font-semibold flex items-center gap-1 transition-colors"
+                          title="Grant 5 AI Credits"
                         >
-                          +5 AI
+                          <Zap className="w-3.5 h-3.5 text-violet-400" />
+                          <span>+5</span>
                         </button>
 
-                        {/* View Full Profile */}
+                        {/* Delete User Button */}
+                        <button
+                          onClick={() => handleDeleteUserDirect(u)}
+                          className="p-1.5 rounded-lg bg-rose-950/30 hover:bg-rose-900/60 text-rose-400 hover:text-rose-200 border border-rose-800/40 text-xs transition-colors"
+                          title="Delete User from Database"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+
+                        {/* Inspect Details Modal Button */}
                         <button
                           onClick={() => setSelectedUser(u)}
-                          className="p-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 transition-colors"
-                          title="View Full Profile & Send Message"
+                          className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold flex items-center gap-1 shadow-md shadow-cyan-950 transition-colors"
                         >
-                          <ExternalLink className="w-4 h-4" />
+                          <span>Inspect</span>
+                          <ExternalLink className="w-3 h-3" />
                         </button>
                       </div>
                     </div>
@@ -683,15 +760,17 @@ export default function UsersDirectoryPage() {
             })}
           </div>
         )}
-      </div>
 
-      {/* User Details Modal */}
-      <UserDetailsModal
-        user={selectedUser}
-        isOpen={Boolean(selectedUser)}
-        onClose={() => setSelectedUser(null)}
-        onUserUpdated={() => refreshData(true)}
-      />
+        {/* User Details Modal */}
+        {selectedUser && (
+          <UserDetailsModal
+            user={selectedUser}
+            isOpen={Boolean(selectedUser)}
+            onClose={() => setSelectedUser(null)}
+            onUserUpdated={() => refreshData(true)}
+          />
+        )}
+      </div>
     </DashboardLayout>
   );
 }

@@ -33,7 +33,9 @@ import {
   Check,
   Crown,
 } from "lucide-react";
-import { UserTelemetryItem, updateUserRemoteControls, updateUserSubscription, getSubscriptionTimeRemaining } from "../../lib/services/user-telemetry-store";
+import { UserTelemetryItem, updateUserRemoteControls, updateUserSubscription, getSubscriptionTimeRemaining, deleteUserFromDatabase } from "../../lib/services/user-telemetry-store";
+import { isBirthdayToday, calculateAge } from "../../lib/utils/birthday";
+import { useAuth } from "../../lib/auth/auth-context";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 
@@ -84,7 +86,10 @@ function formatDuration(seconds?: number): string {
 }
 
 export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserDetailsModalProps) {
+  const { getIdToken } = useAuth();
   const [isUpdating, setIsUpdating] = useState(false);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [credits, setCredits] = useState(user?.aiCreditsRemaining ?? 1);
   const [adsDisabled, setAdsDisabled] = useState(Boolean(user?.adsDisabled));
   const [customCreditsInput, setCustomCreditsInput] = useState("");
@@ -106,6 +111,26 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
       setNotifSuccess(null);
     }
   }, [user]);
+
+  const handleDeleteUser = async () => {
+    if (!user) return;
+    setIsDeletingUser(true);
+    try {
+      const res = await deleteUserFromDatabase(user.uid, getIdToken);
+      if (res.success) {
+        setStatusMessage("User successfully deleted.");
+        onUserUpdated?.();
+        setTimeout(() => {
+          setShowDeleteConfirm(false);
+          onClose();
+        }, 800);
+      } else {
+        setStatusMessage("Error deleting user: " + (res.error || "Failed"));
+      }
+    } finally {
+      setIsDeletingUser(false);
+    }
+  };
 
   const handleUpdateCredits = async (newAmount: number) => {
     if (!user) return;
@@ -299,6 +324,44 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
                   <span>No Phone Number</span>
                 </div>
               )}
+
+              {/* Date of Birth & Age Indicator */}
+              <div className="text-xs flex items-center gap-2 flex-wrap pt-0.5">
+                {user.birthDate ? (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-pink-400 font-medium flex items-center gap-1">
+                      🎂 {user.birthDate}
+                      {calculateAge(user.birthDate) !== null && (
+                        <span className="text-slate-400 font-normal">({calculateAge(user.birthDate)} years old)</span>
+                      )}
+                    </span>
+                    {isBirthdayToday(user.birthDate) && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-pink-500/20 text-pink-300 border border-pink-500/40 animate-pulse shadow-sm shadow-pink-900/50">
+                        🎉 Birthday Today!
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-slate-500 italic">🎂 No birth date recorded</span>
+                )}
+              </div>
+
+              {/* Account Status Badge */}
+              <div className="flex items-center gap-2 pt-0.5">
+                {user.isDeleted ? (
+                  <span className="px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 text-[11px] font-semibold flex items-center gap-1">
+                    🛑 Account Deleted by User {user.deletedAt ? `(${formatExactDate(user.deletedAt)})` : ""}
+                  </span>
+                ) : (user.isAppUninstalled || (user.lastActiveAt && (Date.now() - user.lastActiveAt > 14 * 86400000))) ? (
+                  <span className="px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800 text-[11px] font-semibold flex items-center gap-1">
+                    ⚠️ Inactive / App Uninstalled (&gt;14 days)
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800 text-[11px] font-semibold flex items-center gap-1">
+                    🟢 Active Account
+                  </span>
+                )}
+              </div>
 
               {user.previousPhoneNumbers && user.previousPhoneNumbers.length > 0 && (
                 <div className="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-1.5">
@@ -750,9 +813,51 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
           </div>
         </div>
 
+        {/* Confirmation Modal for User Deletion */}
+        {showDeleteConfirm && (
+          <div className="p-4 bg-rose-950/90 border-t border-rose-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="text-rose-200">
+              <span className="font-bold">⚠️ Delete User Permanently?</span>
+              <p className="text-[11px] text-rose-300 mt-0.5">
+                This will delete user <strong>{user.name}</strong> from Firestore and Auth. This action cannot be undone.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isDeletingUser}
+                onClick={() => setShowDeleteConfirm(false)}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingUser}
+                onClick={handleDeleteUser}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-950 flex items-center gap-1"
+              >
+                {isDeletingUser ? "Deleting..." : "Yes, Delete User"}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Footer */}
-        <div className="p-4 bg-slate-900/90 border-t border-slate-800 flex justify-between items-center text-xs">
-          <div className="text-slate-500 font-mono">UID: {user.uid}</div>
+        <div className="p-4 bg-slate-900/90 border-t border-slate-800 flex justify-between items-center text-xs flex-wrap gap-2">
+          <div className="flex items-center gap-3">
+            <span className="text-slate-500 font-mono text-[11px]">UID: {user.uid}</span>
+            {!showDeleteConfirm && (
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(true)}
+                className="px-2.5 py-1 rounded bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 hover:text-rose-200 border border-rose-800/40 text-[11px] font-semibold transition-colors flex items-center gap-1"
+              >
+                <Trash2 className="w-3 h-3" />
+                Delete User
+              </button>
+            )}
+          </div>
           <Button variant="secondary" size="sm" onClick={onClose}>
             Close Window
           </Button>

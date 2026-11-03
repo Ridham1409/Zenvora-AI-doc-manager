@@ -45,7 +45,8 @@ import {
   fetchOpenRouterStatus,
   resetOpenRouterKeyPool,
 } from "../lib/services/user-telemetry-store";
-import { Key, ShieldAlert } from "lucide-react";
+import { Key, ShieldAlert, Cake } from "lucide-react";
+import { isBirthdayToday } from "../lib/utils/birthday";
 import { UserDetailsModal } from "../components/users/UserDetailsModal";
 
 function formatBytes(bytes: number): string {
@@ -253,6 +254,11 @@ export default function ExecutiveCommandCenter() {
     }
   };
 
+  // Today's Birthdays
+  const todayBirthdays = useMemo(() => {
+    return users.filter((u) => !u.isDeleted && isBirthdayToday(u.birthDate));
+  }, [users]);
+
   // Top AI Power Users
   const topAiUsers = useMemo(() => {
     return [...users]
@@ -318,6 +324,40 @@ export default function ExecutiveCommandCenter() {
             </Link>
           </div>
         </div>
+
+        {/* Celebratory Birthday Alert Banner (if any users celebrate today) */}
+        {todayBirthdays.length > 0 && (
+          <div className="rounded-xl border border-pink-500/40 bg-gradient-to-r from-pink-950/40 via-purple-950/30 to-slate-950 p-4 shadow-lg backdrop-blur flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg bg-pink-500/10 border border-pink-500/30 text-pink-400">
+                <Cake className="w-5 h-5 animate-bounce" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-white tracking-wide">
+                    🎉 Today&apos;s Birthdays: {todayBirthdays.length} user{todayBirthdays.length > 1 ? "s" : ""} celebrating today!
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-pink-500 text-slate-950 text-[10px] font-black">
+                    Celebrate
+                  </span>
+                </div>
+                <div className="text-xs text-pink-200/80 mt-0.5 flex flex-wrap items-center gap-x-2">
+                  <span>Send celebratory gifts and +10 free AI credits:</span>
+                  <span className="font-semibold text-white">
+                    {todayBirthdays.map((u) => u.name).join(", ")}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <Link href="/users?filter=birthdays_today" className="shrink-0">
+              <Button size="sm" className="bg-pink-600 hover:bg-pink-500 text-white flex items-center gap-1.5 shadow-md shadow-pink-950 text-xs font-bold">
+                <Gift className="w-3.5 h-3.5" />
+                <span>View &amp; Gift Users</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Button>
+            </Link>
+          </div>
+        )}
 
         {/* OpenRouter 4-Key Failover Pool Real-Time Status */}
         <div className="rounded-xl border border-slate-800 bg-gradient-to-r from-slate-900/90 via-slate-900/70 to-slate-950 p-4 shadow-lg backdrop-blur">

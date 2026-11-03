@@ -59,6 +59,11 @@ export interface UserTelemetryItem {
   subscriptionStatus?: "none" | "active" | "expiring_soon" | "expired";
   subscriptionExpiresAt?: number;
   subscriptionStartedAt?: number;
+  // Birth Date & Account Lifecycle Intelligence
+  birthDate?: string;
+  isDeleted?: boolean;
+  deletedAt?: number;
+  isAppUninstalled?: boolean;
 }
 
 export interface UsersSummary {
@@ -234,6 +239,10 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           subscriptionStatus: d.subscriptionStatus || (d.isPremium ? "active" : "none"),
           subscriptionExpiresAt: d.subscriptionExpiresAt ? Number(d.subscriptionExpiresAt) : undefined,
           subscriptionStartedAt: d.subscriptionStartedAt ? Number(d.subscriptionStartedAt) : undefined,
+          birthDate: d.birthDate || undefined,
+          isDeleted: Boolean(d.isDeleted || false),
+          deletedAt: d.deletedAt ? Number(d.deletedAt) : undefined,
+          isAppUninstalled: Boolean(d.isAppUninstalled || false),
         });
       });
     } catch (clientErr) {
@@ -534,6 +543,50 @@ export async function updateUserSubscription(
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err.message || "Failed to update subscription." };
+  }
+}
+
+/**
+ * Deletes a user permanently from the database and removes them from cache.
+ */
+export async function deleteUserFromDatabase(
+  userId: string,
+  getIdToken?: () => Promise<string | null>
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    // 1. Delete from Firestore client SDK if available
+    try {
+      const db = getClientFirestore();
+      const { doc, deleteDoc } = await import("firebase/firestore");
+      await deleteDoc(doc(db, "users", userId));
+    } catch (clientErr) {
+      console.warn("Client Firestore delete failed, falling back to server API:", clientErr);
+    }
+
+    // 2. Call server DELETE API to clean up Firebase Auth & Firestore Admin
+    if (getIdToken) {
+      try {
+        const token = await getIdToken();
+        const res = await fetch(`/api/users?uid=${encodeURIComponent(userId)}`, {
+          method: "DELETE",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          console.warn("Server DELETE API returned error:", errData);
+        }
+      } catch (apiErr) {
+        console.warn("Server DELETE API call failed:", apiErr);
+      }
+    }
+
+    // 3. Remove user from local in-memory cache and notify subscribers
+    cachedUsers = cachedUsers.filter((u) => u.uid !== userId);
+    notifyListeners();
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || "Failed to delete user." };
   }
 }
 

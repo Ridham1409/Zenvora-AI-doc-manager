@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Schedule
+import kotlinx.coroutines.delay
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -78,11 +80,12 @@ fun AiCreditQuestCard(
     var defaultPdfClaimed by remember { mutableStateOf(AiCreditManager.isDefaultPdfBonusClaimed(context)) }
     var rateUsClaimed by remember { mutableStateOf(AiCreditManager.isRateUsBonusClaimed(context)) }
     var rateUsStatus by remember { mutableStateOf(AiCreditManager.getRateUsStatus(context)) }
-    var remainingWaitSec by remember { mutableIntStateOf(AiCreditManager.getRateUsRemainingSeconds(context)) }
-    var referralsCount by remember { mutableIntStateOf(0) }
+    var referralsCount by remember { mutableIntStateOf(0) }
+    var unclaimedReferrals by remember { mutableIntStateOf(AiCreditManager.getUnclaimedReferralCount(context)) }
+    var showQuestsCompletedDialog by remember { mutableStateOf(false) }
     val questPrefs = remember { context.getSharedPreferences("zenvora_quest_prefs", Context.MODE_PRIVATE) }
     var referralClaimed by remember {
-        mutableStateOf(AiCreditManager.isReferralBonusClaimed(context) || questPrefs.getBoolean("quest_referral_done", false))
+        mutableStateOf(AiCreditManager.isReferralBonusClaimed(context))
     }
     var isCollapsed by remember { mutableStateOf(questPrefs.getBoolean("is_quest_bar_collapsed", false)) }
     val toggleCollapse: () -> Unit = {
@@ -90,8 +93,6 @@ fun AiCreditQuestCard(
         isCollapsed = next
         questPrefs.edit().putBoolean("is_quest_bar_collapsed", next).apply()
     }
-
-    // Google Play Compliant: Voluntary rating flow, no fake countdowns or incentives
 
     var hasNotificationPermission by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
@@ -119,7 +120,9 @@ fun AiCreditQuestCard(
         isDefaultPdf = UserTelemetryManager.isDefaultPdfReader(context)
         notifClaimed = AiCreditManager.isNotificationBonusClaimed(context)
         rateUsClaimed = AiCreditManager.isRateUsBonusClaimed(context)
-        referralClaimed = AiCreditManager.isReferralBonusClaimed(context) || questPrefs.getBoolean("quest_referral_done", false)
+        rateUsStatus = AiCreditManager.getRateUsStatus(context)
+        referralClaimed = AiCreditManager.isReferralBonusClaimed(context)
+        unclaimedReferrals = AiCreditManager.getUnclaimedReferralCount(context)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -130,7 +133,9 @@ fun AiCreditQuestCard(
                 isDefaultPdf = UserTelemetryManager.isDefaultPdfReaderStrict(context) || UserTelemetryManager.isDefaultPdfReader(context)
                 defaultPdfClaimed = AiCreditManager.isDefaultPdfBonusClaimed(context)
                 notifClaimed = AiCreditManager.isNotificationBonusClaimed(context)
-            }
+                rateUsClaimed = AiCreditManager.isRateUsBonusClaimed(context)
+                rateUsStatus = AiCreditManager.getRateUsStatus(context)
+                }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
@@ -153,11 +158,12 @@ fun AiCreditQuestCard(
         }
     }
 
-    val totalQuests = 3
+    val totalQuests = 4
     var completedCount = 0
     if (notifClaimed) completedCount++
     if (defaultPdfClaimed) completedCount++
-    if (referralClaimed || referralsCount > 0) completedCount++
+    if (rateUsClaimed) completedCount++
+    if (referralClaimed) completedCount++
 
     // If all quests are completed, mark as permanently hidden and do not render
     val isAllCompleted = AiCreditManager.isAllQuestsCompleted(context) || completedCount >= totalQuests
@@ -364,26 +370,45 @@ fun AiCreditQuestCard(
                     )
                 }
 
-                // 4. Voluntary Rate App (Compliant with Google Play: unrewarded & voluntary)
+                // 3. Rate Zenvora on Google Play (+3 Credits)
                 item {
+                    val isClaimed = rateUsClaimed || rateUsStatus == AiCreditManager.RateUsStatus.CLAIMED
+                    val isClaimable = !isClaimed && (rateUsStatus == AiCreditManager.RateUsStatus.CLAIMABLE || AiCreditManager.hasInitiatedRateUs(context))
+
                     SlimQuestChip(
                         icon = Icons.Default.Star,
-                        iconTint = Color(0xFFFBBF24),
+                        iconTint = if (isClaimed) Color(0xFF10B981) else Color(0xFFFBBF24),
                         title = "Rate App",
-                        reward = "★",
-                        isClaimed = rateUsClaimed,
-                        actionLabel = if (rateUsClaimed) "Done" else "Rate",
+                        reward = "+3",
+                        isClaimed = isClaimed,
+                        actionLabel = when {
+                            isClaimed -> "Done"
+                            isClaimable -> "Claim"
+                            else -> "Rate"
+                        },
                         onClick = {
-                            val act = com.zenvora.app.core.monetization.AdMobInterstitialManager.findActivity(context)
-                            if (act != null) {
-                                ReviewPromptManager.launchReviewFlow(act) {
-                                    rateUsClaimed = true
-                                    AiCreditManager.submitRateUsForReview(context)
+                            when {
+                                isClaimed -> {
+                                    Toast.makeText(context, "✅ You have already claimed your +3 rating bonus!", Toast.LENGTH_SHORT).show()
                                 }
-                            } else {
-                                ReviewPromptManager.openPlayStore(context)
-                                rateUsClaimed = true
-                                AiCreditManager.submitRateUsForReview(context)
+                                isClaimable -> {
+                                    val claimed = AiCreditManager.claimRateUsBonus(context)
+                                    if (claimed) {
+                                        rateUsClaimed = true
+                                        rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
+                                        Toast.makeText(context, "🎉 Thank you for rating Zenvora! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                                else -> {
+                                    val activity = context as? android.app.Activity
+                                    if (activity != null) {
+                                        ReviewPromptManager.openOfficialReviewOrPlayStore(activity)
+                                    } else {
+                                        ReviewPromptManager.openPlayStore(context)
+                                    }
+                                    AiCreditManager.markRateUsInitiated(context)
+                                    rateUsStatus = AiCreditManager.RateUsStatus.CLAIMABLE
+                                }
                             }
                         }
                     )
@@ -391,36 +416,176 @@ fun AiCreditQuestCard(
 
                 // 4. Refer 1 Friend (+5 Credits)
                 val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: "user"
-                val isReferralDone = referralClaimed || referralsCount > 0
+                val canClaimReferral = (unclaimedReferrals > 0 || referralsCount > 0) && !referralClaimed
+                val isReferralDone = referralClaimed && unclaimedReferrals == 0
+
                 item {
                     SlimQuestChip(
-                        icon = Icons.Default.Share,
-                        iconTint = Color(0xFF10B981),
-                        title = if (referralsCount > 0) "Refer ($referralsCount)" else "Referral",
+                        icon = if (canClaimReferral) Icons.Default.AutoAwesome else Icons.Default.Share,
+                        iconTint = if (isReferralDone) Color(0xFF10B981) else if (canClaimReferral) Color(0xFFFBBF24) else Color(0xFF10B981),
+                        title = if (canClaimReferral) "Friend Joined!" else if (referralsCount > 0) "Refer ($referralsCount)" else "Referral",
                         reward = "+5",
                         isClaimed = isReferralDone,
-                        actionLabel = if (isReferralDone) "Done" else "Invite",
+                        actionLabel = when {
+                            isReferralDone -> "Done"
+                            canClaimReferral -> "Claim"
+                            else -> "Invite"
+                        },
                         onClick = {
-                            val officialLink = "https://play.google.com/store/apps/details?id=com.xpeartz.zenvora&referrer=utm_source%3Dzenvora%26utm_campaign%3D$currentUid"
-                            val shareIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "📄 Read, search, and chat with PDFs using AI on Zenvora!\n\nDownload Zenvora directly on Google Play:\n👉 $officialLink"
-                                )
-                                type = "text/plain"
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, "Refer a Friend & Get +5 Credits"))
-                            val claimed = AiCreditManager.claimReferralBonus(context)
-                            if (claimed) {
-                                referralClaimed = true
-                                questPrefs.edit().putBoolean("quest_referral_done", true).apply()
-                                Toast.makeText(context, "🎉 Referral invite shared! +5 Free AI Credits added!", Toast.LENGTH_LONG).show()
+                            when {
+                                isReferralDone -> {
+                                    Toast.makeText(context, "✅ You have already claimed your referral reward!", Toast.LENGTH_SHORT).show()
+                                }
+                                canClaimReferral -> {
+                                    val claimed = AiCreditManager.claimReferralBonus(context)
+                                    if (claimed) {
+                                        referralClaimed = true
+                                        unclaimedReferrals = (unclaimedReferrals - 1).coerceAtLeast(0)
+                                        showQuestsCompletedDialog = true
+                                        com.zenvora.app.core.notification.NotificationCenter.initialize(context)
+                                        com.zenvora.app.core.notification.NotificationCenter.addNotification(
+                                            "🎉 Quests Completed!",
+                                            "Successfully completed your all progress bar quests! You have unlocked your full progress bar bonus.",
+                                            "quest"
+                                        )
+                                        com.zenvora.app.core.notification.NotificationCenter.showSystemNotification(
+                                            context,
+                                            "🎉 Quests Completed!",
+                                            "Successfully completed your all progress bar quests! You have unlocked your full progress bar bonus."
+                                        )
+                                        Toast.makeText(context, "🎉 Friend referral verified! +5 Free AI Credits added!", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                                else -> {
+                                    // Invite action: ONLY shares link. NO credits awarded! NO quest completion!
+                                    val currentUser = FirebaseAuth.getInstance().currentUser
+                                    val currentUid = currentUser?.uid ?: "user"
+                                    val currentName = currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "A friend"
+                                    val officialLink = "https://play.google.com/store/apps/details?id=com.xpeartz.zenvora&referrer=utm_source%3Dzenvora%26utm_campaign%3D${currentUid}%26utm_content%3D${android.net.Uri.encode(currentName)}"
+                                    val shareIntent = Intent().apply {
+                                        action = Intent.ACTION_SEND
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "📄 Read, search, and chat with PDFs using AI on Zenvora!\n\nDownload Zenvora directly on Google Play:\n👉 $officialLink"
+                                        )
+                                        type = "text/plain"
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Refer a Friend & Earn +5 Credits"))
+                                    Toast.makeText(context, "📤 Invite link ready to share! When your friend joins, your +5 credits will unlock.", Toast.LENGTH_LONG).show()
+                                }
                             }
                         }
                     )
                 }
             }
+        }
+    }
+}
+}
+    // Quests Completed Celebration Dialog with Special Future Offer Slot
+    if (showQuestsCompletedDialog) {
+        Dialog(onDismissRequest = { showQuestsCompletedDialog = false }) {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                border = BorderStroke(1.5.dp, Color(0xFFFBBF24)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(60.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFBBF24).copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color(0xFFFBBF24),
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "🎉 Quests Completed!",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Text(
+                        text = "Successfully completed your all progress bar quests! You have unlocked your full progress bar bonus (+5 Credits).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    // Special Future Offer Slot (Easily editable by developer)
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (colors.isDark) Color(0xFF1E283E) else Color(0xFFEFF6FF)
+                        ),
+                        border = BorderStroke(1.dp, PrimaryAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF59E0B),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "🔥 Special Limited Offer",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = PrimaryAccent
+                                )
+                            }
+                            Text(
+                                text = "Get 1 Full Year of Unlimited Zenvora AI for just ₹99!",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.textPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Unlimited PDF summaries, deep semantic search, and zero ads.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            showQuestsCompletedDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                    ) {
+                        Text("Continue", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

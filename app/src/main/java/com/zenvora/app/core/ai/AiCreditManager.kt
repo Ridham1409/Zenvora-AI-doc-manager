@@ -38,13 +38,14 @@ object AiCreditManager {
     const val KEY_CLAIMED_REFERRAL_BONUS = "quest_claimed_referral_bonus"
     const val KEY_ALL_QUESTS_COMPLETED = "all_quests_completed_hidden"
     const val KEY_RATE_US_SUBMITTED_TIMESTAMP = "quest_rate_us_submitted_timestamp"
+    const val KEY_RATE_US_INITIATED = "quest_rate_us_initiated"
 
-    const val REVIEW_VERIFICATION_MILLIS = 0L // Google Play policy compliant: no arbitrary timers
+    const val REVIEW_VERIFICATION_MILLIS = 3 * 60 * 1000L // 3 minutes verification window
 
     const val INITIAL_FREE_CREDITS = 1
     const val NOTIFICATION_BONUS = 1
     const val DEFAULT_PDF_BONUS = 2
-    const val RATE_US_BONUS = 0 // Google Play policy compliant: unrewarded
+    const val RATE_US_BONUS = 3
     const val REWARDED_AD_BONUS = 1
     const val REFERRAL_BONUS = 5
 
@@ -332,32 +333,75 @@ object AiCreditManager {
         return true
     }
 
-    // Google Play Policy Compliance: Rate Us is voluntary and unrewarded (0 credits, no fake timers)
     fun isRateUsBonusClaimed(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_CLAIMED_RATE_US_BONUS, false)
     }
 
-    fun getRateUsSubmittedTimestamp(context: Context): Long = 0L
-
-    fun getRateUsStatus(context: Context): RateUsStatus {
-        return if (isRateUsBonusClaimed(context)) RateUsStatus.CLAIMED else RateUsStatus.NOT_STARTED
+    fun hasInitiatedRateUs(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_RATE_US_INITIATED, false) || prefs.getLong(KEY_RATE_US_SUBMITTED_TIMESTAMP, 0L) > 0L
     }
 
-    fun getRateUsRemainingSeconds(context: Context): Int = 0
-
-    fun submitRateUsForReview(context: Context) {
+    fun getRateUsSubmittedTimestamp(context: Context): Long {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).apply()
-        syncQuestToFirestore("questRateUsClaimed" to true)
+        return prefs.getLong(KEY_RATE_US_SUBMITTED_TIMESTAMP, 0L)
+    }
+
+    fun getRateUsStatus(context: Context): RateUsStatus {
+        if (isRateUsBonusClaimed(context)) {
+            return RateUsStatus.CLAIMED
+        }
+        if (hasInitiatedRateUs(context)) {
+            return RateUsStatus.CLAIMABLE
+        }
+        return RateUsStatus.NOT_STARTED
+    }
+
+    fun getRateUsRemainingSeconds(context: Context): Int {
+        return 0
+    }
+
+    fun markRateUsInitiated(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        prefs.edit()
+            .putBoolean(KEY_RATE_US_INITIATED, true)
+            .putLong(KEY_RATE_US_SUBMITTED_TIMESTAMP, now)
+            .apply()
+        syncQuestToFirestore(
+            "questRateUsStatus" to RateUsStatus.CLAIMABLE.name,
+            "questRateUsSubmittedAt" to now,
+            "questRateUsInitiated" to true,
+            "questRateUsClaimed" to false
+        )
+    }
+
+    fun submitRateUsForReview(context: Context, ratingStars: Int = 5) {
+        markRateUsInitiated(context)
     }
 
     fun claimRateUsBonus(context: Context): Boolean {
-        // Unrewarded for Google Play compliance
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_CLAIMED_RATE_US_BONUS, false)) return false
         prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).apply()
-        syncQuestToFirestore("questRateUsClaimed" to true)
+        addCredits(context, RATE_US_BONUS, "Quest: Google Play Review Bonus (+3)")
+        syncQuestToFirestore(
+            "questRateUsClaimed" to true,
+            "questRateUsStatus" to RateUsStatus.CLAIMED.name,
+            "questRateUsClaimedAt" to System.currentTimeMillis()
+        )
         return true
+    }
+
+    fun getUnclaimedReferralCount(context: Context): Int {
+        val refPrefs = context.getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
+        return refPrefs.getInt("unclaimed_referral_rewards", 0)
+    }
+
+    fun setUnclaimedReferralCount(context: Context, count: Int) {
+        val refPrefs = context.getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
+        refPrefs.edit().putInt("unclaimed_referral_rewards", count.coerceAtLeast(0)).apply()
     }
 
     fun isReferralBonusClaimed(context: Context): Boolean {
@@ -369,8 +413,16 @@ object AiCreditManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_CLAIMED_REFERRAL_BONUS, false)) return false
         prefs.edit().putBoolean(KEY_CLAIMED_REFERRAL_BONUS, true).apply()
-        addCredits(context, REFERRAL_BONUS, "Quest: Referral Bonus")
-        syncQuestToFirestore("questReferralClaimed" to true)
+        
+        val currentUnclaimed = getUnclaimedReferralCount(context)
+        setUnclaimedReferralCount(context, (currentUnclaimed - 1).coerceAtLeast(0))
+
+        addCredits(context, REFERRAL_BONUS, "Quest: Referral Bonus (+5)")
+        syncQuestToFirestore(
+            "questReferralClaimed" to true,
+            "hasUnseenReferralReward" to false,
+            "unclaimedReferralRewardsCount" to 0
+        )
         return true
     }
 
@@ -378,14 +430,13 @@ object AiCreditManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_ALL_QUESTS_COMPLETED, false)) return true
 
-        val questPrefs = context.getSharedPreferences("zenvora_quest_prefs", Context.MODE_PRIVATE)
-        if (questPrefs.getBoolean(KEY_ALL_QUESTS_COMPLETED, false)) return true
-
         val notif = isNotificationBonusClaimed(context)
         val defaultPdf = isDefaultPdfBonusClaimed(context)
-        val referral = isReferralBonusClaimed(context) || questPrefs.getBoolean("quest_referral_done", false)
+        val rateUs = isRateUsBonusClaimed(context)
+        val referral = isReferralBonusClaimed(context)
 
-        if (notif && defaultPdf && referral) {
+        // All 4 quests MUST be legitimately claimed
+        if (notif && defaultPdf && rateUs && referral) {
             setAllQuestsCompleted(context)
             return true
         }

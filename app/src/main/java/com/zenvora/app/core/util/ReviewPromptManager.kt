@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import com.google.android.play.core.review.ReviewManagerFactory
 
@@ -29,6 +30,23 @@ object ReviewPromptManager {
     private const val REMINDER_COOLDOWN_MS = 48 * 60 * 60 * 1000L // 48 hours
 
     const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.xpeartz.zenvora"
+
+    /**
+     * Checks whether the app was installed from Google Play Store (com.android.vending).
+     */
+    fun isInstalledFromPlayStore(context: Context): Boolean {
+        return try {
+            val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getInstallerPackageName(context.packageName)
+            }
+            installer == "com.android.vending"
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /**
      * Records an app launch or significant milestone.
@@ -75,10 +93,28 @@ object ReviewPromptManager {
     }
 
     /**
+     * Unified official rating trigger:
+     * - If installed from Google Play: pops up official Google Play In-App Review bottom sheet.
+     * - If sideloaded/debug build or on error: opens Google Play Store listing directly.
+     */
+    fun openOfficialReviewOrPlayStore(activity: Activity, onComplete: (() -> Unit)? = null) {
+        launchReviewFlow(activity, onComplete)
+    }
+
+    /**
      * Initiates Google Play In-App Review flow with fallback to Google Play app listing.
+     * On debug/sideloaded builds, the In-App Review API suppresses the dialog silently,
+     * so this automatically redirects directly to Google Play Store app.
      */
     fun launchReviewFlow(activity: Activity, onComplete: (() -> Unit)? = null) {
         dismissForever(activity)
+        if (!isInstalledFromPlayStore(activity)) {
+            Log.d(TAG, "Not installed from Play Store (debug/sideload); opening Play Store directly")
+            openPlayStore(activity)
+            onComplete?.invoke()
+            return
+        }
+
         try {
             val manager = ReviewManagerFactory.create(activity)
             val request = manager.requestReviewFlow()
@@ -105,19 +141,28 @@ object ReviewPromptManager {
 
     /**
      * Opens the Zenvora Play Store listing directly.
+     * Targets Google Play Store app (com.android.vending) first, with browser fallback.
      */
     fun openPlayStore(context: Context) {
         val packageName = "com.xpeartz.zenvora"
         try {
             val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).apply {
+                setPackage("com.android.vending")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY)
             }
             context.startActivity(marketIntent)
-        } catch (_: ActivityNotFoundException) {
-            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_STORE_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } catch (_: Exception) {
+            try {
+                val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY)
+                }
+                context.startActivity(marketIntent)
+            } catch (_: Exception) {
+                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_STORE_URL)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(webIntent)
             }
-            context.startActivity(webIntent)
         }
     }
 }

@@ -204,6 +204,15 @@ fun HomeScreen(
     var showDefaultPdfDialog by remember { mutableStateOf(com.zenvora.app.core.telemetry.UserTelemetryManager.shouldShowDailyDefaultPdfPrompt(context)) }
     val unreadNotifsCount by NotificationCenter.unreadCount.collectAsState()
     var showConfettiCelebration by remember { mutableStateOf(false) }
+    val refPrefs = remember { context.getSharedPreferences("zenvora_referral_prefs", android.content.Context.MODE_PRIVATE) }
+    val referredByCode = remember { refPrefs.getString("referred_by_code", null) }
+    val referredByName = remember { refPrefs.getString("referred_by_name", null) ?: "Ridham" }
+    val hasShownReferredWelcome = remember { refPrefs.getBoolean("has_shown_referred_welcome", false) }
+    val currentAuthUid = remember { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid }
+
+    var showReferredByWelcomeDialog by remember {
+        mutableStateOf(!referredByCode.isNullOrBlank() && referredByCode != currentAuthUid && !hasShownReferredWelcome)
+    }
     androidx.compose.runtime.LaunchedEffect(Unit) { 
         NotificationCenter.initialize(context)
         val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid

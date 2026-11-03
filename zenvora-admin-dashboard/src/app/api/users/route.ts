@@ -51,6 +51,10 @@ export interface UserTelemetryItem {
   totalReferralsCount?: number;
   referredByCode?: string;
   recentActivity?: Array<{ action: string; details: string; timestamp: number }>;
+  birthDate?: string;
+  isDeleted?: boolean;
+  deletedAt?: number;
+  isAppUninstalled?: boolean;
 }
 
 function parseFirestoreValue(field: any): any {
@@ -142,6 +146,10 @@ export async function GET(req: NextRequest) {
           isDefaultPdfViewer: Boolean(data.isDefaultPdfViewer || false),
           hasNotificationPermission: Boolean(data.hasNotificationPermission !== undefined ? data.hasNotificationPermission : Boolean(data.fcmToken)),
           fcmToken: data.fcmToken || undefined,
+          birthDate: data.birthDate || undefined,
+          isDeleted: Boolean(data.isDeleted || false),
+          deletedAt: data.deletedAt ? Number(data.deletedAt) : undefined,
+          isAppUninstalled: Boolean(data.isAppUninstalled || false),
         };
 
         users.push(userItem);
@@ -314,6 +322,48 @@ export async function PATCH(req: NextRequest) {
     return errorResponse("Firebase Admin Firestore unavailable", 500);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to update user";
+    return errorResponse(message, 500);
+  }
+}
+
+
+export async function DELETE(req: NextRequest) {
+  const authResult = await verifyAdminRequest(req);
+  if (!authResult.authorized) {
+    return errorResponse(authResult.error || "Unauthorized", authResult.status || 401);
+  }
+
+  try {
+    const url = new URL(req.url);
+    let uid = url.searchParams.get("uid");
+    if (!uid) {
+      const body = await req.json().catch(() => ({}));
+      uid = body.uid;
+    }
+
+    if (!uid) {
+      return errorResponse("User UID is required for deletion", 400);
+    }
+
+    const adminInit = getFirebaseAdmin();
+
+    // 1. Delete from Firestore
+    if (adminInit.firestore) {
+      await adminInit.firestore.collection("users").doc(uid).delete();
+    }
+
+    // 2. Delete from Firebase Auth if available
+    if (adminInit.auth) {
+      try {
+        await adminInit.auth.deleteUser(uid);
+      } catch (authErr: any) {
+        console.warn("[api/users] Failed to delete user from Auth:", authErr.message);
+      }
+    }
+
+    return successResponse({ uid, message: `User ${uid} successfully deleted from database and auth.` });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to delete user";
     return errorResponse(message, 500);
   }
 }

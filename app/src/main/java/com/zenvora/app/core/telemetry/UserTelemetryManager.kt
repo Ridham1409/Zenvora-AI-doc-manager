@@ -125,30 +125,7 @@ object UserTelemetryManager {
                     .document(uid)
                     .set(data, SetOptions.merge())
 
-                // If user was referred by a friend, reward the friend with +5 AI credits upon 1st doc upload
-                appContext?.let { ctx ->
-                    val refPrefs = ctx.getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
-                    val referrerUid = refPrefs.getString("referred_by_code", null)
-                    val rewardProcessed = refPrefs.getBoolean("referral_reward_processed", false)
-                    if (!referrerUid.isNullOrBlank() && referrerUid != uid && !rewardProcessed) {
-                        refPrefs.edit().putBoolean("referral_reward_processed", true).apply()
-                        FirebaseFirestore.getInstance()
-                            .collection(USERS_COLLECTION)
-                            .document(referrerUid)
-                            .update(
-                                "aiCreditsRemaining", FieldValue.increment(5),
-                                "totalReferralsCount", FieldValue.increment(1),
-                                "hasUnseenReferralReward", true
-                            )
-                            .addOnSuccessListener {
-                                Log.d(TAG, "Successfully credited referrer $referrerUid with +5 AI credits!")
-                                dispatchReferralPushNotification(referrerUid)
-                            }
-                            .addOnFailureListener { err ->
-                                Log.w(TAG, "Failed to reward referrer: ${err.message}")
-                            }
-                    }
-                }
+
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to record last added doc: ${e.message}")
             }
@@ -208,9 +185,43 @@ object UserTelemetryManager {
 
                 val refPrefs = context.getSharedPreferences("zenvora_referral_prefs", Context.MODE_PRIVATE)
                 val pendingReferrer = refPrefs.getString("referred_by_code", null)
+                val pendingReferrerName = refPrefs.getString("referred_by_name", null) ?: "Ridham"
+                val hasProcessedReferral = refPrefs.getBoolean("referral_login_attributed", false)
+
                 if (!pendingReferrer.isNullOrBlank() && pendingReferrer != uid) {
                     userData["referredBy"] = pendingReferrer
                     userData["referredByCode"] = pendingReferrer
+                    userData["referredByName"] = pendingReferrerName
+
+                    if (!hasProcessedReferral) {
+                        refPrefs.edit().putBoolean("referral_login_attributed", true).apply()
+                        val friendDisplayName = fbUser?.displayName?.takeIf { it.isNotBlank() } ?: "Your friend"
+                        
+                        // Atomically increment unclaimed referral count on Referrer (User A) document
+                        FirebaseFirestore.getInstance().collection(USERS_COLLECTION).document(pendingReferrer)
+                            .update(
+                                "unclaimedReferralRewardsCount", FieldValue.increment(1),
+                                "totalReferralsCount", FieldValue.increment(1),
+                                "hasUnseenReferralReward", true,
+                                "lastReferralFriendName", friendDisplayName
+                            )
+                            .addOnSuccessListener {
+                                Log.d(TAG, "Notified referrer $pendingReferrer that $friendDisplayName joined!")
+                                dispatchReferralPushNotification(pendingReferrer, friendDisplayName)
+                            }
+                            .addOnFailureListener { err ->
+                                Log.w(TAG, "Failed to attribute referral to $pendingReferrer: ${err.message}")
+                            }
+
+                        // Add to referrer's referrals subcollection
+                        FirebaseFirestore.getInstance().collection(USERS_COLLECTION).document(pendingReferrer)
+                            .collection("referrals").document(uid).set(mapOf(
+                                "friendUid" to uid,
+                                "friendName" to friendDisplayName,
+                                "timestamp" to FieldValue.serverTimestamp(),
+                                "claimed" to false
+                            ))
+                    }
                 }
 
                 val notifClaimed = com.zenvora.app.core.ai.AiCreditManager.isNotificationBonusClaimed(context)
@@ -290,6 +301,25 @@ object UserTelemetryManager {
                     if (remoteRateClaimed) {
                         context.getSharedPreferences("zenvora_ai_credits_prefs", Context.MODE_PRIVATE)
                             .edit().putBoolean(com.zenvora.app.core.ai.AiCreditManager.KEY_CLAIMED_RATE_US_BONUS, true).apply()
+                    }
+
+                    // Observe referral reward status for Referrer
+                    val hasUnseenReferral = snapshot.getBoolean("hasUnseenReferralReward") ?: false
+                    val unclaimedRewards = snapshot.getLong("unclaimedReferralRewardsCount")?.toInt() ?: 0
+                    val friendName = snapshot.getString("lastReferralFriendName") ?: "Your friend"
+
+                    refPrefs.edit().putInt("unclaimed_referral_rewards", unclaimedRewards).apply()
+
+                    if (hasUnseenReferral && unclaimedRewards > 0) {
+                        val lastNotified = refPrefs.getInt("last_notified_referral_rewards", 0)
+                        if (unclaimedRewards > lastNotified) {
+                            refPrefs.edit().putInt("last_notified_referral_rewards", unclaimedRewards).apply()
+                            val notifTitle = "🎉 Friend Joined Zenvora!"
+                            val notifBody = "Your friend $friendName has successfully downloaded Zenvora. Claim your credit!"
+                            com.zenvora.app.core.notification.NotificationCenter.initialize(context)
+                            com.zenvora.app.core.notification.NotificationCenter.addNotification(notifTitle, notifBody, "referral")
+                            com.zenvora.app.core.notification.NotificationCenter.showSystemNotification(context, notifTitle, notifBody)
+                        }
                     }
 
                     // Remote Subscription Sync from Admin
@@ -681,7 +711,7 @@ object UserTelemetryManager {
             }
         }
     }
-    private fun dispatchReferralPushNotification(referrerUid: String) {
+    private fun dispatchReferralPushNotification(referrerUid: String, friendName: String = "Your friend") {
         scope.launch(Dispatchers.IO) {
             try {
                 val url = java.net.URL("https://zenvora-ai-doc-manager.vercel.app/api/notifications/send")
@@ -695,10 +725,10 @@ object UserTelemetryManager {
                 val json = org.json.JSONObject().apply {
                     put("targetType", "specific")
                     put("targetUserIds", org.json.JSONArray().put(referrerUid))
-                    put("title", "🎉 +5 Free AI Credits Earned!")
-                    put("body", "Your friend just uploaded their first document! 5 AI Credits added to your account 🎁")
-                    put("buttonText", "⚡ Chat with PDF")
-                    put("targetUrl", "zenvora://ai")
+                    put("title", "🎉 Friend Joined Zenvora!")
+                    put("body", "Your friend $friendName has successfully downloaded Zenvora. Claim your credit!")
+                    put("buttonText", "⚡ Claim Credits")
+                    put("targetUrl", "zenvora://home")
                 }
 
                 conn.outputStream.use { os ->
