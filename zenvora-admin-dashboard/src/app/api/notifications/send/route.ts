@@ -5,13 +5,13 @@ import * as admin from "firebase-admin";
 export const dynamic = "force-dynamic";
 
 interface SendNotificationBody {
-  targetType: "all" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "expiring_pro" | "pro_users" | "specific";
+  targetType: "all" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "expiring_pro" | "pro_users" | "v8_users" | "outdated_version" | "specific";
   targetUserIds?: string[];
   title: string;
   body: string;
   buttonText?: string;
   targetUrl?: string;
-  useUserNameTemplate?: boolean; // If true, replaces {{name}} with user's actual display name
+  useUserNameTemplate?: boolean; // If true, replaces {{name}}, {{credits}}, {{tier}}
   actionType?: "general" | "reminder" | "security" | "update";
 }
 
@@ -55,6 +55,8 @@ export async function POST(request: NextRequest) {
       uid: string;
       fcmToken: string;
       displayName: string;
+      credits: number;
+      tier: string;
     }
 
     const recipients: Recipient[] = [];
@@ -64,47 +66,57 @@ export async function POST(request: NextRequest) {
       const fcmToken = u.fcmToken;
       const lastActiveAt = u.lastActiveAt || 0;
       const displayName = u.displayName || u.customDisplayName || "Zenvora User";
+      const credits = Number(u.creditsBalance ?? 0);
+      const tier = u.subscriptionTier || (u.isPremium ? "Pro" : "Free");
 
       if (!fcmToken) return; // Skip users without token
 
       if (targetType === "inactive") {
         if (now - lastActiveAt >= sevenDaysMs) {
-          recipients.push({ uid: doc.id, fcmToken, displayName });
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
+        }
+      } else if (targetType === "v8_users" || targetType === "outdated_version") {
+        const ver = (u.appVersion || u.versionName || u.version || "").toString().toLowerCase();
+        // Check if version is 8 / 1.0.8 or older than 9 / 1.0.9
+        const isV8 = ver.includes("1.0.8") || ver === "8" || ver.includes("v8");
+        const isOutdated = !ver.includes("1.0.9") && !ver.includes("v9") && ver !== "9";
+        if (isV8 || isOutdated) {
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
       } else if (targetType === "not_default_pdf" || targetType === "stuck_step2") {
         if (u.isDefaultPdfViewer !== true && u.questDefaultPdfClaimed !== true) {
-          recipients.push({ uid: doc.id, fcmToken, displayName });
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
       } else if (targetType === "no_permission" || targetType === "stuck_step1") {
         if (u.hasNotificationPermission !== true && u.questNotificationClaimed !== true) {
-          recipients.push({ uid: doc.id, fcmToken, displayName });
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
       } else if (targetType === "stuck_step3") {
         if (u.questRateUsClaimed !== true) {
-          recipients.push({ uid: doc.id, fcmToken, displayName });
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
       } else if (targetType === "rate_us_pending") {
         if (u.questRateUsStatus === "PENDING_REVIEW") {
-          recipients.push({ uid: doc.id, fcmToken, displayName });
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
       } else if (targetType === "expiring_pro") {
         const expiresAt = Number(u.subscriptionExpiresAt || 0);
         const isExpiring = expiresAt > now && (expiresAt - now) <= 7 * 24 * 3600 * 1000;
         const isExpired = expiresAt > 0 && expiresAt <= now;
         if (isExpiring || isExpired) {
-          recipients.push({ uid: doc.id, fcmToken, displayName });
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
       } else if (targetType === "pro_users") {
-        const tier = u.subscriptionTier || (u.isPremium ? "pro_monthly" : "free");
-        if (tier !== "free") {
-          recipients.push({ uid: doc.id, fcmToken, displayName });
+        const uTier = u.subscriptionTier || (u.isPremium ? "pro_monthly" : "free");
+        if (uTier !== "free") {
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
       } else if (targetType === "specific") {
         if (!targetUserIds || targetUserIds.includes(doc.id)) {
-          recipients.push({ uid: doc.id, fcmToken, displayName });
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
       } else {
-        recipients.push({ uid: doc.id, fcmToken, displayName });
+        recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
       }
     });
 
@@ -127,8 +139,14 @@ export async function POST(request: NextRequest) {
       let personalizedBody = body;
 
       if (useUserNameTemplate) {
-        personalizedTitle = personalizedTitle.replace(/\{\{name\}\}/gi, recipient.displayName);
-        personalizedBody = personalizedBody.replace(/\{\{name\}\}/gi, recipient.displayName);
+        personalizedTitle = personalizedTitle
+          .replace(/\{\{name\}\}/gi, recipient.displayName)
+          .replace(/\{\{credits\}\}/gi, String(recipient.credits))
+          .replace(/\{\{tier\}\}/gi, recipient.tier);
+        personalizedBody = personalizedBody
+          .replace(/\{\{name\}\}/gi, recipient.displayName)
+          .replace(/\{\{credits\}\}/gi, String(recipient.credits))
+          .replace(/\{\{tier\}\}/gi, recipient.tier);
       }
 
       const dataPayload: Record<string, string> = {
