@@ -83,10 +83,7 @@ fun ScanPermissionScreen(
     var imagesPermissionGranted by remember {
         mutableStateOf(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.READ_MEDIA_IMAGES
-                ) == PackageManager.PERMISSION_GRANTED
+                true // On Android 13+, Photo Picker and SAF provide zero-permission photo selection per Google Play policy
             } else {
                 ContextCompat.checkSelfPermission(
                     context,
@@ -100,7 +97,7 @@ fun ScanPermissionScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            imagesPermissionGranted = permissions[Manifest.permission.READ_MEDIA_IMAGES] == true
+            imagesPermissionGranted = true
             filesPermissionGranted = true
         } else {
             val granted = permissions[Manifest.permission.READ_EXTERNAL_STORAGE] == true
@@ -203,12 +200,15 @@ fun ScanPermissionScreen(
             ZenvoraGradientButton(
                 text = "Allow & Scan",
                 onClick = {
-                    val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        // On Android 13+, Photo Picker is permissionless; start document scan immediately
+                        scope.launch {
+                            documentScanManager?.scanDocuments()
+                        }
+                        onNavigateToHome()
                     } else {
-                        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                        permissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
                     }
-                    permissionLauncher.launch(perms)
                 },
                 modifier = Modifier.fillMaxWidth()
             )

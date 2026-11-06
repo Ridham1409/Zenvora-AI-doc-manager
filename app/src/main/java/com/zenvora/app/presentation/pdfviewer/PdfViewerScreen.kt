@@ -601,27 +601,28 @@ fun PdfViewerScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    EmptyState(
-                                        icon = Icons.Default.Lock,
-                                        title = "Unable to open PDF",
-                                        description = state.errorMessage ?: "Unknown error loading document"
+                                    CircularProgressIndicator(
+                                        color = PrimaryAccent,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Text(
+                                        text = "Loading document...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.height(20.dp))
-                                    Button(
-                                        onClick = { relinkLauncher.launch(arrayOf("application/pdf")) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
-                                        shape = RoundedCornerShape(12.dp)
+                                    TextButton(
+                                        onClick = { relinkLauncher.launch(arrayOf("application/pdf")) }
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.FolderOpen,
+                                            imageVector = Icons.Default.Refresh,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "Relink Document",
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Text("Tap to reload or choose file")
                                     }
                                 }
                             }
@@ -673,20 +674,17 @@ fun PdfViewerScreen(
                                                         }
                                                     }
 
-                                                    val newScale = (docScale * zoomDelta).coerceIn(1f, 4.5f)
+                                                    val newScale = (docScale * zoomDelta).coerceIn(0.35f, 4.5f)
                                                     docScale = newScale
 
-                                                    val maxPanX = (size.width * (docScale - 1f)) / 2f
-                                                    val maxPanY = (size.height * (docScale - 1f)) / 2f
-                                                    docOffsetX = if (docScale > 1.01f) {
-                                                        (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
+                                                    if (docScale > 1.01f) {
+                                                        val maxPanX = (size.width * (docScale - 1f)) / 2f
+                                                        val maxPanY = (size.height * (docScale - 1f)) / 2f
+                                                        docOffsetX = (docOffsetX + panDelta.x).coerceIn(-maxPanX, maxPanX)
+                                                        docOffsetY = (docOffsetY + panDelta.y).coerceIn(-maxPanY, maxPanY)
                                                     } else {
-                                                        0f
-                                                    }
-                                                    docOffsetY = if (docScale > 1.01f) {
-                                                        (docOffsetY + panDelta.y).coerceIn(-maxPanY, maxPanY)
-                                                    } else {
-                                                        0f
+                                                        docOffsetX = 0f
+                                                        docOffsetY = 0f
                                                     }
 
                                                     event.changes.forEach {
@@ -721,12 +719,13 @@ fun PdfViewerScreen(
                                             val gestureDuration = upTime - downTime
                                             val panDistance = Math.hypot(totalPanX.toDouble(), totalPanY.toDouble()).toFloat()
 
-                                            // Detect double-tap: quick tap without significant pan
-                                            if (!isMultiTouch && !isPanStarted && gestureDuration < 320L && panDistance < touchSlop * 1.5f) {
+                                            // Detect double-tap: only when NOT currently scrolling or flinging, and tap distance is small
+                                            val isScrolling = listState.isScrollInProgress
+                                            if (!isMultiTouch && !isPanStarted && !isScrolling && gestureDuration < 280L && panDistance < touchSlop * 0.9f) {
                                                 val timeSinceLastTap = downTime - lastTapTime
                                                 val distSinceLastTap = (downPos - lastTapPos).getDistance()
 
-                                                if (timeSinceLastTap in 40L..420L && distSinceLastTap < 140f) {
+                                                if (timeSinceLastTap in 50L..380L && distSinceLastTap < 65f) {
                                                     // Double tap triggered
                                                     lastTapTime = 0L
                                                     zoomAnimJob?.cancel()
@@ -735,7 +734,7 @@ fun PdfViewerScreen(
                                                         val startOffsetX = docOffsetX
                                                         val startOffsetY = docOffsetY
 
-                                                        if (docScale > 1.05f) {
+                                                        if (kotlin.math.abs(docScale - 1f) > 0.08f) {
                                                             // Google Drive style zoom out: interpolate scale and offset back to 1f and centered
                                                             val anim = androidx.compose.animation.core.Animatable(0f)
                                                             anim.animateTo(
@@ -781,12 +780,18 @@ fun PdfViewerScreen(
                                                     lastTapTime = downTime
                                                     lastTapPos = downPos
                                                 }
-                                            } else if (isPanStarted || isMultiTouch) {
+                                            } else if (isPanStarted || isMultiTouch || isScrolling) {
                                                 lastTapTime = 0L
                                             }
 
-                                            if (docScale <= 1.05f) {
+                                            // Snapping when near 1.0; preserve zoom-out (<0.95f) without snapping back
+                                            if (docScale in 0.95f..1.05f) {
                                                 docScale = 1f
+                                                docOffsetX = 0f
+                                                docOffsetY = 0f
+                                                pivotX = 0.5f
+                                                pivotY = 0.5f
+                                            } else if (docScale < 0.95f) {
                                                 docOffsetX = 0f
                                                 docOffsetY = 0f
                                                 pivotX = 0.5f

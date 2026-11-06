@@ -140,14 +140,16 @@ class ZenAiViewModel @Inject constructor(
         val rawText = (queryText ?: _uiState.value.inputText).trim()
         if (rawText.isBlank() || _uiState.value.isProcessing) return
 
-        // Check remaining credits before executing
-        if (!AiCreditManager.canQuery()) {
-            _uiState.value = _uiState.value.copy(showCreditDialog = true)
+        // Check and deduct credit atomically
+        val consumed = AiCreditManager.consumeCredit(context)
+        if (!consumed) {
+            _uiState.value = _uiState.value.copy(
+                showCreditDialog = true,
+                remainingCredits = AiCreditManager.remainingCredits.value
+            )
             return
         }
-
-        // Deduct 1 credit
-        AiCreditManager.consumeCredit(context)
+        _uiState.value = _uiState.value.copy(remainingCredits = AiCreditManager.remainingCredits.value)
 
         val userMessage = ZenChatMessage(
             isUser = true,

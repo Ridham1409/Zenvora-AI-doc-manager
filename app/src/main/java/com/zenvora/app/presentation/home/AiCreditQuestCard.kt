@@ -143,6 +143,18 @@ fun AiCreditQuestCard(
         }
     }
 
+    LaunchedEffect(rateUsStatus) {
+        if (rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW) {
+            while (rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW) {
+                delay(8000L)
+                val nextStatus = AiCreditManager.getRateUsStatus(context)
+                if (nextStatus != rateUsStatus) {
+                    rateUsStatus = nextStatus
+                }
+            }
+        }
+    }
+
     // Auto-refresh states and fetch real-time referrals count from Firestore
     LaunchedEffect(Unit) {
         hasNotificationPermission = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -373,17 +385,19 @@ fun AiCreditQuestCard(
                 // 3. Rate Zenvora on Google Play (+3 Credits)
                 item {
                     val isClaimed = rateUsClaimed || rateUsStatus == AiCreditManager.RateUsStatus.CLAIMED
-                    val isClaimable = !isClaimed && (rateUsStatus == AiCreditManager.RateUsStatus.CLAIMABLE || AiCreditManager.hasInitiatedRateUs(context))
+                    val isPending = !isClaimed && rateUsStatus == AiCreditManager.RateUsStatus.PENDING_REVIEW
+                    val isClaimable = !isClaimed && rateUsStatus == AiCreditManager.RateUsStatus.CLAIMABLE
 
                     SlimQuestChip(
-                        icon = Icons.Default.Star,
-                        iconTint = if (isClaimed) Color(0xFF10B981) else Color(0xFFFBBF24),
-                        title = "Rate App",
+                        icon = if (isPending) Icons.Default.Schedule else Icons.Default.Star,
+                        iconTint = if (isClaimed) Color(0xFF10B981) else if (isPending) Color(0xFF38BDF8) else Color(0xFFFBBF24),
+                        title = if (isPending) "In Review" else "Rate App",
                         reward = "+3",
                         isClaimed = isClaimed,
                         actionLabel = when {
                             isClaimed -> "Done"
                             isClaimable -> "Claim"
+                            isPending -> "Checking"
                             else -> "Rate"
                         },
                         onClick = {
@@ -396,8 +410,22 @@ fun AiCreditQuestCard(
                                     if (claimed) {
                                         rateUsClaimed = true
                                         rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
-                                        Toast.makeText(context, "🎉 Thank you for rating Zenvora! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "🎉 Thank you for reviewing Zenvora! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
                                     }
+                                }
+                                isPending -> {
+                                    // User re-clicked while under review! Re-open official Play Store page so they can write or edit review!
+                                    val activity = context as? android.app.Activity
+                                    if (activity != null) {
+                                        ReviewPromptManager.openOfficialReviewOrPlayStore(activity)
+                                    } else {
+                                        ReviewPromptManager.openPlayStore(context)
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        "⏳ Your review is under verification. Opening Google Play to write or edit your review...",
+                                        Toast.LENGTH_LONG
+                                    ).show()
                                 }
                                 else -> {
                                     val activity = context as? android.app.Activity
@@ -407,51 +435,54 @@ fun AiCreditQuestCard(
                                         ReviewPromptManager.openPlayStore(context)
                                     }
                                     AiCreditManager.markRateUsInitiated(context)
-                                    rateUsStatus = AiCreditManager.RateUsStatus.CLAIMABLE
+                                    rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
+                                    Toast.makeText(
+                                        context,
+                                        "⭐ Thank you! Your review is now under verification.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
                                 }
                             }
                         }
                     )
                 }
 
-                // 4. Refer 1 Friend (+5 Credits)
-                val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: "user"
-                val canClaimReferral = (unclaimedReferrals > 0 || referralsCount > 0) && !referralClaimed
+                // 4. Refer Friends (+5 Credits per friend)
+                val canClaimReferral = unclaimedReferrals > 0 || (!referralClaimed && referralsCount > 0)
                 val isReferralDone = referralClaimed && unclaimedReferrals == 0
 
                 item {
                     SlimQuestChip(
                         icon = if (canClaimReferral) Icons.Default.AutoAwesome else Icons.Default.Share,
-                        iconTint = if (isReferralDone) Color(0xFF10B981) else if (canClaimReferral) Color(0xFFFBBF24) else Color(0xFF10B981),
+                        iconTint = if (canClaimReferral) Color(0xFFFBBF24) else if (isReferralDone) Color(0xFF10B981) else Color(0xFF10B981),
                         title = if (canClaimReferral) "Friend Joined!" else if (referralsCount > 0) "Refer ($referralsCount)" else "Referral",
                         reward = "+5",
                         isClaimed = isReferralDone,
                         actionLabel = when {
-                            isReferralDone -> "Done"
                             canClaimReferral -> "Claim"
+                            isReferralDone -> "Invite"
                             else -> "Invite"
                         },
                         onClick = {
                             when {
-                                isReferralDone -> {
-                                    Toast.makeText(context, "✅ You have already claimed your referral reward!", Toast.LENGTH_SHORT).show()
-                                }
                                 canClaimReferral -> {
                                     val claimed = AiCreditManager.claimReferralBonus(context)
                                     if (claimed) {
                                         referralClaimed = true
-                                        unclaimedReferrals = (unclaimedReferrals - 1).coerceAtLeast(0)
+                                        val newUnclaimed = (unclaimedReferrals - 1).coerceAtLeast(0)
+                                        unclaimedReferrals = newUnclaimed
+                                        AiCreditManager.setUnclaimedReferralCount(context, newUnclaimed)
+                                        val uid = FirebaseAuth.getInstance().currentUser?.uid
+                                        if (uid != null) {
+                                            FirebaseFirestore.getInstance().collection("users").document(uid)
+                                                .update("unclaimedReferralRewardsCount", com.google.firebase.firestore.FieldValue.increment(-1))
+                                        }
                                         showQuestsCompletedDialog = true
                                         com.zenvora.app.core.notification.NotificationCenter.initialize(context)
                                         com.zenvora.app.core.notification.NotificationCenter.addNotification(
-                                            "🎉 Quests Completed!",
-                                            "Successfully completed your all progress bar quests! You have unlocked your full progress bar bonus.",
+                                            "🎉 Referral Reward Claimed!",
+                                            "You have claimed +5 Free AI Credits for referring a friend!",
                                             "quest"
-                                        )
-                                        com.zenvora.app.core.notification.NotificationCenter.showSystemNotification(
-                                            context,
-                                            "🎉 Quests Completed!",
-                                            "Successfully completed your all progress bar quests! You have unlocked your full progress bar bonus."
                                         )
                                         Toast.makeText(context, "🎉 Friend referral verified! +5 Free AI Credits added!", Toast.LENGTH_LONG).show()
                                     }

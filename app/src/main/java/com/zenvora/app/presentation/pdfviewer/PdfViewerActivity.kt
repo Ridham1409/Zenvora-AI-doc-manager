@@ -70,25 +70,34 @@ class PdfViewerActivity : FragmentActivity() {
             return
         }
 
-        // Use incoming URI as immediate fallback so rendering can start immediately
-        activeDocumentId = incomingUri.toString()
-        intent?.putExtra("documentId", incomingUri.toString())
+        // Fast-copy external content URI directly into an app-private cache file
+        // This eliminates transient SAF permission expiration/revocation and guarantees instant zero-lock rendering
+        var initialDocId = incomingUri.toString()
+        try {
+            if (incomingUri.scheme == "content" || incomingUri.scheme == "file") {
+                val tempCacheFile = java.io.File(cacheDir, "ext_view_${System.currentTimeMillis()}.pdf")
+                contentResolver.openInputStream(incomingUri)?.use { input ->
+                    tempCacheFile.outputStream().use { output ->
+                        input.copyTo(output, bufferSize = 64 * 1024)
+                    }
+                }
+                if (tempCacheFile.exists() && tempCacheFile.length() >= 32L) {
+                    initialDocId = tempCacheFile.absolutePath
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("PdfViewerActivity", "Failed to cache incoming URI stream", e)
+        }
 
-        // Fast import into local storage in background
+        activeDocumentId = initialDocId
+        intent?.putExtra("documentId", initialDocId)
+
+        // Asynchronous background import into persistent library database
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val result = documentImporter.importFromUriResult(this@PdfViewerActivity, incomingUri)
-                val resolvedId = when (result) {
-                    is ImportResult.Success -> result.document.id
-                    is ImportResult.Duplicate -> result.existingDocument.id
-                    is ImportResult.Error -> incomingUri.toString()
-                }
-                withContext(Dispatchers.Main) {
-                    activeDocumentId = resolvedId
-                    intent?.putExtra("documentId", resolvedId)
-                }
-            } catch (e: Exception) {
-                // Keep using incomingUri
+                documentImporter.importFromUriResult(this@PdfViewerActivity, incomingUri)
+            } catch (_: Exception) {
+                // Background import safe fallback
             }
         }
 

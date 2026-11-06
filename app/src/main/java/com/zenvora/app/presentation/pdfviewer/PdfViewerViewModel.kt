@@ -97,7 +97,7 @@ class PdfViewerViewModel @Inject constructor(
             if (doc == null) {
                 val uri = Uri.parse(currentDocumentId)
                 if (uri.scheme == "content" || uri.scheme == "file" || File(currentDocumentId).exists()) {
-                    val file = File(uri.path ?: currentDocumentId)
+                    val file = if (File(currentDocumentId).exists()) File(currentDocumentId) else File(uri.path ?: currentDocumentId)
                     val displayName = if (file.exists()) file.name else "Document.pdf"
                     doc = DocumentEntity(
                         id = currentDocumentId,
@@ -107,6 +107,8 @@ class PdfViewerViewModel @Inject constructor(
                         mimeType = "application/pdf",
                         sizeBytes = if (file.exists()) file.length() else 0L,
                         categoryId = "other",
+                        localCopyPath = if (file.exists()) file.absolutePath else null,
+                        storageType = if (file.exists()) "INTERNAL" else "EXTERNAL_SAF",
                         createdAt = System.currentTimeMillis(),
                         modifiedAt = System.currentTimeMillis()
                     )
@@ -136,47 +138,33 @@ class PdfViewerViewModel @Inject constructor(
             val resolution = storageManager.resolveDocumentFile(doc)
             val workingFile = when (resolution) {
                 is com.zenvora.app.data.local.storage.DocumentFileResolution.Success -> resolution.file
-                is com.zenvora.app.data.local.storage.DocumentFileResolution.PermissionRevoked -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        isPasswordProtected = false,
-                        needsPassword = false,
-                        errorMessage = resolution.message
-                    )
-                    return@launch
-                }
-                is com.zenvora.app.data.local.storage.DocumentFileResolution.FileNotFound -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        isPasswordProtected = false,
-                        needsPassword = false,
-                        errorMessage = resolution.message
-                    )
-                    return@launch
-                }
-                is com.zenvora.app.data.local.storage.DocumentFileResolution.NeedsRelink -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        isPasswordProtected = false,
-                        needsPassword = false,
-                        errorMessage = resolution.message
-                    )
-                    return@launch
-                }
-                is com.zenvora.app.data.local.storage.DocumentFileResolution.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        isPasswordProtected = false,
-                        needsPassword = false,
-                        errorMessage = resolution.message
-                    )
-                    return@launch
+                else -> {
+                    val fallbackPath = doc.localCopyPath ?: currentDocumentId
+                    val fallbackFile = File(fallbackPath)
+                    if (fallbackFile.exists() && fallbackFile.canRead() && fallbackFile.length() >= 32L) {
+                        fallbackFile
+                    } else {
+                        val errMsg = when (resolution) {
+                            is com.zenvora.app.data.local.storage.DocumentFileResolution.PermissionRevoked -> resolution.message
+                            is com.zenvora.app.data.local.storage.DocumentFileResolution.FileNotFound -> resolution.message
+                            is com.zenvora.app.data.local.storage.DocumentFileResolution.NeedsRelink -> resolution.message
+                            is com.zenvora.app.data.local.storage.DocumentFileResolution.Error -> resolution.message
+                            else -> "Document file unavailable"
+                        }
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            isPasswordProtected = false,
+                            needsPassword = false,
+                            errorMessage = errMsg
+                        )
+                        return@launch
+                    }
                 }
             }
 
             activeWorkingFile = workingFile
 
-            // Step 2: Validate file content size
+            // Validate file content size
             if (workingFile.length() < 32L) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -187,29 +175,7 @@ class PdfViewerViewModel @Inject constructor(
                 return@launch
             }
 
-            // Step 3: Check for password encryption via PDFBox
-            var isEncrypted = false
-            try {
-                val pdDoc = PDDocument.load(workingFile)
-                isEncrypted = pdDoc.isEncrypted
-                pdDoc.close()
-            } catch (e: InvalidPasswordException) {
-                isEncrypted = true
-            } catch (_: Exception) {
-                // Non-fatal; continue to native renderer check
-            }
-
-            if (isEncrypted) {
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    isPasswordProtected = true,
-                    needsPassword = true,
-                    errorMessage = null
-                )
-                return@launch
-            }
-
-            // Step 4: Render via native Android PdfRenderer
+            // High-speed native Android PdfRenderer (sub-millisecond parsing without heavy Java heap loading)
             try {
                 val pfd = ParcelFileDescriptor.open(workingFile, ParcelFileDescriptor.MODE_READ_ONLY)
                 parcelFileDescriptor = pfd

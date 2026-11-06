@@ -40,7 +40,7 @@ object AiCreditManager {
     const val KEY_RATE_US_SUBMITTED_TIMESTAMP = "quest_rate_us_submitted_timestamp"
     const val KEY_RATE_US_INITIATED = "quest_rate_us_initiated"
 
-    const val REVIEW_VERIFICATION_MILLIS = 3 * 60 * 1000L // 3 minutes verification window
+    const val REVIEW_VERIFICATION_MILLIS = 5 * 60 * 1000L // 5 minutes verification window
 
     const val INITIAL_FREE_CREDITS = 1
     const val NOTIFICATION_BONUS = 1
@@ -75,15 +75,15 @@ object AiCreditManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val hasInitialized = prefs.getBoolean(KEY_HAS_INITIALIZED, false)
 
-        val localRemaining = if (!hasInitialized) {
+        val localRemaining = if (!hasInitialized || !prefs.contains(KEY_REMAINING_CREDITS)) {
             prefs.edit()
                 .putBoolean(KEY_HAS_INITIALIZED, true)
                 .putInt(KEY_REMAINING_CREDITS, INITIAL_FREE_CREDITS)
                 .putInt(KEY_USED_CREDITS, 0)
-                .apply()
+                .commit()
             INITIAL_FREE_CREDITS
         } else {
-            prefs.getInt(KEY_REMAINING_CREDITS, INITIAL_FREE_CREDITS)
+            prefs.getInt(KEY_REMAINING_CREDITS, 0)
         }
 
         val localUsed = prefs.getInt(KEY_USED_CREDITS, 0)
@@ -101,19 +101,21 @@ object AiCreditManager {
                     val remoteRemaining = doc.getLong("aiCreditsRemaining")?.toInt()
                     val remoteUsed = doc.getLong("aiCreditsUsed")?.toInt()
 
-                    // Firestore is authoritative source of truth. NEVER overwrite remote with local maxOf!
-                    if (remoteRemaining != null) {
+                    val lastLocalUpdate = prefs.getLong("last_local_credit_update", 0L)
+                    val isRecentLocal = System.currentTimeMillis() - lastLocalUpdate < 15_000L
+
+                    if (remoteRemaining != null && !isRecentLocal) {
                         _remainingCredits.value = remoteRemaining
-                        prefs.edit().putInt(KEY_REMAINING_CREDITS, remoteRemaining).apply()
+                        prefs.edit().putInt(KEY_REMAINING_CREDITS, remoteRemaining).commit()
                     }
-                    if (remoteUsed != null) {
+                    if (remoteUsed != null && !isRecentLocal) {
                         _usedCredits.value = remoteUsed
-                        prefs.edit().putInt(KEY_USED_CREDITS, remoteUsed).apply()
+                        prefs.edit().putInt(KEY_USED_CREDITS, remoteUsed).commit()
                     }
 
                     val remoteRateClaimed = doc.getBoolean("questRateUsClaimed") ?: false
                     if (remoteRateClaimed) {
-                        prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).apply()
+                        prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).commit()
                     }
                 } else {
                     initUserCreditsInFirestore(uid, localRemaining, localUsed)
@@ -144,18 +146,21 @@ object AiCreditManager {
                     val remoteRemaining = snapshot.getLong("aiCreditsRemaining")?.toInt()
                     val remoteUsed = snapshot.getLong("aiCreditsUsed")?.toInt()
 
-                    if (remoteRemaining != null) {
+                    val lastLocalUpdate = prefs.getLong("last_local_credit_update", 0L)
+                    val isRecentLocal = System.currentTimeMillis() - lastLocalUpdate < 15_000L
+
+                    if (remoteRemaining != null && !isRecentLocal) {
                         _remainingCredits.value = remoteRemaining
-                        prefs.edit().putInt(KEY_REMAINING_CREDITS, remoteRemaining).apply()
+                        prefs.edit().putInt(KEY_REMAINING_CREDITS, remoteRemaining).commit()
                     }
-                    if (remoteUsed != null) {
+                    if (remoteUsed != null && !isRecentLocal) {
                         _usedCredits.value = remoteUsed
-                        prefs.edit().putInt(KEY_USED_CREDITS, remoteUsed).apply()
+                        prefs.edit().putInt(KEY_USED_CREDITS, remoteUsed).commit()
                     }
 
                     val remoteRateClaimed = snapshot.getBoolean("questRateUsClaimed") ?: false
                     if (remoteRateClaimed) {
-                        prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).apply()
+                        prefs.edit().putBoolean(KEY_CLAIMED_RATE_US_BONUS, true).commit()
                     }
                 }
             }
@@ -177,13 +182,16 @@ object AiCreditManager {
                     val remoteRemaining = doc.getLong("aiCreditsRemaining")?.toInt()
                     val remoteUsed = doc.getLong("aiCreditsUsed")?.toInt()
 
-                    if (remoteRemaining != null) {
+                    val lastLocalUpdate = prefs.getLong("last_local_credit_update", 0L)
+                    val isRecentLocal = System.currentTimeMillis() - lastLocalUpdate < 15_000L
+
+                    if (remoteRemaining != null && !isRecentLocal) {
                         _remainingCredits.value = remoteRemaining
-                        prefs.edit().putInt(KEY_REMAINING_CREDITS, remoteRemaining).apply()
+                        prefs.edit().putInt(KEY_REMAINING_CREDITS, remoteRemaining).commit()
                     }
-                    if (remoteUsed != null) {
+                    if (remoteUsed != null && !isRecentLocal) {
                         _usedCredits.value = remoteUsed
-                        prefs.edit().putInt(KEY_USED_CREDITS, remoteUsed).apply()
+                        prefs.edit().putInt(KEY_USED_CREDITS, remoteUsed).commit()
                     }
                 }
             } catch (e: Exception) {
@@ -206,8 +214,8 @@ object AiCreditManager {
             return false
         }
 
-        // Optimistic local update
-        val updatedRemaining = current - 1
+        // Optimistic synchronous durable local update
+        val updatedRemaining = (current - 1).coerceAtLeast(0)
         val updatedUsed = _usedCredits.value + 1
         _remainingCredits.value = updatedRemaining
         _usedCredits.value = updatedUsed
@@ -216,7 +224,8 @@ object AiCreditManager {
         prefs.edit()
             .putInt(KEY_REMAINING_CREDITS, updatedRemaining)
             .putInt(KEY_USED_CREDITS, updatedUsed)
-            .apply()
+            .putLong("last_local_credit_update", System.currentTimeMillis())
+            .commit()
 
         // Authoritative atomic Firestore transaction & audit log
         scope.launch {
@@ -228,15 +237,15 @@ object AiCreditManager {
 
                 firestore.runTransaction { transaction ->
                     val snapshot = transaction.get(userRef)
-                    val remoteRemaining = snapshot.getLong("aiCreditsRemaining")?.toInt() ?: updatedRemaining
+                    val remoteRemaining = snapshot.getLong("aiCreditsRemaining")?.toInt() ?: (updatedRemaining + 1)
                     val remoteUsed = (snapshot.getLong("aiCreditsUsed")?.toInt() ?: 0) + 1
                     val newRemaining = (remoteRemaining - 1).coerceAtLeast(0)
 
-                    transaction.update(userRef, mapOf(
+                    transaction.set(userRef, mapOf(
                         "aiCreditsRemaining" to newRemaining,
                         "aiCreditsUsed" to remoteUsed,
                         "lastCreditUpdated" to FieldValue.serverTimestamp()
-                    ))
+                    ), SetOptions.merge())
 
                     transaction.set(txRef, mapOf(
                         "transactionId" to txRef.id,
@@ -352,14 +361,28 @@ object AiCreditManager {
         if (isRateUsBonusClaimed(context)) {
             return RateUsStatus.CLAIMED
         }
-        if (hasInitiatedRateUs(context)) {
-            return RateUsStatus.CLAIMABLE
+        val submittedTime = getRateUsSubmittedTimestamp(context)
+        if (submittedTime > 0L) {
+            val elapsed = System.currentTimeMillis() - submittedTime
+            return if (elapsed >= REVIEW_VERIFICATION_MILLIS) {
+                RateUsStatus.CLAIMABLE
+            } else {
+                RateUsStatus.PENDING_REVIEW
+            }
+        }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_RATE_US_INITIATED, false)) {
+            return RateUsStatus.PENDING_REVIEW
         }
         return RateUsStatus.NOT_STARTED
     }
 
     fun getRateUsRemainingSeconds(context: Context): Int {
-        return 0
+        val submittedTime = getRateUsSubmittedTimestamp(context)
+        if (submittedTime <= 0L) return 0
+        val elapsed = System.currentTimeMillis() - submittedTime
+        val remaining = (REVIEW_VERIFICATION_MILLIS - elapsed) / 1000L
+        return remaining.coerceAtLeast(0L).toInt()
     }
 
     fun markRateUsInitiated(context: Context) {
@@ -368,9 +391,9 @@ object AiCreditManager {
         prefs.edit()
             .putBoolean(KEY_RATE_US_INITIATED, true)
             .putLong(KEY_RATE_US_SUBMITTED_TIMESTAMP, now)
-            .apply()
+            .commit()
         syncQuestToFirestore(
-            "questRateUsStatus" to RateUsStatus.CLAIMABLE.name,
+            "questRateUsStatus" to RateUsStatus.PENDING_REVIEW.name,
             "questRateUsSubmittedAt" to now,
             "questRateUsInitiated" to true,
             "questRateUsClaimed" to false
