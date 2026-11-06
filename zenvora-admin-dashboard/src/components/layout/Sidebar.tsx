@@ -17,6 +17,7 @@ import {
   Lock,
   Layers,
   X,
+  Sparkles,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { useAuth } from "../../lib/auth/auth-context";
@@ -28,6 +29,7 @@ interface SidebarProps {
 
 const NAV_ITEMS = [
   { label: "User Command Center", href: "/", icon: LayoutDashboard },
+  { label: "Zen AI Copilot", href: "/copilot", icon: Sparkles },
   { label: "All Users Directory", href: "/users", icon: Users },
   { label: "Push Notifications", href: "/notifications", icon: Bell },
   { label: "Security & Privacy", href: "/security", icon: ShieldCheck },

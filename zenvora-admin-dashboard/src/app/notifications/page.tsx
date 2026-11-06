@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { DashboardLayout } from "../../components/layout/DashboardLayout";
 import {
   Bell,
@@ -667,6 +668,33 @@ export default function NotificationsPage() {
       subtitle="Audience Segmentation, Reusable Templates, Automated Campaign Retention & Live Android Simulation"
     >
       <div className="space-y-6">
+        {/* Zen AI Smart Campaign Assistant Banner */}
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-indigo-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-zenvora-600 to-zenvora-cyan flex items-center justify-center text-white shadow-md shadow-cyan-500/20">
+              <Sparkles className="w-5 h-5 text-amber-300" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-sm text-white">✨ Zen AI Festival & Campaign Copilot</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">
+                  Auto-Draft
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                ધનતેરસ, દિવાળી, નવું વર્ષ કે ૭ દિવસથી ઇનએક્ટિવ યુઝર્સ માટે એક ક્લિકમાં આકર્ષક મેસેજ બનાવો
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/copilot"
+            className="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-zenvora-600 to-zenvora-cyan text-white text-xs font-bold hover:opacity-90 active:scale-95 transition-all shadow-md shadow-cyan-500/20"
+          >
+            <span>Open AI Copilot</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
         {/* Floating Toast Notification */}
         {toastMessage && (
           <div className="fixed bottom-6 right-6 z-50 bg-slate-900 border border-cyan-500/80 text-white px-5 py-3 rounded-2xl shadow-2xl shadow-cyan-950 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200">

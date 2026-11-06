@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { AuthGuard } from "../auth/AuthGuard";
+import { AdminAiCopilotModal } from "../copilot/AdminAiCopilotModal";
 
 interface DashboardLayoutProps {
   title?: string;
@@ -30,6 +31,7 @@ export function DashboardLayout({ title = "Zenvora Command Center", subtitle, ac
           <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
             {children}
           </main>
+          <AdminAiCopilotModal />
         </div>
       </div>
     </AuthGuard>
