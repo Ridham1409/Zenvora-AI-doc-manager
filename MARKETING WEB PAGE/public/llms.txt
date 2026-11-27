@@ -1,6 +1,6 @@
-# Zenvora
+# Zenvora — Made in India On-Device AI Document Manager
 
-> Private, 100% on-device AI document manager and 30+ PDF tools for Android. Zero cloud uploads, GDPR-compliant architecture, exact KB optimizer for passports, visas, and official portals, with offline Zen AI assistance.
+> Private, 100% on-device AI document manager and 30+ PDF tools for Android. Made in India by Xpeartz with 80% focus on Indian document management (Aadhaar, PAN, Marksheets, SSC/UPSC exact-KB photo & signature resizer, Hindi/Gujarati/English Zen AI) and 20% global privacy focus (zero cloud uploads, offline PDF editing, biometric vault). Zero cloud uploads, GDPR-compliant architecture, exact KB optimizer for passports, visas, and official portals, with offline Zen AI assistance.
 
 ## Core Features
 

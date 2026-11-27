@@ -25,11 +25,13 @@ import {
 } from 'lucide-react';
 import { useRegion } from '../context/RegionContext';
 import {
+  MadeInIndiaBadge,
   StoreBadgePair,
   ZenAiMark,
   ZenvoraLogoMark,
   ZenvoraWordmark,
 } from './ZenvoraLogo';
+import { withBaseUrl } from '../utils/zenvoraLogic';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -189,6 +191,22 @@ export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
       id="top"
       className="zenvora-hero-surface relative w-full overflow-hidden pb-12 pt-28 sm:pt-32 lg:pb-20"
     >
+      {/* India Edition: Tiranga watercolor ambient background texture uploaded by user */}
+      {region === 'india' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+        >
+          <img
+            src={withBaseUrl('assets/hero-tiranga-bg.jpg')}
+            alt=""
+            aria-hidden="true"
+            className="h-full w-full object-cover object-top opacity-30 mix-blend-multiply sm:opacity-35"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-white/95" />
+        </div>
+      )}
+
       {/* Full-bleed atmospheric dot-matrix + soft animated ambient sky glows */}
       <div
         aria-hidden="true"
@@ -210,13 +228,10 @@ export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
       <div className="relative z-10 mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         <div ref={copyRef} className="mx-auto flex max-w-4xl flex-col items-center text-center">
           {region === 'india' ? (
-            <div className="hero-stagger inline-flex items-center gap-2.5 rounded-full border border-orange-300/80 bg-gradient-to-r from-[#FFF5EC] via-[#FFFFFF] to-[#F0FDF4] px-4 py-1.5 shadow-[0_8px_24px_rgba(255,103,31,0.14),0_2px_8px_rgba(22,163,74,0.08)] backdrop-blur-md">
-              <span className="text-sm leading-none" aria-hidden="true">🇮🇳</span>
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-              </span>
-              <span className="text-[11.5px] font-black tracking-wider text-[#C2410C] uppercase">
+            <div className="hero-stagger inline-flex items-center gap-2.5 rounded-full border border-orange-300/90 bg-gradient-to-r from-[#FFF5EC] via-[#FFFFFF] to-[#F0FDF4] px-4 py-2 shadow-[0_8px_24px_rgba(255,103,31,0.16),0_2px_8px_rgba(22,163,74,0.1)] backdrop-blur-md">
+              <MadeInIndiaBadge className="h-5 w-auto" alt="Made in India Lion" />
+              <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
+              <span className="text-[12px] font-black tracking-wider text-[#C2410C] uppercase">
                 Made in India
               </span>
               <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
@@ -281,6 +296,12 @@ export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
           </div>
 
           <ul className="hero-stagger mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold text-[#43506E]">
+            {region === 'india' && (
+              <li className="inline-flex items-center gap-1.5 font-bold text-[#C2410C]">
+                <MadeInIndiaBadge className="h-3.5 w-auto" alt="Made in India" />
+                <span>Made in Bharat</span>
+              </li>
+            )}
             {content.hero.trustItems.map((item) => (
               <li key={item} className="inline-flex items-center gap-1.5">
                 <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#10B981]/15 text-[#10B981]">

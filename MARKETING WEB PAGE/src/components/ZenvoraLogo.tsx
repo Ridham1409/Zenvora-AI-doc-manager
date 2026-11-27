@@ -61,6 +61,23 @@ export const ZenAiMark: React.FC<{ className?: string }> = ({ className = 'h-7 w
 );
 
 /**
+ * Official Made in India Lion emblem vector uploaded by user.
+ */
+export const MadeInIndiaBadge: React.FC<{ className?: string; alt?: string }> = ({
+  className = 'h-6 w-auto',
+  alt = 'Made in India',
+}) => (
+  <img
+    src={withBaseUrl('assets/made-in-india/made-in-india-badge.svg')}
+    alt={alt}
+    width={790}
+    height={544}
+    decoding="async"
+    className={`object-contain select-none ${className}`}
+  />
+);
+
+/**
  * Official Google Play Store icon from user-provided authentic asset.
  */
 export const GooglePlayIcon: React.FC<{ className?: string }> = ({ className = 'h-5 w-5' }) => (

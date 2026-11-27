@@ -1,17 +1,18 @@
 # Zenvora — Comprehensive Developer & AI Architecture Specification (llms-full.txt)
 
-> Zenvora is an Android-native, privacy-first document manager and document utility engine developed by Xpeartz. It combines on-device machine learning for automatic document categorization and multilingual search with a comprehensive 30+ PDF and image utility suite. All document parsing, optical character recognition (OCR), and conversational retrieval run entirely on local smartphone hardware with zero cloud storage or third-party AI transmission.
+> Zenvora is an Android-native, 100% Made in India privacy-first document manager and document utility engine developed by Xpeartz. It is architected with an 80% focus on Indian document workflows (Aadhaar, PAN, school/college marksheets, government recruitment photo & signature resize to exact KB, and multilingual Gujarati/Hindi/English Zen AI) and 20% global privacy workflows (100% on-device AI, zero cloud uploads, offline PDF editing, biometric vault). All document parsing, optical character recognition (OCR), and conversational retrieval run entirely on local smartphone hardware with zero cloud storage or third-party AI transmission.
 
 ---
 
 ## 1. Executive Summary & Core Value Proposition
 
 - **Product:** Zenvora
+- **Origin & Heritage:** 100% Made in India (Bharat First)
 - **Entity:** Xpeartz (Founded by Ridham)
 - **Operating System:** Android 8.0+
 - **Google Play Package:** `com.xpeartz.zenvora`
 - **Official URL:** `https://www.xpeartz.com/zenvora`
-- **Core Positioning:** "Organised by AI. Private by Design."
+- **Core Positioning:** "Organised by AI. Private by Design. Made in India."
 
 ### Primary Differentiators:
 1. **Zero Cloud Latency & Zero Cloud Leakage:** All processing (categorization, OCR, PDF operations, compression) is performed on the local Android CPU/NPU. No documents, photos, or text excerpts ever leave the user's handset.
