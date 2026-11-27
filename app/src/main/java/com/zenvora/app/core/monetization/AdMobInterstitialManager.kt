@@ -55,6 +55,23 @@ object AdMobInterstitialManager {
             return false
         }
 
+        if (contextTag == "folder_exit" && !AdMobConfig.folderExitAdsEnabled) {
+            Log.d(TAG, "Ad rejected: folder_exit ads are disabled.")
+            return false
+        }
+        if (contextTag == "checklist_item_toggled" && !AdMobConfig.checklistItemAdsEnabled) {
+            Log.d(TAG, "Ad rejected: checklist_item_toggled ads are disabled.")
+            return false
+        }
+        if (contextTag == "folder_created" && !AdMobConfig.folderCreateAdsEnabled) {
+            Log.d(TAG, "Ad rejected: folder_created ads are disabled.")
+            return false
+        }
+        if (contextTag == "document_imported" && !AdMobConfig.documentImportAdsEnabled) {
+            Log.d(TAG, "Ad rejected: document_imported ads are disabled.")
+            return false
+        }
+
         val now = System.currentTimeMillis()
 
         // Rule 1: 25-second cooldown between consecutive interstitial displays

@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.zenvora.app.core.monetization.AdMobInterstitialManager
+import com.zenvora.app.presentation.common.HierarchicalFolderPickerDialog
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -263,8 +264,6 @@ fun DocumentsScreen(
                 } else if (initialFolderId != null && state.selectedFolderId == initialFolderId && onNavigateBack != null) {
                     onNavigateBack()
                 } else {
-                    val activity = context as? Activity
-                    AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_exit")
                     viewModel.selectFolder(null)
                 }
             }
@@ -917,8 +916,6 @@ fun DocumentsScreen(
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.clickable {
-                                            val activity = context as? Activity
-                                            AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_exit")
                                             viewModel.selectFolder(null)
                                         }
                                     ) {
@@ -2930,242 +2927,5 @@ private fun GridDocumentItem(
             }
         }
     }
-}
-
-@Composable
-private fun HierarchicalFolderPickerDialog(
-    title: String,
-    subtitle: String,
-    folders: List<FolderWithCount>,
-    excludedFolderIds: Set<String> = emptySet(),
-    onDismissRequest: () -> Unit,
-    onSelectDestination: (folderId: String?, folderName: String?) -> Unit
-) {
-    var currentParentId by remember { mutableStateOf<String?>(null) }
-
-    // Compute cycle-prevented set of excluded folder IDs (selected folders + all their descendants)
-    val invalidFolderIds = remember(folders, excludedFolderIds) {
-        if (excludedFolderIds.isEmpty()) return@remember emptySet<String>()
-        val result = excludedFolderIds.toMutableSet()
-        var added = true
-        while (added) {
-            added = false
-            for (f in folders) {
-                if (f.parentFolderId != null && result.contains(f.parentFolderId) && !result.contains(f.id)) {
-                    result.add(f.id)
-                    added = true
-                }
-            }
-        }
-        result
-    }
-
-    val currentParentFolder = remember(folders, currentParentId) {
-        currentParentId?.let { id -> folders.find { it.id == id } }
-    }
-
-    // Visible subfolders under currentParentId that are not in invalidFolderIds
-    val visibleFolders = remember(folders, currentParentId, invalidFolderIds) {
-        folders.filter { f ->
-            f.parentFolderId == currentParentId && !invalidFolderIds.contains(f.id)
-        }
-    }
-
-    // Compute breadcrumb chain from root to current parent
-    val breadcrumbTrail = remember(folders, currentParentId) {
-        val trail = mutableListOf<FolderWithCount>()
-        var curr = currentParentFolder
-        while (curr != null) {
-            trail.add(0, curr)
-            val pId = curr.parentFolderId
-            curr = pId?.let { pid -> folders.find { it.id == pid } }
-        }
-        trail
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 220.dp, max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = subtitle,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                // Breadcrumb & Back bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (currentParentId != null) {
-                        IconButton(
-                            onClick = {
-                                currentParentId = currentParentFolder?.parentFolderId
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
-
-                    Text(
-                        text = if (breadcrumbTrail.isEmpty()) "Home (Root)" else "Home (Root) > " + breadcrumbTrail.joinToString(" > ") { it.name },
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Quick return to Home (Root) level when drilled down
-                if (currentParentId != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                currentParentId = null
-                            }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Home,
-                            contentDescription = "Home (Root)",
-                            tint = RoyalBlue,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Home (Root)",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = RoyalBlue
-                            )
-                            Text(
-                                text = "Move outside parent to top level",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                }
-
-                // List of subfolders at this level
-                if (visibleFolders.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (currentParentId == null) "No folders created yet" else "No subfolders in this folder",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        items(visibleFolders, key = { it.id }) { folder ->
-                            val fColor = try {
-                                Color(android.graphics.Color.parseColor(folder.colorHex))
-                            } catch (_: Exception) {
-                                RoyalBlue
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        currentParentId = folder.id
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = FolderThumbnailHelper.resolveDefaultFolderIcon(folder.name),
-                                    contentDescription = null,
-                                    tint = fColor,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = folder.name,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    val countInfo = if (folder.subfolderCount > 0) {
-                                        "${folder.documentCount} docs • ${folder.subfolderCount} subfolders"
-                                    } else {
-                                        "${folder.documentCount} docs"
-                                    }
-                                    Text(
-                                        text = countInfo,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = "Open folder",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val destName = if (currentParentId == null) "Home (Root)" else (currentParentFolder?.name ?: "Folder")
-                    onSelectDestination(currentParentId, destName)
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RoyalBlue,
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Move Here", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text("Cancel")
-            }
-        }
-    )
 }
 

@@ -11,9 +11,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.alpha
+import com.zenvora.app.presentation.common.HierarchicalFolderPickerDialog
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -1027,9 +1031,6 @@ fun HomeScreen(
                                                                 val wasAllCheckedBefore = checklist.items.isNotEmpty() && checklist.items.all { it.isPresent }
                                                                 viewModel.toggleChecklistItem(checklist.id, itemIndex)
 
-                                                                val activity = context as? Activity
-                                                                AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "checklist_item_toggled")
-
                                                                 val willBeComplete = !wasAllCheckedBefore && checklist.items.mapIndexed { idx, itm ->
                                                                     if (idx == itemIndex) !itm.isPresent else itm.isPresent
                                                                 }.all { it }
@@ -1401,8 +1402,14 @@ fun HomeScreen(
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     visibleUnfiledDocs.take(5).forEach { doc ->
-                                        SwipeToUnpinContainer(
-                                            onUnpin = { viewModel.unpinUnfiledDocFromHome(doc.id) }
+                                        SwipeableDocumentContainer(
+                                            onDelete = {
+                                                viewModel.moveToRecycleBin(doc)
+                                                Toast.makeText(context, "Moved to Recycle Bin", Toast.LENGTH_SHORT).show()
+                                            },
+                                            onMove = {
+                                                documentToMove = doc
+                                            }
                                         ) {
                                             RecentDocumentRow(
                                                 document = doc,
@@ -1707,159 +1714,23 @@ fun HomeScreen(
             )
         }
 
-        // Move to Folder Dialog
+        // Move to Folder Dialog (Unified Hierarchical Picker)
         if (documentToMove != null) {
             val doc = documentToMove!!
-            var showNewFolderInput by remember { mutableStateOf(false) }
-            var newFolderName by remember { mutableStateOf("") }
-
-            AlertDialog(
+            HierarchicalFolderPickerDialog(
+                title = "Move to Folder",
+                subtitle = "Select destination for '${doc.displayName}':",
+                folders = state.folders,
                 onDismissRequest = { documentToMove = null },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Folder,
-                            contentDescription = null,
-                            tint = PrimaryAccent,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Text(
-                            text = "Move to Folder",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
+                onSelectDestination = { targetFolderId, targetFolderName ->
+                    viewModel.moveDocumentToFolder(doc.id, targetFolderId)
+                    documentToMove = null
+                    Toast.makeText(context, "Moved to ${targetFolderName ?: "Folder"}", Toast.LENGTH_SHORT).show()
                 },
-                text = {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "Choose destination for: ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary
-                        )
-
-                        if (!showNewFolderInput) {
-                            Button(
-                                onClick = { showNewFolderInput = true },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent.copy(alpha = 0.12f))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CreateNewFolder,
-                                    contentDescription = null,
-                                    tint = PrimaryAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "+ Create New Folder",
-                                    color = PrimaryAccent,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = newFolderName,
-                                    onValueChange = { newFolderName = it },
-                                    label = { Text("New Folder Name") },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                                Button(
-                                    onClick = {
-                                        if (newFolderName.isNotBlank()) {
-                                            viewModel.createFolderAndMoveDocument(newFolderName, doc.id)
-                                            documentToMove = null
-                                        }
-                                    },
-                                    enabled = newFolderName.isNotBlank()
-                                ) {
-                                    Text("Move")
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Existing Folders:",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = colors.textPrimary
-                        )
-
-                        if (state.folders.isEmpty()) {
-                            Text(
-                                text = "No folders created yet.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary
-                            )
-                        } else {
-                            state.folders.forEach { folder ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            viewModel.moveDocumentToFolder(doc.id, folder.id)
-                                            documentToMove = null
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Folder,
-                                                contentDescription = null,
-                                                tint = try {
-                                                    Color(android.graphics.Color.parseColor(folder.colorHex.ifBlank { "#3B82F6" }))
-                                                } catch (_: Exception) {
-                                                    PrimaryAccent
-                                                },
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Text(
-                                                text = folder.name,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = colors.textPrimary
-                                            )
-                                        }
-                                        Text(
-                                            text = " items",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.textSecondary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { documentToMove = null }) {
-                        Text(text = "Cancel", color = colors.textSecondary)
-                    }
+                onCreateFolder = { folderName, parentFolderId ->
+                    viewModel.createFolderAndMoveDocument(folderName, doc.id)
+                    documentToMove = null
+                    Toast.makeText(context, "Created '$folderName' and moved document", Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -2937,16 +2808,22 @@ fun SavedChecklistHomeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
+                    .clip(RoundedCornerShape(3.dp))
+                    .clickable { onToggleExpand() },
                 color = if (isComplete) Color(0xFF005C3E) else PrimaryAccent,
                 trackColor = if (colors.isDark) Color(0xFF1E2738) else Color(0xFFE2E8F0)
             )
 
-            // Expanded view of items - Clean interactive to-do checklist
-            if (expanded) {
-                Spacer(modifier = Modifier.height(4.dp))
+            // Expanded view of items - Smooth AnimatedVisibility matching ChecklistsScreen
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = shrinkVertically(animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) + fadeOut()
+            ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     checklist.items.forEachIndexed { index, item ->
@@ -3022,35 +2899,149 @@ private fun SwipeToUnpinContainer(
         }
     )
 
+    val progress = dismissState.progress
+    val isSwipingLeft = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart && progress > 0.05f
+    val bgAlpha = if (isSwipingLeft) (progress * 1.5f).coerceIn(0f, 1f) else 0f
+
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = true,
         backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFFEF4444).copy(alpha = 0.16f))
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            if (bgAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFFEF4444).copy(alpha = 0.16f * bgAlpha))
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterEnd
                 ) {
-                    Text(
-                        text = "Unpin",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFEF4444)
-                    )
-                    Icon(
-                        imageVector = Icons.Default.PushPin,
-                        contentDescription = "Swipe to unpin",
-                        tint = Color(0xFFEF4444),
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Row(
+                        modifier = Modifier.alpha(bgAlpha),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Unpin",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFEF4444)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.PushPin,
+                            contentDescription = "Swipe to unpin",
+                            tint = Color(0xFFEF4444),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        },
+        content = { content() }
+    )
+}
+
+/**
+ * Dedicated swipe container for Unfiled Documents:
+ * - Swipe Right-to-Left (EndToStart): Moves document to Recycle Bin.
+ * - Swipe Left-to-Right (StartToEnd): Opens unified Hierarchical Folder Picker to organize file.
+ * - Zero background leakage when resting/idle!
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableDocumentContainer(
+    onDelete: () -> Unit,
+    onMove: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDelete()
+                    true
+                }
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onMove()
+                    false
+                }
+                else -> false
+            }
+        }
+    )
+
+    val progress = dismissState.progress
+    val direction = dismissState.dismissDirection
+    val isSwiping = progress > 0.05f
+    val bgAlpha = if (isSwiping) (progress * 1.5f).coerceIn(0f, 1f) else 0f
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            if (bgAlpha > 0.01f) {
+                when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(PrimaryAccent.copy(alpha = 0.18f * bgAlpha))
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Row(
+                                modifier = Modifier.alpha(bgAlpha),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = "Move to Folder",
+                                    tint = PrimaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Move to Folder",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryAccent
+                                )
+                            }
+                        }
+                    }
+                    SwipeToDismissBoxValue.EndToStart -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFFEF4444).copy(alpha = 0.18f * bgAlpha))
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Row(
+                                modifier = Modifier.alpha(bgAlpha),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Move to Bin",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFEF4444)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Move to Recycle Bin",
+                                    tint = Color(0xFFEF4444),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    else -> Unit
                 }
             }
         },

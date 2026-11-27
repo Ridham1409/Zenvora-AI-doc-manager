@@ -885,6 +885,10 @@ object UserTelemetryManager {
                     val rewarded = snapshot.getBoolean("rewardedEnabled") ?: true
                     val appOpen = snapshot.getBoolean("appOpenEnabled") ?: true
                     val nativeAd = snapshot.getBoolean("nativeEnabled") ?: true
+                    val folderExit = snapshot.getBoolean("folderExitAdsEnabled") ?: false
+                    val checklistToggle = snapshot.getBoolean("checklistItemAdsEnabled") ?: false
+                    val folderCreate = snapshot.getBoolean("folderCreateAdsEnabled") ?: true
+                    val docImport = snapshot.getBoolean("documentImportAdsEnabled") ?: true
                     com.zenvora.app.core.monetization.AdMobConfig.applyRemotePolicy(
                         context = appCtx,
                         adsEnabled = adsEnabled,
@@ -893,7 +897,11 @@ object UserTelemetryManager {
                         interstitialEnabled = interstitial,
                         rewardedEnabled = rewarded,
                         appOpenEnabled = appOpen,
-                        nativeEnabled = nativeAd
+                        nativeEnabled = nativeAd,
+                        folderExitEnabled = folderExit,
+                        checklistItemEnabled = checklistToggle,
+                        folderCreateEnabled = folderCreate,
+                        documentImportEnabled = docImport
                     )
                 }
         } catch (e: Exception) {

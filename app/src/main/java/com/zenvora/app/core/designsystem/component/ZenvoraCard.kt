@@ -45,28 +45,25 @@ fun ZenvoraCard(
     val isDark = colors.isDark
 
     // Liquid Glass Translucent Body Brush
-    // In Dark Mode: Highly translucent smoked crystal (allows background nebula & shapes to shine through)
+    // In Dark Mode: Deep translucent obsidian slate (clean dark theme with zero milky white haze)
     val glassBodyBrush = if (isDark) {
         when (level) {
             ZenvoraElevationLevel.LEVEL_1 -> Brush.verticalGradient(
                 listOf(
-                    Color(0x33FFFFFF), // 20% frosted ice-glare top
-                    Color(0x1CE2E8F0), // 11% neutral crystal core
-                    Color(0x52111D38)  // ~32% smoked indigo glass depth
+                    Color(0xE0121B2F),
+                    Color(0xF00D1525)
                 )
             )
             ZenvoraElevationLevel.LEVEL_2 -> Brush.verticalGradient(
                 listOf(
-                    Color(0x40FFFFFF),
-                    Color(0x26E2E8F0),
-                    Color(0x66162444)
+                    Color(0xEA16223A),
+                    Color(0xF5101A2E)
                 )
             )
             ZenvoraElevationLevel.LEVEL_3 -> Brush.verticalGradient(
                 listOf(
-                    Color(0x4DFFFFFF),
-                    Color(0x30E2E8F0),
-                    Color(0x7A1B2C52)
+                    Color(0xF21C2B47),
+                    Color(0xFA141F36)
                 )
             )
         }
@@ -97,13 +94,13 @@ fun ZenvoraCard(
         }
     }
 
-    // Border Brush: Apple Specular Glare Rim (Crisp highlight on top edge, fade on sides/bottom)
+    // Border Brush: Subtle slate border in Dark Mode (no white glare), crisp specular highlight in Light Mode
     val specularBorderBrush = if (isDark) {
         Brush.verticalGradient(
             listOf(
-                Color(0x78FFFFFF), // 47% bright iOS specular glass rim at top
-                Color(0x3393C5FD), // 20% cool sapphire edge sheen
-                Color(0x14FFFFFF)  // 8% bottom frost rim
+                Color(0x2E64748B), // Subtle slate perimeter
+                Color(0x18334155),
+                Color(0x0F1E293B)
             )
         )
     } else {

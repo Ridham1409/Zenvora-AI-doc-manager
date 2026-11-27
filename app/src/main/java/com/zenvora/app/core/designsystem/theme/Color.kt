@@ -136,10 +136,10 @@ val LightGlassBorderHighlight = Color(0x66CBD5E1)
 val DarkBackground = DarkCanvas
 val DarkBackgroundSubtle = Color(0xFF0F172A)
 val DarkSurface = DarkSurfaceCard
-val DarkGlassSurface = Color(0xD9162238)
-val DarkGlassSurfaceElevated = Color(0xF21C2B45)
-val DarkGlassBorder = Color(0x33475569)
-val DarkGlassBorderHighlight = Color(0x6664748B)
+val DarkGlassSurface = Color(0xE0121B2F)
+val DarkGlassSurfaceElevated = Color(0xF018243C)
+val DarkGlassBorder = Color(0x2864748B)
+val DarkGlassBorderHighlight = Color(0x3864748B)
 
 val AmbientGlowBlue = Color(0x1F2563EB)
 val AmbientGlowViolet = Color(0x1F7C3AED)

@@ -46,6 +46,10 @@ interface GlobalAdControlConfig {
   rewardedEnabled: boolean;
   appOpenEnabled: boolean;
   nativeEnabled: boolean;
+  folderExitAdsEnabled?: boolean;
+  checklistItemAdsEnabled?: boolean;
+  folderCreateAdsEnabled?: boolean;
+  documentImportAdsEnabled?: boolean;
   updatedAt?: number;
   updatedBy?: string;
 }
@@ -83,6 +87,10 @@ export default function AdMobPage() {
     rewardedEnabled: true,
     appOpenEnabled: true,
     nativeEnabled: true,
+    folderExitAdsEnabled: false,
+    checklistItemAdsEnabled: false,
+    folderCreateAdsEnabled: true,
+    documentImportAdsEnabled: true,
   });
   const [configLoading, setConfigLoading] = useState(true);
   const [configSaving, setConfigSaving] = useState(false);
@@ -452,6 +460,78 @@ export default function AdMobPage() {
                 </button>
               );
             })}
+          </div>
+
+          {/* Granular Activity & Placement Rules */}
+          <div className="pt-2">
+            <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+              <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+              Granular Activity & Placement Rules (Anti-Intrusive Engine)
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                {
+                  key: "folderExitAdsEnabled" as const,
+                  label: "Folder Exit Ads",
+                  desc: "Show interstitial when exiting folder (Recommended: OFF)",
+                  badge: "Friction Point",
+                },
+                {
+                  key: "checklistItemAdsEnabled" as const,
+                  label: "Checklist Item Ads",
+                  desc: "Show interstitial on checklist task toggle (Recommended: OFF)",
+                  badge: "Friction Point",
+                },
+                {
+                  key: "folderCreateAdsEnabled" as const,
+                  label: "Folder Create Ads",
+                  desc: "Show interstitial after creating a new folder",
+                  badge: "Major Action",
+                },
+                {
+                  key: "documentImportAdsEnabled" as const,
+                  label: "Document Import Ads",
+                  desc: "Show interstitial after scan or document import",
+                  badge: "Major Action",
+                },
+              ].map((p) => {
+                const checked = Boolean(adConfig[p.key]);
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    disabled={configLoading || configSaving}
+                    onClick={() => {
+                      setAdConfig({
+                        ...adConfig,
+                        adMode: "custom",
+                        [p.key]: !checked,
+                      });
+                    }}
+                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                      checked
+                        ? "bg-slate-900 border-amber-500/40 shadow-sm"
+                        : "bg-slate-950/80 border-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{p.badge}</span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          checked
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                            : "bg-slate-800 text-slate-400 border border-slate-700"
+                        }`}
+                      >
+                        {checked ? "ENABLED" : "DISABLED"}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-100">{p.label}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">{p.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">

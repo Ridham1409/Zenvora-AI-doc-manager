@@ -38,6 +38,14 @@ object AdMobConfig {
         private set
     @Volatile var nativeAdsEnabled: Boolean = true
         private set
+    @Volatile var folderExitAdsEnabled: Boolean = false
+        private set
+    @Volatile var checklistItemAdsEnabled: Boolean = false
+        private set
+    @Volatile var folderCreateAdsEnabled: Boolean = true
+        private set
+    @Volatile var documentImportAdsEnabled: Boolean = true
+        private set
     @Volatile var currentAdMode: String = "all"
         private set
 
@@ -54,6 +62,10 @@ object AdMobConfig {
             rewardedAdsEnabled = p.getBoolean("rewarded_enabled", true)
             appOpenAdsEnabled = p.getBoolean("app_open_enabled", true)
             nativeAdsEnabled = p.getBoolean("native_enabled", true)
+            folderExitAdsEnabled = p.getBoolean("folder_exit_enabled", false)
+            checklistItemAdsEnabled = p.getBoolean("checklist_item_enabled", false)
+            folderCreateAdsEnabled = p.getBoolean("folder_create_enabled", true)
+            documentImportAdsEnabled = p.getBoolean("document_import_enabled", true)
             currentAdMode = p.getString("ad_mode", "all") ?: "all"
             adPolicyRevision.value = adPolicyRevision.value + 1L
         } catch (_: Exception) {}
@@ -67,7 +79,11 @@ object AdMobConfig {
         interstitialEnabled: Boolean,
         rewardedEnabled: Boolean,
         appOpenEnabled: Boolean,
-        nativeEnabled: Boolean
+        nativeEnabled: Boolean,
+        folderExitEnabled: Boolean = false,
+        checklistItemEnabled: Boolean = false,
+        folderCreateEnabled: Boolean = true,
+        documentImportEnabled: Boolean = true
     ) {
         globalAdsEnabled = adsEnabled
         currentAdMode = adMode
@@ -76,6 +92,10 @@ object AdMobConfig {
         rewardedAdsEnabled = rewardedEnabled
         appOpenAdsEnabled = appOpenEnabled
         nativeAdsEnabled = nativeEnabled
+        folderExitAdsEnabled = folderExitEnabled
+        checklistItemAdsEnabled = checklistItemEnabled
+        folderCreateAdsEnabled = folderCreateEnabled
+        documentImportAdsEnabled = documentImportEnabled
         adPolicyRevision.value = adPolicyRevision.value + 1L
         try {
             context.applicationContext.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
@@ -87,6 +107,10 @@ object AdMobConfig {
                 .putBoolean("rewarded_enabled", rewardedEnabled)
                 .putBoolean("app_open_enabled", appOpenEnabled)
                 .putBoolean("native_enabled", nativeEnabled)
+                .putBoolean("folder_exit_enabled", folderExitEnabled)
+                .putBoolean("checklist_item_enabled", checklistItemEnabled)
+                .putBoolean("folder_create_enabled", folderCreateEnabled)
+                .putBoolean("document_import_enabled", documentImportEnabled)
                 .apply()
         } catch (_: Exception) {}
     }

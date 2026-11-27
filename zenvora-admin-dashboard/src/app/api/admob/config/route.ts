@@ -21,6 +21,10 @@ export interface GlobalAdControlConfig {
   rewardedEnabled: boolean;
   appOpenEnabled: boolean;
   nativeEnabled: boolean;
+  folderExitAdsEnabled: boolean;
+  checklistItemAdsEnabled: boolean;
+  folderCreateAdsEnabled: boolean;
+  documentImportAdsEnabled: boolean;
   updatedAt: number;
   updatedBy?: string;
 }
@@ -33,6 +37,10 @@ const DEFAULT_AD_CONFIG: GlobalAdControlConfig = {
   rewardedEnabled: true,
   appOpenEnabled: true,
   nativeEnabled: true,
+  folderExitAdsEnabled: false,
+  checklistItemAdsEnabled: false,
+  folderCreateAdsEnabled: true,
+  documentImportAdsEnabled: true,
   updatedAt: 0,
 };
 
@@ -48,6 +56,10 @@ function resolveFlagsForMode(mode: AdMode, body: Partial<GlobalAdControlConfig>)
         rewardedEnabled: false,
         appOpenEnabled: false,
         nativeEnabled: false,
+        folderExitAdsEnabled: false,
+        checklistItemAdsEnabled: false,
+        folderCreateAdsEnabled: false,
+        documentImportAdsEnabled: false,
         updatedAt: now,
       };
     case "all":
@@ -59,6 +71,10 @@ function resolveFlagsForMode(mode: AdMode, body: Partial<GlobalAdControlConfig>)
         rewardedEnabled: true,
         appOpenEnabled: true,
         nativeEnabled: true,
+        folderExitAdsEnabled: false, // Default false to avoid user friction
+        checklistItemAdsEnabled: false, // Default false to avoid user friction
+        folderCreateAdsEnabled: true,
+        documentImportAdsEnabled: true,
         updatedAt: now,
       };
     case "banner_only":
@@ -70,6 +86,10 @@ function resolveFlagsForMode(mode: AdMode, body: Partial<GlobalAdControlConfig>)
         rewardedEnabled: false,
         appOpenEnabled: false,
         nativeEnabled: false,
+        folderExitAdsEnabled: false,
+        checklistItemAdsEnabled: false,
+        folderCreateAdsEnabled: false,
+        documentImportAdsEnabled: false,
         updatedAt: now,
       };
     case "video_only":
@@ -81,6 +101,10 @@ function resolveFlagsForMode(mode: AdMode, body: Partial<GlobalAdControlConfig>)
         rewardedEnabled: true,
         appOpenEnabled: false,
         nativeEnabled: false,
+        folderExitAdsEnabled: false,
+        checklistItemAdsEnabled: false,
+        folderCreateAdsEnabled: true,
+        documentImportAdsEnabled: true,
         updatedAt: now,
       };
     case "app_open_only":
@@ -92,6 +116,10 @@ function resolveFlagsForMode(mode: AdMode, body: Partial<GlobalAdControlConfig>)
         rewardedEnabled: false,
         appOpenEnabled: true,
         nativeEnabled: false,
+        folderExitAdsEnabled: false,
+        checklistItemAdsEnabled: false,
+        folderCreateAdsEnabled: false,
+        documentImportAdsEnabled: false,
         updatedAt: now,
       };
     case "custom":
@@ -105,6 +133,10 @@ function resolveFlagsForMode(mode: AdMode, body: Partial<GlobalAdControlConfig>)
         rewardedEnabled: adsEnabled && Boolean(body.rewardedEnabled ?? true),
         appOpenEnabled: adsEnabled && Boolean(body.appOpenEnabled ?? true),
         nativeEnabled: adsEnabled && Boolean(body.nativeEnabled ?? true),
+        folderExitAdsEnabled: adsEnabled && Boolean(body.folderExitAdsEnabled ?? false),
+        checklistItemAdsEnabled: adsEnabled && Boolean(body.checklistItemAdsEnabled ?? false),
+        folderCreateAdsEnabled: adsEnabled && Boolean(body.folderCreateAdsEnabled ?? true),
+        documentImportAdsEnabled: adsEnabled && Boolean(body.documentImportAdsEnabled ?? true),
         updatedAt: now,
       };
     }
@@ -145,6 +177,10 @@ export async function GET(request: NextRequest) {
       rewardedEnabled: data.rewardedEnabled ?? true,
       appOpenEnabled: data.appOpenEnabled ?? true,
       nativeEnabled: data.nativeEnabled ?? true,
+      folderExitAdsEnabled: data.folderExitAdsEnabled ?? false,
+      checklistItemAdsEnabled: data.checklistItemAdsEnabled ?? false,
+      folderCreateAdsEnabled: data.folderCreateAdsEnabled ?? true,
+      documentImportAdsEnabled: data.documentImportAdsEnabled ?? true,
       updatedAt: data.updatedAt ?? 0,
       updatedBy: data.updatedBy,
     };

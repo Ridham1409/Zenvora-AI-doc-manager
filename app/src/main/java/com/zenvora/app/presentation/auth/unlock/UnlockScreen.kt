@@ -6,6 +6,15 @@ import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.min
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -96,6 +105,17 @@ fun UnlockScreen(
     var lockoutSeconds by remember { mutableIntStateOf(0) }
     var isError by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+    val shakeOffset = remember { Animatable(0f) }
+
+    LaunchedEffect(isError) {
+        if (isError) {
+            repeat(3) {
+                shakeOffset.animateTo(14f, animationSpec = tween(40))
+                shakeOffset.animateTo(-14f, animationSpec = tween(40))
+            }
+            shakeOffset.animateTo(0f, animationSpec = tween(40))
+        }
+    }
 
     var showRecoveryGuide by remember { mutableStateOf(false) }
     var isVerifyingGoogle by remember { mutableStateOf(false) }
@@ -308,14 +328,20 @@ fun UnlockScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.offset(x = shakeOffset.value.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     repeat(targetPinLength) { index ->
                         val isFilled = index < enteredPin.length
+                        val dotSize by animateDpAsState(
+                            targetValue = if (isFilled) 18.dp else 14.dp,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                            label = "dotSize"
+                        )
                         Box(
                             modifier = Modifier
-                                .size(16.dp)
+                                .size(dotSize)
                                 .clip(CircleShape)
                                 .background(
                                     when {
@@ -325,11 +351,11 @@ fun UnlockScreen(
                                     }
                                 )
                                 .border(
-                                    1.dp,
+                                    1.2.dp,
                                     when {
                                         isError -> MaterialTheme.colorScheme.error
                                         isFilled -> PrimaryAccent
-                                        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                     },
                                     CircleShape
                                 )
@@ -338,125 +364,169 @@ fun UnlockScreen(
                 }
             }
 
-            // Keypad Section (Bottom 45%)
-            Column(
+            val subLetters = mapOf(
+                "1" to "",
+                "2" to "A B C",
+                "3" to "D E F",
+                "4" to "G H I",
+                "5" to "J K L",
+                "6" to "M N O",
+                "7" to "P Q R S",
+                "8" to "T U V",
+                "9" to "W X Y Z",
+                "0" to "+"
+            )
+
+            // Keypad Section (Bottom 48% with responsive circular Apple-style buttons)
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.46f),
-                verticalArrangement = Arrangement.SpaceEvenly,
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .weight(0.48f),
+                contentAlignment = Alignment.Center
             ) {
-                val rows = listOf(
-                    listOf("1", "2", "3"),
-                    listOf("4", "5", "6"),
-                    listOf("7", "8", "9")
-                )
+                val buttonSize = min(74.dp, (maxWidth - 56.dp) / 3)
 
-                val isDark = ZenvoraTheme.colors.isDark
-                val keyShape = CircleShape
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val rows = listOf(
+                        listOf("1", "2", "3"),
+                        listOf("4", "5", "6"),
+                        listOf("7", "8", "9")
+                    )
 
-                val keyBodyBrush = if (isDark) {
-                    Brush.verticalGradient(listOf(Color(0x38334D7A), Color(0x201E3254)))
-                } else {
-                    Brush.verticalGradient(listOf(Color(0x99FFFFFF), Color(0x59EFF6FF)))
-                }
+                    val isDark = ZenvoraTheme.colors.isDark
+                    val keyShape = CircleShape
 
-                val keyBorderBrush = if (isDark) {
-                    Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x10FFFFFF)))
-                } else {
-                    Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0x5094A3B8)))
-                }
+                    val keyBodyBrush = if (isDark) {
+                        Brush.verticalGradient(listOf(Color(0x3325334D), Color(0x2016233B)))
+                    } else {
+                        Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0x66E2E8F0)))
+                    }
 
-                rows.forEach { row ->
+                    val keyBorderBrush = if (isDark) {
+                        Brush.verticalGradient(listOf(Color(0x3364748B), Color(0x18475569)))
+                    } else {
+                        Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0x5094A3B8)))
+                    }
+
+                    rows.forEach { row ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            row.forEach { digit ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(buttonSize)
+                                        .clip(keyShape)
+                                        .background(keyBodyBrush)
+                                        .border(1.2.dp, keyBorderBrush, keyShape)
+                                        .bouncyClick(scaleDown = 0.88f, enabled = lockoutSeconds == 0) { handleDigit(digit) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = digit,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        val letters = subLetters[digit] ?: ""
+                                        if (letters.isNotBlank()) {
+                                            Text(
+                                                text = letters,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                letterSpacing = 1.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Row with Biometric, 0, Backspace
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        row.forEach { digit ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(58.dp)
-                                    .clip(keyShape)
-                                    .background(keyBodyBrush)
-                                    .border(1.2.dp, keyBorderBrush, keyShape)
-                                    .bouncyClick(scaleDown = 0.90f, enabled = lockoutSeconds == 0) { handleDigit(digit) },
-                                contentAlignment = Alignment.Center
+                        // Biometric button
+                        Box(
+                            modifier = Modifier
+                                .size(buttonSize)
+                                .clip(keyShape)
+                                .bouncyClick(
+                                    scaleDown = 0.88f,
+                                    enabled = isBiometricEnabled && lockoutSeconds == 0
+                                ) {
+                                    handleBiometricClick()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isBiometricEnabled) {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = "Unlock with fingerprint",
+                                    tint = PrimaryAccent,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        }
+
+                        // 0 button
+                        Box(
+                            modifier = Modifier
+                                .size(buttonSize)
+                                .clip(keyShape)
+                                .background(keyBodyBrush)
+                                .border(1.2.dp, keyBorderBrush, keyShape)
+                                .bouncyClick(scaleDown = 0.88f, enabled = lockoutSeconds == 0) { handleDigit("0") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = digit,
+                                    text = "0",
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                Text(
+                                    text = "+",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                )
                             }
                         }
-                    }
-                }
 
-                // Row with Biometric, 0, Backspace
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Biometric button
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp)
-                            .clip(keyShape)
-                            .bouncyClick(
-                                scaleDown = 0.90f,
-                                enabled = isBiometricEnabled && lockoutSeconds == 0
-                            ) {
-                                handleBiometricClick()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Fingerprint,
-                            contentDescription = "Unlock with fingerprint",
-                            tint = if (isBiometricEnabled) PrimaryAccent else Color.Transparent,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-
-                    // 0 button
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp)
-                            .clip(keyShape)
-                            .background(keyBodyBrush)
-                            .border(1.2.dp, keyBorderBrush, keyShape)
-                            .bouncyClick(scaleDown = 0.90f, enabled = lockoutSeconds == 0) { handleDigit("0") },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "0",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    // Backspace button
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp)
-                            .clip(keyShape)
-                            .bouncyClick(scaleDown = 0.90f, enabled = lockoutSeconds == 0) { handleBackspace() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Backspace,
-                            contentDescription = "Backspace",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        // Backspace button
+                        Box(
+                            modifier = Modifier
+                                .size(buttonSize)
+                                .clip(keyShape)
+                                .bouncyClick(scaleDown = 0.88f, enabled = lockoutSeconds == 0) { handleBackspace() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                contentDescription = "Backspace",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     }
                 }
             }
