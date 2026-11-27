@@ -103,4 +103,28 @@ describe("Server-Side Request Authorization Gate (verifyAdminRequest)", () => {
     expect(result.status).toBe(403);
     expect(result.error).toContain("Forbidden: Email 'unauthorized@gmail.com' is not in the ADMIN_EMAILS allowlist");
   });
+
+  it("rejects forged unsigned JWT payloads instead of trusting unverified claims", async () => {
+    const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
+    const payload = Buffer.from(
+      JSON.stringify({
+        aud: "zenvora-ai-document-manager",
+        iss: "https://securetoken.google.com/zenvora-ai-document-manager",
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        email: "admin@zenvora.app",
+        sub: "forged-attacker",
+      })
+    ).toString("base64url");
+    const forgedToken = `${header}.${payload}.forged-signature`;
+
+    const req = new Request("http://localhost:3000/api/notifications/send", {
+      headers: {
+        Authorization: `Bearer ${forgedToken}`,
+      },
+    });
+
+    const result = await verifyAdminRequest(req);
+    expect(result.authorized).toBe(false);
+    expect(result.status).toBe(401);
+  });
 });

@@ -1,11 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { verifyAdminRequest } from "@/lib/auth/admin-auth";
+import { errorResponse } from "@/lib/api/response";
 import * as admin from "firebase-admin";
 
 export const dynamic = "force-dynamic";
 
+function isAllowedNotificationTargetUrl(url?: string): boolean {
+  if (!url || !url.trim()) return true;
+  const trimmed = url.trim();
+  return (
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("zenvora://") ||
+    trimmed.startsWith("market://details?id=com.xpeartz.zenvora")
+  );
+}
+
 interface SendNotificationBody {
-  targetType: "all" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "expiring_pro" | "pro_users" | "v8_users" | "outdated_version" | "specific";
+  targetType: "all" | "guests" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "expiring_pro" | "pro_users" | "v8_users" | "outdated_version" | "specific";
   targetUserIds?: string[];
   title: string;
   body: string;
@@ -13,16 +25,29 @@ interface SendNotificationBody {
   targetUrl?: string;
   useUserNameTemplate?: boolean; // If true, replaces {{name}}, {{credits}}, {{tier}}
   actionType?: "general" | "reminder" | "security" | "update";
+  scheduledFor?: number;
 }
 
 export async function POST(request: NextRequest) {
   try {
+    const authResult = await verifyAdminRequest(request);
+    if (!authResult.authorized) {
+      return errorResponse(authResult.error || "Unauthorized", authResult.status, authResult.detail);
+    }
+
     const data: SendNotificationBody = await request.json();
-    const { targetType, targetUserIds, title, body, buttonText, targetUrl, useUserNameTemplate, actionType } = data;
+    const { targetType, targetUserIds, title, body, buttonText, targetUrl, useUserNameTemplate, actionType, scheduledFor } = data;
 
     if (!title || !body) {
       return NextResponse.json(
         { success: false, error: "Title and body are required." },
+        { status: 400 }
+      );
+    }
+
+    if (!isAllowedNotificationTargetUrl(targetUrl)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid targetUrl scheme. Only https://, zenvora://, or Play Store market:// URLs are allowed." },
         { status: 400 }
       );
     }
@@ -38,6 +63,33 @@ export async function POST(request: NextRequest) {
         },
         { status: 500 }
       );
+    }
+
+    // If scheduled for future (> 60s from now), save to scheduled_notifications
+    if (scheduledFor && Number(scheduledFor) > Date.now() + 60000) {
+      const scheduledTime = Number(scheduledFor);
+      const docRef = await firestore.collection("scheduled_notifications").add({
+        title,
+        body,
+        buttonText: buttonText || null,
+        targetUrl: targetUrl || null,
+        targetType,
+        targetUserIds: Array.isArray(targetUserIds) ? targetUserIds : [],
+        actionType: actionType || "general",
+        scheduledFor: scheduledTime,
+        scheduledDateStr: new Date(scheduledTime).toLocaleString("en-IN"),
+        status: "pending",
+        createdAt: Date.now(),
+      });
+
+      return NextResponse.json({
+        success: true,
+        scheduled: true,
+        id: docRef.id,
+        scheduledFor: scheduledTime,
+        scheduledDateStr: new Date(scheduledTime).toLocaleString("en-IN"),
+        message: `Notification scheduled for ${new Date(scheduledTime).toLocaleString("en-IN")}`,
+      });
     }
 
     // 1. Fetch target users from Firestore
@@ -71,7 +123,11 @@ export async function POST(request: NextRequest) {
 
       if (!fcmToken) return; // Skip users without token
 
-      if (targetType === "inactive") {
+      if (targetType === "guests") {
+        if (u.isGuest === true || u.authProvider === "guest") {
+          recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
+        }
+      } else if (targetType === "inactive") {
         if (now - lastActiveAt >= sevenDaysMs) {
           recipients.push({ uid: doc.id, fcmToken, displayName, credits, tier });
         }
@@ -185,6 +241,21 @@ export async function POST(request: NextRequest) {
       try {
         await messaging.send(message);
         successCount++;
+        // Also persist to the user's in-app notifications subcollection so it always appears in Notification Center
+        await firestore
+          .collection("users")
+          .doc(recipient.uid)
+          .collection("notifications")
+          .add({
+            title: personalizedTitle,
+            message: personalizedBody,
+            type: actionType || "general",
+            buttonText: buttonText || null,
+            targetUrl: targetUrl || null,
+            timestamp: Date.now(),
+            isRead: false,
+          })
+          .catch(() => {});
       } catch (err: any) {
         failureCount++;
         // If token is invalid or unregistered, clean it up
@@ -208,6 +279,7 @@ export async function POST(request: NextRequest) {
       buttonText: buttonText || null,
       targetUrl: targetUrl || null,
       targetType,
+      targetUserIds: recipients.map((r) => r.uid),
       actionType: actionType || "general",
       sentCount: successCount,
       failedCount: failureCount,

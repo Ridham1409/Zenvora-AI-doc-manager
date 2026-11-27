@@ -55,6 +55,8 @@ export interface UserTelemetryItem {
   isDeleted?: boolean;
   deletedAt?: number;
   isAppUninstalled?: boolean;
+  isGuest?: boolean;
+  authProvider?: string;
 }
 
 function parseFirestoreValue(field: any): any {
@@ -150,6 +152,8 @@ export async function GET(req: NextRequest) {
           isDeleted: Boolean(data.isDeleted || false),
           deletedAt: data.deletedAt ? Number(data.deletedAt) : undefined,
           isAppUninstalled: Boolean(data.isAppUninstalled || false),
+          isGuest: Boolean(data.isGuest || data.authProvider === "guest"),
+          authProvider: data.authProvider || undefined,
         };
 
         users.push(userItem);
@@ -296,7 +300,20 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { uid, aiCreditsRemaining, adsDisabled, isPremium } = body;
+    const {
+      uid,
+      aiCreditsRemaining,
+      adsDisabled,
+      isPremium,
+      subscriptionTier,
+      subscriptionStatus,
+      subscriptionExpiresAt,
+      questNotificationClaimed,
+      questDefaultPdfClaimed,
+      questRateUsClaimed,
+      questRateUsStatus,
+    } = body;
+
     if (!uid) {
       return errorResponse("User UID is required", 400);
     }
@@ -312,6 +329,33 @@ export async function PATCH(req: NextRequest) {
     }
     if (typeof isPremium === "boolean") {
       updates.isPremium = isPremium;
+      // If revoking premium, also default tier and status
+      if (!isPremium && subscriptionTier === undefined) {
+        updates.subscriptionTier = "free";
+        updates.subscriptionStatus = "none";
+        updates.subscriptionExpiresAt = 0;
+      }
+    }
+    if (subscriptionTier !== undefined) {
+      updates.subscriptionTier = subscriptionTier;
+    }
+    if (subscriptionStatus !== undefined) {
+      updates.subscriptionStatus = subscriptionStatus;
+    }
+    if (subscriptionExpiresAt !== undefined) {
+      updates.subscriptionExpiresAt = subscriptionExpiresAt;
+    }
+    if (typeof questNotificationClaimed === "boolean") {
+      updates.questNotificationClaimed = questNotificationClaimed;
+    }
+    if (typeof questDefaultPdfClaimed === "boolean") {
+      updates.questDefaultPdfClaimed = questDefaultPdfClaimed;
+    }
+    if (typeof questRateUsClaimed === "boolean") {
+      updates.questRateUsClaimed = questRateUsClaimed;
+    }
+    if (questRateUsStatus !== undefined) {
+      updates.questRateUsStatus = questRateUsStatus;
     }
 
     if (adminInit.firestore) {

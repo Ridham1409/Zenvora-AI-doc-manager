@@ -5,6 +5,10 @@ import { GET as getAnalytics } from "@/app/api/analytics/route";
 import { GET as getCrashlytics } from "@/app/api/crashlytics/route";
 import { GET as getPerformance } from "@/app/api/performance/route";
 import { GET as getAdmob } from "@/app/api/admob/route";
+import { POST as postCopilot } from "@/app/api/ai/copilot/route";
+import { POST as postSendNotification } from "@/app/api/notifications/send/route";
+import { GET as getNotificationHistory, DELETE as deleteNotificationHistory } from "@/app/api/notifications/history/route";
+import { GET as getNotificationTemplates, POST as postNotificationTemplates } from "@/app/api/notifications/templates/route";
 
 describe("Protected API Routes Verification", () => {
   const originalEnv = process.env.ADMIN_EMAILS;
@@ -117,5 +121,30 @@ describe("Protected API Routes Verification", () => {
     expect(json.success).toBe(true);
     expect(json.data.metrics.estimatedEarningsToday).toBeDefined();
     expect(json.data.metrics.finalizedEarningsLastMonth).toBeDefined();
+  });
+
+  it("rejects unauthenticated requests to notifications and copilot admin endpoints with 401", async () => {
+    const reqPostNotif = new NextRequest("http://localhost:3000/api/notifications/send", {
+      method: "POST",
+      body: JSON.stringify({ targetType: "all", title: "Test", body: "Test" }),
+    });
+    expect((await postSendNotification(reqPostNotif)).status).toBe(401);
+
+    const reqCopilot = new NextRequest("http://localhost:3000/api/ai/copilot", {
+      method: "POST",
+      body: JSON.stringify({ prompt: "hi" }),
+    });
+    expect((await postCopilot(reqCopilot)).status).toBe(401);
+
+    const reqHistory = new NextRequest("http://localhost:3000/api/notifications/history");
+    expect((await getNotificationHistory(reqHistory)).status).toBe(401);
+    expect((await deleteNotificationHistory(new NextRequest("http://localhost:3000/api/notifications/history?id=1"))).status).toBe(401);
+
+    const reqTemplates = new NextRequest("http://localhost:3000/api/notifications/templates");
+    expect((await getNotificationTemplates(reqTemplates)).status).toBe(401);
+    expect((await postNotificationTemplates(new NextRequest("http://localhost:3000/api/notifications/templates", {
+      method: "POST",
+      body: JSON.stringify({ name: "t", title: "t", body: "b" }),
+    }))).status).toBe(401);
   });
 });

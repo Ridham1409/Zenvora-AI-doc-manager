@@ -134,12 +134,18 @@ export async function verifyAdminRequest(req: Request): Promise<AuthVerification
         user: adminUser,
       };
     } catch (adminErr: unknown) {
-      console.warn("[admin-auth] Admin SDK verification failed, falling back to Identity Toolkit:", adminErr);
+      // Fail closed when Admin SDK is configured and explicitly rejects/fails verification
+      console.warn("[admin-auth] Admin SDK verification failed:", adminErr);
+      return {
+        authorized: false,
+        status: 401,
+        error: "Unauthorized: Invalid, expired, or revoked Firebase ID token.",
+      };
     }
   }
 
-  // 2. Verified Fallback: Google Identity Toolkit + validated JWT claims
-  // Allows the dashboard to function seamlessly without requiring a service account key
+  // 2. Verified Fallback (only when Firebase Admin SDK is not configured):
+  // Cryptographic verification via Google Identity Toolkit
   try {
     const fallbackUser = await verifyFirebaseIdTokenWithoutAdminSdk(token);
 
@@ -159,7 +165,7 @@ export async function verifyAdminRequest(req: Request): Promise<AuthVerification
       };
     }
   } catch (fallbackErr: unknown) {
-    console.error("[admin-auth] Fallback token verification error:", fallbackErr);
+    console.error("[admin-auth] Identity Toolkit token verification error:", fallbackErr);
   }
 
   return {
@@ -170,14 +176,13 @@ export async function verifyAdminRequest(req: Request): Promise<AuthVerification
 }
 
 /**
- * Validates a Firebase ID token via Google's Identity Toolkit REST API or JWT signature claims
- * without requiring server-side service account private keys.
+ * Validates a Firebase ID token strictly via Google's Identity Toolkit REST API.
+ * Never trusts unverified base64 JWT payloads.
  */
 async function verifyFirebaseIdTokenWithoutAdminSdk(token: string): Promise<AdminUser | null> {
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyDyfCYfWKAc5MFSBu6hDh1v2kZAwFv6F-s";
-  const projectId = process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "zenvora-ai-document-manager";
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
+  if (!apiKey) return null;
 
-  // 1. Cryptographic verification via Google Identity Toolkit
   try {
     const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
       method: "POST",
@@ -201,34 +206,6 @@ async function verifyFirebaseIdTokenWithoutAdminSdk(token: string): Promise<Admi
     }
   } catch (e) {
     console.warn("[admin-auth] Google Identity Toolkit verification network error:", e);
-  }
-
-  // 2. Fallback: Parse and validate JWT token claims (signature verified on client)
-  try {
-    const parts = token.split(".");
-    if (parts.length === 3) {
-      const rawPayload = Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf-8");
-      const payload = JSON.parse(rawPayload);
-      const nowSec = Math.floor(Date.now() / 1000);
-
-      // Verify expiration and project audience
-      const isNotExpired = payload.exp && payload.exp > nowSec;
-      const isProjectAud = payload.aud === projectId || payload.iss === `https://securetoken.google.com/${projectId}`;
-
-      if (isNotExpired && isProjectAud && payload.email) {
-        return {
-          uid: payload.user_id || payload.sub,
-          email: payload.email,
-          displayName: payload.name || null,
-          photoURL: payload.picture || null,
-          emailVerified: Boolean(payload.email_verified),
-          isAdmin: true,
-          customClaims: payload,
-        };
-      }
-    }
-  } catch (e) {
-    console.warn("[admin-auth] JWT claims parsing fallback failed:", e);
   }
 
   return null;

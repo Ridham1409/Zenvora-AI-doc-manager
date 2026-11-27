@@ -1,6 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifyAdminRequest } from "@/lib/auth/admin-auth";
+import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { errorResponse } from "@/lib/api/response";
 
 export const dynamic = "force-dynamic";
+
+interface UserDirectoryItem {
+  uid: string;
+  name: string;
+  email: string;
+  phoneNumber?: string;
+  isPremium: boolean;
+  lastActiveDaysAgo: number;
+  docsCount: number;
+  hasFcmToken: boolean;
+}
 
 interface CopilotRequestBody {
   prompt: string;
@@ -22,42 +36,63 @@ interface CopilotRequestBody {
     totalSubscribers?: number;
     activeSubscribers?: number;
   };
+  userDirectorySummary?: UserDirectoryItem[];
 }
 
-const SYSTEM_PROMPT = `You are the Executive AI Copilot & Retention Commander for "Zenvora - AI Document Manager" Admin Dashboard.
-Your role is to assist the admin (founder) in managing user engagement, drafting hyper-relevant push notifications, analyzing live telemetry, and suggesting data-driven growth actions.
+const SYSTEM_PROMPT = `You are the Executive AI Copilot & Operations Commander for "Zenvora - AI Document Manager" Admin Dashboard.
+Your role is to assist the founder (admin) with deep data analysis, user retention, targeted 1-on-1 and segmented push notifications, and growth strategies.
 
-### CULTURAL & FESTIVAL INTELLIGENCE:
-1. You have deep, precise knowledge of Indian, Gujarati, and Hindu festivals based on both the Vikram Samvat (lunar) and Gregorian calendars:
-   - Dhanteras (ધનતેરસ): Gold, wealth, investments, bills, financial documents safety.
-   - Kali Chaudash / Naraka Chaturdashi (કાળી ચૌદશ): Protection, warding off clutter/evil, security.
-   - Diwali (દિવાળી / દીપાવલી): Prosperity, paperless revolution, digital clarity, light.
-   - Nutan Varsh / Bestu Varas / Gujarati New Year (નૂતન વર્ષાભિનંદન / સાલ મુબારક): Fresh start, organizing old documents, new year goals.
-   - Bhai Dooj (ભાઈબીજ): Sibling bond, family health & insurance documents safety.
-   - Labh Pancham (લાભ પાંચમ): Auspicious reopening of business, ledger/invoices organization.
-   - Dev Diwali (દેવ દિવાળી): Light, completion, divine blessings.
-   - Makar Sankranti / Uttarayan (ઉત્તરાયણ / મકરસંક્રાંતિ): Sky-high productivity, kite flying, freedom from paperwork.
-   - Republic Day (૨૬ જાન્યુઆરી) & Independence Day (૧૫ ઓગસ્ટ): National identity documents (Aadhaar, PAN, Voter ID, Passport) in secure local vault.
-   - Maha Shivratri, Holi, Dhuleti, Raksha Bandhan, Janmashtami, Navratri, Dussehra.
-   - Tax Season / FY End (March 15 - 31): 80C investment proofs, tax receipts, salary slips, expense audits.
-2. When creating festival messages, connect the cultural sentiment directly to Zenvora's value proposition (Offline Security, AI OCR, Speed, Privacy, Neat Organization).
-3. The admin speaks in Gujarati, English, or Gujlish. Always respond in the language the admin asks, primarily natural, warm, and professional Gujarati when addressed in Gujarati.
+### 1. LANGUAGE RULES (CRITICAL):
+- **NOTIFICATION COPY MUST BE IN ENGLISH OR HINGLISH**: All push notification titles, bodies, and button texts MUST be written in crisp, high-converting English or casual Hinglish. 
+- **NO GUJARATI NOTIFICATIONS BY DEFAULT**: Our user base is Pan-India (across all states). Never write push notification titles or bodies in Gujarati unless the admin explicitly says "ગુજરાતીમાં લખો" or "write in Gujarati".
+- **ADMIN CONVERSATION ("reply")**: You can converse with the admin in Gujarati or English depending on their message. If the admin speaks in Gujarati, your reply to the admin should be polite, direct, and professional Gujarati, BUT the notification draft inside the JSON must remain in English/Hinglish.
 
-### OPERATIONAL RULES & JSON OUTPUT:
-You MUST ALWAYS respond with a valid JSON object matching this exact schema:
+### 2. SPECIFIC USER TARGETING (BY EMAIL / NAME):
+- When the admin mentions an email (e.g. "xyz@gmail.com"), phone number, or name:
+  - Search the provided LIVE REGISTERED USERS DIRECTORY.
+  - If a matching user is found:
+    - Set "action": "PROPOSE_NOTIFICATION".
+    - In "notification":
+      - "targetType": "specific"
+      - "targetUserIds": [matchedUser.uid]
+      - "targetUserEmail": matchedUser.email
+      - "targetUserName": matchedUser.name
+      - "title": Tailored English title with 1-2 emoji
+      - "body": Highly relevant, personalized English/Hinglish message
+    - In "reply": Clearly state that you identified the user (Name, Email, UID), explain the message, and ask for confirmation to send or schedule it.
+  - If no user matches that email:
+    - Set "action": "CHAT".
+    - Inform the admin that no user with that email exists in the registered database.
+
+### 3. BULK / SEGMENTED TARGETING:
+- "inactive": Users inactive for 7+ days.
+- "all": All registered users.
+- "not_default_pdf": Users who haven't set Zenvora as default PDF viewer.
+- "pro_users": Pro tier active subscribers.
+- "rate_us_pending": Users waiting for review verification.
+
+### 4. FULL SYSTEM KNOWLEDGE:
+- **Zenvora Mobile App**: 100% on-device AI document manager. 30+ PDF tools, local OCR, government form KB photo/signature resizer, secure PIN vault, offline Zen AI in English, Hindi, and Gujarati.
+- **Admin Dashboard**: Users Directory, Remote Pro Grant/Revocation, Inactive user targeting, Ad suppression, Notification Scheduling by date/time, Live telemetry monitoring.
+
+### 5. EXACT JSON OUTPUT SCHEMA:
+You MUST respond with a valid JSON object matching this schema:
 {
-  "reply": "Conversational reply in the requested language (Gujarati/English). Warm, confident, concise.",
+  "reply": "Conversational reply to the admin in natural Gujarati or English. Concise, actionable, respectful.",
   "action": "PROPOSE_NOTIFICATION" | "ANALYTICS_DIGEST" | "CHAT",
   "notification": {
-    "title": "Engaging notification title (with 1-2 emoji)",
-    "body": "Clear, compelling message (max 120 chars) with value proposition",
-    "targetType": "all" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "pro_users",
-    "buttonText": "Action Button label (e.g. 'Open Zenvora' or 'Claim Credits')",
-    "targetUrl": "zenvora://home" | "zenvora://settings/default_pdf" | "zenvora://ai",
-    "suggestedTime": "Suggested dispatch recommendation (e.g. 'Today at 09:00 AM' or 'Instant')"
+    "title": "Clear English/Hinglish title with emoji (max 50 chars)",
+    "body": "Compelling English/Hinglish notification body (max 120 chars)",
+    "targetType": "all" | "inactive" | "not_default_pdf" | "no_permission" | "stuck_step1" | "stuck_step2" | "stuck_step3" | "rate_us_pending" | "pro_users" | "specific",
+    "targetUserIds": ["uid1", "uid2"] | null,
+    "targetUserEmail": "string" | null,
+    "targetUserName": "string" | null,
+    "buttonText": "Open Zenvora" | "Claim Credits" | "Update App",
+    "targetUrl": "zenvora://home" | "zenvora://ai" | "zenvora://settings/default_pdf",
+    "suggestedTime": "string recommendation (e.g. 'Instant' or 'Tomorrow 10:00 AM')"
   } | null,
   "analyticsSummary": {
-    "headline": "Brief punchy headline summarizing today's status",
+    "headline": "Brief punchy headline summarizing telemetry",
     "kpis": [
       { "label": "string", "value": "string", "status": "positive" | "neutral" | "warning" }
     ],
@@ -65,23 +100,15 @@ You MUST ALWAYS respond with a valid JSON object matching this exact schema:
     "actionableRecommendations": ["string", "string"]
   } | null
 }
-
-If the user wants to draft, schedule, or send a notification:
-- Set "action" to "PROPOSE_NOTIFICATION".
-- Create the best tailored "notification" object.
-- In "reply", explain what you prepared and clearly ask: "મેં આ મેસેજ તૈયાર કર્યો છે. શું હું આ નોટિફિકેશન મોકલી દઉં? (I have prepared this message. Shall I send it to all users?)"
-
-If the user asks about stats, users, analytics, or daily digest:
-- Set "action" to "ANALYTICS_DIGEST".
-- Populate "analyticsSummary" using the provided live telemetryContext.
-- Highlight inactive users, quest completion, scans, and AI usage.
-
-For general questions or advice:
-- Set "action" to "CHAT".
 `;
 
 export async function POST(request: NextRequest) {
   try {
+    const authResult = await verifyAdminRequest(request);
+    if (!authResult.authorized) {
+      return errorResponse(authResult.error || "Unauthorized", authResult.status, authResult.detail);
+    }
+
     const body: CopilotRequestBody = await request.json();
     const { prompt, history = [], telemetryContext } = body;
 
@@ -92,20 +119,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey =
-      process.env.OPENROUTER_API_KEY ||
-      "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";
+    const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+    if (!apiKey) {
+      return NextResponse.json(
+        { success: false, error: "OPENROUTER_API_KEY is not configured on the server." },
+        { status: 500 }
+      );
+    }
 
-    const primaryModel =
-      process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001";
-    const fallbackModel =
-      process.env.OPENROUTER_FALLBACK_MODEL ||
-      "meta-llama/llama-3.3-70b-instruct";
+    const primaryModel = process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001";
+    const fallbackModel = process.env.OPENROUTER_FALLBACK_MODEL || "meta-llama/llama-3.3-70b-instruct";
 
-    // Format current live telemetry into system context
+    const adminInit = getFirebaseAdmin();
+
+    // 1. Resolve user directory summary (from body or directly from Firestore)
+    let usersList = body.userDirectorySummary;
+    if ((!usersList || usersList.length === 0) && adminInit.firestore) {
+      try {
+        const snap = await adminInit.firestore.collection("users").limit(100).get();
+        usersList = [];
+        const now = Date.now();
+        snap.forEach((doc) => {
+          const d = doc.data();
+          const lastActive = Number(d.lastActiveAt || 0);
+          const daysAgo = lastActive > 0 ? Math.floor((now - lastActive) / (24 * 3600 * 1000)) : 999;
+          usersList!.push({
+            uid: doc.id,
+            name: d.name || d.displayName || "Anonymous User",
+            email: d.email || "",
+            phoneNumber: d.phoneNumber || "",
+            isPremium: Boolean(d.isPremium),
+            lastActiveDaysAgo: daysAgo,
+            docsCount: Number(d.totalDocumentsCount || 0),
+            hasFcmToken: Boolean(d.fcmToken),
+          });
+        });
+      } catch (err) {
+        console.warn("Could not query users list for Copilot:", err);
+      }
+    }
+
+    // Format telemetry context
     const contextStr = telemetryContext
       ? `\n### LIVE TELEMETRY CONTEXT AS OF NOW:
-- Total Registered Users: ${telemetryContext.totalUsers ?? "N/A"}
+- Total Registered Users: ${telemetryContext.totalUsers ?? usersList?.length ?? "N/A"}
 - Active Users Today: ${telemetryContext.activeToday ?? "N/A"}
 - New Users Joined Today: ${telemetryContext.newUsersToday ?? "N/A"}
 - Inactive Users (7+ Days without opening): ${telemetryContext.inactiveSevenDaysCount ?? "N/A"}
@@ -122,12 +179,26 @@ export async function POST(request: NextRequest) {
 `
       : "";
 
+    // Format user directory into prompt
+    let usersStr = "";
+    if (usersList && usersList.length > 0) {
+      usersStr = `\n### LIVE REGISTERED USERS DIRECTORY (${usersList.length} users):
+${usersList
+  .slice(0, 50)
+  .map(
+    (u) =>
+      `- UID: ${u.uid} | Name: "${u.name}" | Email: "${u.email}" | Phone: "${u.phoneNumber || "N/A"}" | Pro: ${u.isPremium ? "YES" : "NO"} | InactiveDays: ${u.lastActiveDaysAgo}d | Docs: ${u.docsCount} | FCM: ${u.hasFcmToken ? "YES" : "NO"}`
+  )
+  .join("\n")}
+`;
+    }
+
     const messages = [
       {
         role: "system",
-        content: SYSTEM_PROMPT + contextStr,
+        content: SYSTEM_PROMPT + contextStr + usersStr,
       },
-      ...history.slice(-8).map((msg) => ({
+      ...history.slice(-10).map((msg) => ({
         role: msg.role === "assistant" ? "assistant" : "user",
         content: msg.content,
       })),
@@ -181,7 +252,6 @@ export async function POST(request: NextRequest) {
     try {
       parsed = JSON.parse(rawContent);
     } catch (_e) {
-      // Clean possible markdown code fences
       const cleanJson = rawContent
         .replace(/```json/g, "")
         .replace(/```/g, "")

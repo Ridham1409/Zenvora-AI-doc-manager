@@ -103,14 +103,55 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
   const [isSendingNotif, setIsSendingNotif] = useState(false);
   const [notifSuccess, setNotifSuccess] = useState<string | null>(null);
 
+  // Active Expiry Reminders state (synced from Android app v12+)
+  const [reminders, setReminders] = useState<
+    Array<{
+      id: string;
+      documentId: string;
+      documentTitle: string;
+      reminderType: string;
+      expiryTimestamp: number;
+      expiryDateFormatted?: string;
+      scheduledMessages?: Array<{
+        daysBefore: number;
+        scheduledAt: number;
+        scheduledDateStr: string;
+        title: string;
+        body: string;
+        status: "scheduled" | "sent" | "skipped_past";
+      }>;
+    }>
+  >([]);
+  const [expandedReminderId, setExpandedReminderId] = useState<string | null>(null);
+  const [isLoadingReminders, setIsLoadingReminders] = useState(false);
+
   useEffect(() => {
-    if (user) {
+    if (user && isOpen) {
       setCredits(user.aiCreditsRemaining ?? 1);
       setAdsDisabled(Boolean(user.adsDisabled));
       setStatusMessage(null);
       setNotifSuccess(null);
+
+      // Fetch synced document expiry reminders
+      setIsLoadingReminders(true);
+      getIdToken()
+        .then((token) =>
+          fetch(`/api/users/reminders?uid=${encodeURIComponent(user.uid)}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          })
+        )
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success && Array.isArray(data.data?.reminders)) {
+            setReminders(data.data.reminders);
+          } else {
+            setReminders([]);
+          }
+        })
+        .catch(() => setReminders([]))
+        .finally(() => setIsLoadingReminders(false));
     }
-  }, [user]);
+  }, [user, isOpen]);
 
   const handleDeleteUser = async () => {
     if (!user) return;
@@ -153,11 +194,11 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
     if (!user) return;
     setIsUpdating(true);
     try {
-      const res = await updateUserSubscription(user.uid, tier, months);
+      const res = await updateUserSubscription(user.uid, tier, months, getIdToken);
       if (res.success) {
         setStatusMessage(
           tier === "free"
-            ? "Reverted user to Free tier."
+            ? "✅ Reverted user to Free tier (Pro revoked)."
             : `👑 Granted ${tier.replace("_", " ").toUpperCase()} subscription!`
         );
         setTimeout(() => setStatusMessage(null), 4000);
@@ -210,9 +251,13 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
     setIsSendingNotif(true);
     setNotifSuccess(null);
     try {
+      const token = await getIdToken();
       const res = await fetch("/api/notifications/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           targetType: "specific",
           targetUserIds: [user.uid],
@@ -563,15 +608,20 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
                     <Crown className="w-3 h-3 text-amber-400" />
                     Lifetime Pro ♾️
                   </button>
-                  {user.subscriptionTier && user.subscriptionTier !== "free" && (
+                  {(user.isPremium || (user.subscriptionTier && user.subscriptionTier !== "free") || user.subscriptionStatus === "active") ? (
                     <button
                       type="button"
                       disabled={isUpdating}
                       onClick={() => handleUpdateSubscription("free")}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 text-xs transition-colors"
+                      className="px-3 py-1.5 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700/60 text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
                     >
-                      Revert to Free
+                      <X className="w-3.5 h-3.5 text-rose-400" />
+                      Revoke Pro Immediately
                     </button>
+                  ) : (
+                    <span className="text-[11px] text-slate-500 italic self-center">
+                      (Currently Free Plan)
+                    </span>
                   )}
                 </div>
               </div>
@@ -737,6 +787,136 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
                 </button>
               </div>
             </form>
+          </div>
+
+          {/* Section: Active Document Expiry Reminders */}
+          <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-amber-400" />
+                Active Document Expiry Reminders ({reminders.length})
+              </span>
+              {isLoadingReminders && <span className="text-[11px] text-slate-500">Syncing...</span>}
+            </h3>
+
+            {reminders.length === 0 && !isLoadingReminders ? (
+              <div className="text-xs text-slate-500 py-2">
+                No active document expiry reminders scheduled yet (or user is on v11 or earlier).
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                {reminders.map((rem) => {
+                  const daysLeft = Math.ceil((rem.expiryTimestamp - Date.now()) / (24 * 60 * 60 * 1000));
+                  const dateLabel =
+                    rem.expiryDateFormatted ||
+                    new Date(rem.expiryTimestamp).toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    });
+                  const badgeStyle =
+                    daysLeft <= 0
+                      ? "bg-red-950/70 text-red-300 border-red-800"
+                      : daysLeft <= 7
+                      ? "bg-amber-950/70 text-amber-300 border-amber-800"
+                      : "bg-emerald-950/70 text-emerald-300 border-emerald-800";
+
+                    const isExpanded = expandedReminderId === rem.id;
+                  const scheduledList = rem.scheduledMessages || [];
+                  const upcomingCount = scheduledList.filter((m) => m.status === "scheduled").length;
+
+                  return (
+                    <div
+                      key={rem.id}
+                      className="rounded-lg bg-slate-950/80 border border-slate-800/80 text-xs overflow-hidden"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white truncate flex items-center gap-2">
+                            <span>{rem.documentTitle}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono">
+                              {rem.reminderType.replace(/_/g, " ")}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
+                            <span>
+                              Expires on: <strong className="text-slate-200">{dateLabel}</strong>
+                            </span>
+                            {scheduledList.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setExpandedReminderId(isExpanded ? null : rem.id)}
+                                className="text-[10px] text-cyan-400 hover:text-cyan-300 underline font-medium"
+                              >
+                                {isExpanded
+                                  ? "Hide schedule"
+                                  : `View ${scheduledList.length} scheduled messages (${upcomingCount} pending)`}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeStyle}`}>
+                            {daysLeft <= 0 ? "Expired" : `${daysLeft}d left`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotifTitle(`⚠️ Expiry Alert: ${rem.documentTitle}`);
+                              setNotifBody(
+                                `Hey ${user.name.split(" ")[0] || "there"}, your ${rem.reminderType.replace(/_/g, " ")} expires on ${dateLabel}. Tap to check or renew on time!`
+                              );
+                              setNotifButton("📄 View Document");
+                              setNotifUrl(rem.documentId ? `zenvora://document/${rem.documentId}` : "zenvora://reminders");
+                            }}
+                            className="px-2 py-1 rounded-md bg-cyan-950/60 hover:bg-cyan-900/70 border border-cyan-800/60 text-cyan-300 text-[10px] font-semibold transition-colors"
+                          >
+                            ⚡ Nudge
+                          </button>
+                        </div>
+                      </div>
+
+                      {isExpanded && scheduledList.length > 0 && (
+                        <div className="border-t border-slate-800/80 bg-slate-900/60 px-3 py-2 space-y-1.5">
+                          <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">
+                            Scheduled Auto-Messages Timeline
+                          </div>
+                          {scheduledList.map((cp) => (
+                            <div
+                              key={cp.daysBefore}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 py-1 border-b border-slate-800/40 last:border-b-0 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono text-cyan-300 mr-1.5">
+                                  {cp.daysBefore === 0 ? "[Expiry Day]" : `[${cp.daysBefore}d before]`}
+                                </span>
+                                <span className="text-slate-200 font-medium">{cp.title}</span>
+                                <div className="text-[10px] text-slate-400 truncate">{cp.body}</div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-[10px] text-slate-300 font-mono">{cp.scheduledDateStr}</span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                    cp.status === "sent"
+                                      ? "bg-emerald-950 text-emerald-300 border border-emerald-800"
+                                      : cp.status === "scheduled"
+                                      ? "bg-cyan-950 text-cyan-300 border border-cyan-800"
+                                      : "bg-slate-800 text-slate-400"
+                                  }`}
+                                >
+                                  {cp.status === "skipped_past" ? "past" : cp.status}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Section: Activity & Lifetime Metrics */}

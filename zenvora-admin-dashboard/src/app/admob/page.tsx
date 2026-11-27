@@ -18,9 +18,37 @@ import {
   HelpCircle,
   CheckCircle2,
   Lock,
+  ShieldCheck,
+  ShieldOff,
+  Sliders,
+  Tv,
+  Monitor,
+  Smartphone,
+  Layers,
+  Save,
 } from "lucide-react";
 import { CONSOLE_DEEP_LINKS } from "../../lib/firebase/config";
 import { useAuth } from "../../lib/auth/auth-context";
+
+type AdMode =
+  | "all"
+  | "disabled"
+  | "banner_only"
+  | "video_only"
+  | "app_open_only"
+  | "custom";
+
+interface GlobalAdControlConfig {
+  adsEnabled: boolean;
+  adMode: AdMode;
+  bannerEnabled: boolean;
+  interstitialEnabled: boolean;
+  rewardedEnabled: boolean;
+  appOpenEnabled: boolean;
+  nativeEnabled: boolean;
+  updatedAt?: number;
+  updatedBy?: string;
+}
 
 interface AdMobData {
   status: "not_connected" | "mock_preview" | "connected";
@@ -45,6 +73,139 @@ export default function AdMobPage() {
   const [data, setData] = useState<AdMobData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
+
+  // Remote Live Ad Control State
+  const [adConfig, setAdConfig] = useState<GlobalAdControlConfig>({
+    adsEnabled: true,
+    adMode: "all",
+    bannerEnabled: true,
+    interstitialEnabled: true,
+    rewardedEnabled: true,
+    appOpenEnabled: true,
+    nativeEnabled: true,
+  });
+  const [configLoading, setConfigLoading] = useState(true);
+  const [configSaving, setConfigSaving] = useState(false);
+  const [configFeedback, setConfigFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const fetchAdConfig = useCallback(async () => {
+    setConfigLoading(true);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/admob/config", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.config) {
+        setAdConfig(json.config);
+      }
+    } catch {
+      // Keep default state on offline preview
+    } finally {
+      setConfigLoading(false);
+    }
+  }, [getIdToken]);
+
+  const applyAdConfig = useCallback(
+    async (nextConfig: GlobalAdControlConfig, statusMessage?: string) => {
+      setConfigSaving(true);
+      setConfigFeedback(null);
+      try {
+        const token = await getIdToken();
+        const res = await fetch("/api/admob/config", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(nextConfig),
+        });
+        const json = await res.json();
+        if (res.ok && json.success && json.config) {
+          setAdConfig(json.config);
+          setConfigFeedback({
+            type: "success",
+            text: statusMessage || "Live Ad controls updated across all Zenvora users!",
+          });
+        } else {
+          setConfigFeedback({
+            type: "error",
+            text: json.error || "Failed to update live ad settings.",
+          });
+        }
+      } catch (err: unknown) {
+        setConfigFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Network error while saving ad controls",
+        });
+      } finally {
+        setConfigSaving(false);
+      }
+    },
+    [getIdToken]
+  );
+
+  const selectPresetMode = (mode: AdMode) => {
+    const presetMap: Record<AdMode, GlobalAdControlConfig> = {
+      all: {
+        adsEnabled: true,
+        adMode: "all",
+        bannerEnabled: true,
+        interstitialEnabled: true,
+        rewardedEnabled: true,
+        appOpenEnabled: true,
+        nativeEnabled: true,
+      },
+      disabled: {
+        adsEnabled: false,
+        adMode: "disabled",
+        bannerEnabled: false,
+        interstitialEnabled: false,
+        rewardedEnabled: false,
+        appOpenEnabled: false,
+        nativeEnabled: false,
+      },
+      banner_only: {
+        adsEnabled: true,
+        adMode: "banner_only",
+        bannerEnabled: true,
+        interstitialEnabled: false,
+        rewardedEnabled: false,
+        appOpenEnabled: false,
+        nativeEnabled: false,
+      },
+      video_only: {
+        adsEnabled: true,
+        adMode: "video_only",
+        bannerEnabled: false,
+        interstitialEnabled: true,
+        rewardedEnabled: true,
+        appOpenEnabled: false,
+        nativeEnabled: false,
+      },
+      app_open_only: {
+        adsEnabled: true,
+        adMode: "app_open_only",
+        bannerEnabled: false,
+        interstitialEnabled: false,
+        rewardedEnabled: false,
+        appOpenEnabled: true,
+        nativeEnabled: false,
+      },
+      custom: {
+        ...adConfig,
+        adMode: "custom",
+      },
+    };
+    const next = presetMap[mode];
+    setAdConfig(next);
+    applyAdConfig(
+      next,
+      mode === "disabled"
+        ? "Ads closed for ALL users immediately!"
+        : `Switched all users to '${mode.replace("_", " ")}' ad mode!`
+    );
+  };
 
   const fetchAdMob = useCallback(async (usePreview = previewMode) => {
     setLoading(true);
@@ -71,6 +232,10 @@ export default function AdMobPage() {
   useEffect(() => {
     fetchAdMob(previewMode);
   }, [previewMode, fetchAdMob]);
+
+  useEffect(() => {
+    fetchAdConfig();
+  }, [fetchAdConfig]);
 
   const togglePreview = () => {
     const next = !previewMode;
@@ -127,6 +292,199 @@ export default function AdMobPage() {
           <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>
+
+      {/* Live Remote Ad Control Center (All Users) */}
+      <Card glass className="border-cyan-500/30">
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
+            <div>
+              <CardTitle className="text-sm flex items-center gap-2 text-slate-100">
+                <Sliders className="w-4 h-4 text-cyan-400" />
+                Live Remote Ad Controls (All Users)
+              </CardTitle>
+              <CardDescription>
+                Instantly close ads for all users, run only Banners, only Video ads, or only App Open ads via Firestore live sync.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge
+                variant={adConfig.adsEnabled ? "connected" : "warning"}
+                dot={true}
+                className="text-[11px]"
+              >
+                {adConfig.adsEnabled
+                  ? `Active: ${adConfig.adMode.replace("_", " ").toUpperCase()}`
+                  : "ADS CLOSED FOR ALL USERS"}
+              </Badge>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Quick Preset Modes */}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant={!adConfig.adsEnabled || adConfig.adMode === "disabled" ? "primary" : "outline"}
+              disabled={configLoading || configSaving}
+              onClick={() => selectPresetMode("disabled")}
+              icon={<ShieldOff className="w-3.5 h-3.5" />}
+              className={!adConfig.adsEnabled ? "bg-rose-600 hover:bg-rose-500 text-white border-rose-500" : ""}
+            >
+              Close Ads for All Users
+            </Button>
+            <Button
+              size="sm"
+              variant={adConfig.adsEnabled && adConfig.adMode === "all" ? "primary" : "outline"}
+              disabled={configLoading || configSaving}
+              onClick={() => selectPresetMode("all")}
+              icon={<ShieldCheck className="w-3.5 h-3.5" />}
+            >
+              All Ads Active
+            </Button>
+            <Button
+              size="sm"
+              variant={adConfig.adsEnabled && adConfig.adMode === "banner_only" ? "primary" : "outline"}
+              disabled={configLoading || configSaving}
+              onClick={() => selectPresetMode("banner_only")}
+              icon={<Monitor className="w-3.5 h-3.5" />}
+            >
+              Banner Ads Only
+            </Button>
+            <Button
+              size="sm"
+              variant={adConfig.adsEnabled && adConfig.adMode === "video_only" ? "primary" : "outline"}
+              disabled={configLoading || configSaving}
+              onClick={() => selectPresetMode("video_only")}
+              icon={<Tv className="w-3.5 h-3.5" />}
+            >
+              Video Ads Only (Interstitial + Rewarded)
+            </Button>
+            <Button
+              size="sm"
+              variant={adConfig.adsEnabled && adConfig.adMode === "app_open_only" ? "primary" : "outline"}
+              disabled={configLoading || configSaving}
+              onClick={() => selectPresetMode("app_open_only")}
+              icon={<Smartphone className="w-3.5 h-3.5" />}
+            >
+              App Open Ads Only
+            </Button>
+          </div>
+
+          {/* Granular Format Switches */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {[
+              {
+                key: "bannerEnabled" as const,
+                label: "Banner Ads",
+                desc: "Home & list footer banners",
+                icon: <Monitor className="w-4 h-4 text-sky-400" />,
+              },
+              {
+                key: "interstitialEnabled" as const,
+                label: "Interstitial Video",
+                desc: "Full-screen transition ads",
+                icon: <Tv className="w-4 h-4 text-violet-400" />,
+              },
+              {
+                key: "rewardedEnabled" as const,
+                label: "Rewarded Video",
+                desc: "Watch video for AI credits",
+                icon: <DollarSign className="w-4 h-4 text-amber-400" />,
+              },
+              {
+                key: "appOpenEnabled" as const,
+                label: "App Open Ads",
+                desc: "Cold start & resume ads",
+                icon: <Smartphone className="w-4 h-4 text-emerald-400" />,
+              },
+              {
+                key: "nativeEnabled" as const,
+                label: "Native Inline Ads",
+                desc: "Inline library list cards",
+                icon: <Layers className="w-4 h-4 text-cyan-400" />,
+              },
+            ].map((item) => {
+              const checked = adConfig.adsEnabled && adConfig[item.key];
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={configLoading || configSaving}
+                  onClick={() => {
+                    const updated: GlobalAdControlConfig = {
+                      ...adConfig,
+                      adsEnabled: true,
+                      adMode: "custom",
+                      [item.key]: !checked,
+                    };
+                    if (
+                      !updated.bannerEnabled &&
+                      !updated.interstitialEnabled &&
+                      !updated.rewardedEnabled &&
+                      !updated.appOpenEnabled &&
+                      !updated.nativeEnabled
+                    ) {
+                      updated.adsEnabled = false;
+                      updated.adMode = "disabled";
+                    }
+                    setAdConfig(updated);
+                  }}
+                  className={`text-left p-3 rounded-xl border transition-all ${
+                    checked
+                      ? "bg-slate-900/90 border-cyan-500/40 shadow-sm"
+                      : "bg-slate-950/60 border-slate-800 opacity-75"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    {item.icon}
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        checked
+                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                          : "bg-slate-800 text-slate-400 border border-slate-700"
+                      }`}
+                    >
+                      {checked ? "ON" : "OFF"}
+                    </span>
+                  </div>
+                  <div className="text-xs font-semibold text-slate-100">{item.label}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{item.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <div className="text-xs text-slate-400">
+              {adConfig.updatedAt
+                ? `Last updated: ${new Date(adConfig.updatedAt).toLocaleString()}${adConfig.updatedBy ? ` by ${adConfig.updatedBy}` : ""}`
+                : "Changes take effect in real time on connected Android devices."}
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              loading={configSaving}
+              disabled={configLoading}
+              onClick={() => applyAdConfig(adConfig)}
+              icon={<Save className="w-3.5 h-3.5" />}
+            >
+              Save Custom Ad Rules
+            </Button>
+          </div>
+
+          {configFeedback && (
+            <div
+              className={`rounded-xl p-3 text-xs border ${
+                configFeedback.type === "success"
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                  : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+              }`}
+            >
+              {configFeedback.text}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Preview Mode Disclaimer Banner */}
       {previewMode && (

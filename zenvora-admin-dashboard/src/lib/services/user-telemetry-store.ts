@@ -63,6 +63,8 @@ export interface UserTelemetryItem {
   birthDate?: string;
   isDeleted?: boolean;
   deletedAt?: number;
+  isGuest?: boolean;
+  authProvider?: string;
   isAppUninstalled?: boolean;
 }
 
@@ -502,29 +504,51 @@ export function getSubscriptionTimeRemaining(expiresAt?: number, tier?: string):
 export async function updateUserSubscription(
   userId: string,
   tier: "free" | "pro_monthly" | "pro_yearly" | "pro_lifetime",
-  durationMonths: number = 1
+  durationMonths: number = 1,
+  getIdToken?: () => Promise<string | null>
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const expiresAt = tier === "pro_lifetime"
-      ? 0
-      : Date.now() + durationMonths * 30 * 24 * 60 * 60 * 1000;
+    const expiresAt =
+      tier === "pro_lifetime"
+        ? 0
+        : tier === "free"
+        ? 0
+        : Date.now() + durationMonths * 30 * 24 * 60 * 60 * 1000;
     const status = tier === "free" ? "none" : "active";
     const isPremium = tier !== "free";
 
-    const db = getClientFirestore();
-    const { doc, setDoc } = await import("firebase/firestore");
+    const payload = {
+      uid: userId,
+      subscriptionTier: tier,
+      subscriptionStatus: status,
+      subscriptionExpiresAt: expiresAt,
+      subscriptionStartedAt: Date.now(),
+      isPremium,
+    };
 
-    await setDoc(
-      doc(db, "users", userId),
-      {
-        subscriptionTier: tier,
-        subscriptionStatus: status,
-        subscriptionExpiresAt: expiresAt,
-        subscriptionStartedAt: Date.now(),
-        isPremium,
-      },
-      { merge: true }
-    );
+    // 1. Try client Firestore
+    try {
+      const db = getClientFirestore();
+      const { doc, setDoc } = await import("firebase/firestore");
+      await setDoc(doc(db, "users", userId), payload, { merge: true });
+    } catch (clientErr) {
+      console.warn("Client Firestore update subscription failed:", clientErr);
+    }
+
+    // 2. Also call server PATCH API to guarantee write with admin credentials
+    try {
+      const token = getIdToken ? await getIdToken() : null;
+      await fetch("/api/users", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (apiErr) {
+      console.warn("Server API update subscription failed:", apiErr);
+    }
 
     // Update in-memory cache
     cachedUsers = cachedUsers.map((u) => {
@@ -539,6 +563,7 @@ export async function updateUserSubscription(
       }
       return u;
     });
+    notifyListeners();
 
     return { success: true };
   } catch (err: any) {

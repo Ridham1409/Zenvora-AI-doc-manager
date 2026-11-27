@@ -48,6 +48,7 @@ import {
   subscribeUserTelemetry,
   getSubscriptionTimeRemaining,
 } from "../../lib/services/user-telemetry-store";
+import { useAuth } from "../../lib/auth/auth-context";
 
 interface BroadcastRecord {
   id: string;
@@ -139,12 +140,32 @@ const CURATED_DEFAULT_TEMPLATES: NotificationTemplate[] = [
   },
 ];
 
+interface ScheduledRecord {
+  id: string;
+  title: string;
+  body: string;
+  targetType: string;
+  targetUserIds?: string[];
+  buttonText?: string;
+  targetUrl?: string;
+  scheduledFor: number;
+  scheduledDateStr: string;
+  actionType: string;
+  status: "pending" | "sent" | "cancelled" | "failed";
+  createdAt: number;
+  sentAt?: number;
+  sentCount?: number;
+  totalRecipients?: number;
+  error?: string;
+}
+
 export default function NotificationsPage() {
-  const [activeTab, setActiveTab] = useState<"compose" | "history" | "templates" | "analytics">("compose");
+  const { getIdToken } = useAuth();
+  const [activeTab, setActiveTab] = useState<"compose" | "scheduled" | "history" | "templates" | "analytics">("compose");
 
   // Form State
   const [targetType, setTargetType] = useState<
-    "all" | "v8_users" | "inactive" | "not_default_pdf" | "no_permission" | "rate_us_pending" | "expiring_pro" | "specific"
+    "all" | "guests" | "v8_users" | "inactive" | "not_default_pdf" | "no_permission" | "rate_us_pending" | "expiring_pro" | "specific"
   >("all");
 
   const [title, setTitle] = useState("Your documents are safe with Zenvora 🛡️");
@@ -153,6 +174,30 @@ export default function NotificationsPage() {
   const [targetUrl, setTargetUrl] = useState("zenvora://home");
   const [actionType, setActionType] = useState<"general" | "reminder" | "security" | "update">("reminder");
   const [useUserNameTemplate, setUseUserNameTemplate] = useState(true);
+
+  // Scheduling State
+  const [isScheduled, setIsScheduled] = useState(false);
+  const [scheduledDateTime, setScheduledDateTime] = useState("");
+  const [scheduledList, setScheduledList] = useState<ScheduledRecord[]>([]);
+  const [isLoadingScheduled, setIsLoadingScheduled] = useState(false);
+  const [expiryAlerts, setExpiryAlerts] = useState<
+    Array<{
+      reminderId: string;
+      userUid: string;
+      userName: string;
+      userEmail: string;
+      documentTitle: string;
+      reminderType: string;
+      expiryTimestamp: number;
+      expiryDateFormatted: string;
+      daysBefore: number;
+      scheduledAt: number;
+      scheduledDateStr: string;
+      title: string;
+      body: string;
+      status: "scheduled" | "sent" | "skipped_past";
+    }>
+  >([]);
 
   // User Directory State
   const [users, setUsers] = useState<UserTelemetryItem[]>([]);
@@ -220,8 +265,18 @@ export default function NotificationsPage() {
 
     loadHistory();
     loadTemplates();
+    loadScheduledList();
 
-    return () => unsubscribe();
+    // Periodic check to trigger due scheduled notifications & sync queue
+    const interval = setInterval(() => {
+      triggerDueDispatches();
+      loadScheduledList();
+    }, 60000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(interval);
+    };
   }, []);
 
   const showToast = (msg: string) => {
@@ -233,7 +288,10 @@ export default function NotificationsPage() {
   const loadHistory = async () => {
     setIsLoadingHistory(true);
     try {
-      const res = await fetch("/api/notifications/history");
+      const token = await getIdToken();
+      const res = await fetch("/api/notifications/history", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await res.json();
       if (data.success && Array.isArray(data.broadcasts)) {
         // Merge with local storage fallback if any
@@ -266,7 +324,10 @@ export default function NotificationsPage() {
   const loadTemplates = async () => {
     setIsLoadingTemplates(true);
     try {
-      const res = await fetch("/api/notifications/templates");
+      const token = await getIdToken();
+      const res = await fetch("/api/notifications/templates", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await res.json();
       if (data.success && Array.isArray(data.templates)) {
         // Combine server templates with default curated templates
@@ -285,13 +346,76 @@ export default function NotificationsPage() {
     }
   };
 
+  // Fetch scheduled notifications + user auto-expiry schedules from server
+  const loadScheduledList = async () => {
+    setIsLoadingScheduled(true);
+    try {
+      const token = await getIdToken();
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const [res, expiryRes] = await Promise.all([
+        fetch("/api/notifications/scheduled", { headers }),
+        fetch("/api/reminders/scheduled", { headers }),
+      ]);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.data?.scheduled)) {
+        setScheduledList(data.data.scheduled);
+      }
+      const expiryData = await expiryRes.json().catch(() => null);
+      if (expiryData?.success && Array.isArray(expiryData.data?.alerts)) {
+        setExpiryAlerts(expiryData.data.alerts);
+      }
+    } catch (err) {
+      console.warn("Failed to load scheduled notifications:", err);
+    } finally {
+      setIsLoadingScheduled(false);
+    }
+  };
+
+  // Cancel a scheduled notification
+  const handleCancelScheduled = async (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (!confirm("Are you sure you want to cancel this scheduled notification?")) return;
+
+    try {
+      const token = await getIdToken();
+      const res = await fetch(`/api/notifications/scheduled?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast("✅ Scheduled notification cancelled.");
+        loadScheduledList();
+      } else {
+        alert("Failed to cancel: " + (data.error || "Unknown error"));
+      }
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    }
+  };
+
+  // Trigger due scheduled notifications
+  const triggerDueDispatches = async () => {
+    try {
+      const token = await getIdToken();
+      await fetch("/api/notifications/scheduled", {
+        method: "PUT",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    } catch {}
+  };
+
   // Delete a broadcast from history
   const handleDeleteBroadcast = async (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (!confirm("Are you sure you want to remove this notification record from history?")) return;
 
     try {
-      await fetch(`/api/notifications/history?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const token = await getIdToken();
+      await fetch(`/api/notifications/history?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       setBroadcastHistory((prev) => prev.filter((b) => b.id !== id));
       try {
         const localSaved: BroadcastRecord[] = JSON.parse(localStorage.getItem("zenvora_broadcast_history") || "[]");
@@ -323,9 +447,13 @@ export default function NotificationsPage() {
         tag: newTemplateTag,
       };
 
+      const token = await getIdToken();
       const res = await fetch("/api/notifications/templates", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(payload),
       });
 
@@ -335,7 +463,7 @@ export default function NotificationsPage() {
         setTemplates((prev) => [created, ...prev]);
         setShowSaveTemplateModal(false);
         setNewTemplateName("");
-        showToast("✨ Template saved to your library!");
+        showToast("Template saved to your library.");
       } else {
         alert(data.error || "Failed to save template.");
       }
@@ -356,7 +484,11 @@ export default function NotificationsPage() {
     if (!confirm("Are you sure you want to delete this custom template?")) return;
 
     try {
-      await fetch(`/api/notifications/templates?id=${encodeURIComponent(templateId)}`, { method: "DELETE" });
+      const token = await getIdToken();
+      await fetch(`/api/notifications/templates?id=${encodeURIComponent(templateId)}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       setTemplates((prev) => prev.filter((t) => t.id !== templateId));
       showToast("Template removed.");
     } catch {
@@ -389,7 +521,7 @@ export default function NotificationsPage() {
       setTargetType(item.targetType as any);
     }
     setActiveTab("compose");
-    showToast("📋 Loaded into Composer! Ready to edit or re-send.");
+    showToast("Loaded into Composer. Ready to edit or re-send.");
   };
 
   // Filtered segments
@@ -400,6 +532,7 @@ export default function NotificationsPage() {
     });
   }, [users]);
 
+  const guestUsers = useMemo(() => users.filter((u: any) => u.isGuest || u.authProvider === "guest"), [users]);
   const notDefaultPdfUsers = useMemo(() => users.filter((u) => !u.isDefaultPdfViewer && !u.questDefaultPdfClaimed), [users]);
   const noPermissionUsers = useMemo(() => users.filter((u) => !u.hasNotificationPermission && !u.questNotificationClaimed), [users]);
   const ratePendingUsers = useMemo(() => users.filter((u) => u.questRateUsStatus === "PENDING_REVIEW"), [users]);
@@ -425,6 +558,7 @@ export default function NotificationsPage() {
   const targetReach = useMemo(() => {
     let list: UserTelemetryItem[] = [];
     if (targetType === "all") list = users;
+    else if (targetType === "guests") list = guestUsers;
     else if (targetType === "v8_users") list = v8Users;
     else if (targetType === "inactive") list = inactiveUsers;
     else if (targetType === "not_default_pdf") list = notDefaultPdfUsers;
@@ -436,7 +570,7 @@ export default function NotificationsPage() {
     const totalCount = list.length;
     const tokenReadyCount = list.filter((u) => Boolean(u.fcmToken)).length;
     return { totalCount, tokenReadyCount };
-  }, [targetType, users, v8Users, inactiveUsers, notDefaultPdfUsers, noPermissionUsers, ratePendingUsers, expiringProUsers, selectedUserIds]);
+  }, [targetType, users, guestUsers, v8Users, inactiveUsers, notDefaultPdfUsers, noPermissionUsers, ratePendingUsers, expiringProUsers, selectedUserIds]);
 
   const applyPresetTemplate = (type: "v9_upgrade" | "default_pdf" | "permission" | "security" | "ai_feature" | "rate_us" | "pro_renewal") => {
     if (type === "v9_upgrade") {
@@ -508,27 +642,52 @@ export default function NotificationsPage() {
     setShowConfigHelp(false);
 
     try {
+      const token = await getIdToken();
+      const payload: any = {
+        targetType,
+        targetUserIds: selectedUserIds,
+        title: title.trim(),
+        body: body.trim(),
+        buttonText: buttonText.trim() || undefined,
+        targetUrl: targetUrl.trim() || undefined,
+        useUserNameTemplate,
+        actionType,
+      };
+
+      if (isScheduled && scheduledDateTime) {
+        const ts = new Date(scheduledDateTime).getTime();
+        if (ts && ts > Date.now()) {
+          payload.scheduledFor = ts;
+        } else {
+          setResultMessage({ type: "error", text: "Please pick a valid future date and time for scheduled send." });
+          setIsSending(false);
+          return;
+        }
+      }
+
       const res = await fetch("/api/notifications/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetType,
-          targetUserIds: selectedUserIds,
-          title: title.trim(),
-          body: body.trim(),
-          buttonText: buttonText.trim() || undefined,
-          targetUrl: targetUrl.trim() || undefined,
-          useUserNameTemplate,
-          actionType,
-        }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
       if (res.ok && data.success) {
-        setResultMessage({
-          type: "success",
-          text: data.message || `Dispatched to ${data.sentCount || 0} user(s) successfully!`,
-        });
+        if (data.scheduled) {
+          setResultMessage({
+            type: "success",
+            text: `⏰ Push successfully scheduled for ${data.scheduledDateStr || "selected time"}!`,
+          });
+          loadScheduledList();
+        } else {
+          setResultMessage({
+            type: "success",
+            text: data.message || `Dispatched to ${data.sentCount || 0} user(s) successfully!`,
+          });
+        }
 
         // Add to persistent history state
         const newRecord: BroadcastRecord = {
@@ -553,7 +712,7 @@ export default function NotificationsPage() {
           localStorage.setItem("zenvora_broadcast_history", JSON.stringify([newRecord, ...localSaved.slice(0, 49)]));
         } catch {}
 
-        showToast("🚀 Notification successfully broadcasted!");
+        showToast("Notification successfully broadcasted.");
       } else {
         const errorText = data.error || "Failed to dispatch notification.";
         const isPemError = errorText.includes("Invalid PEM") || errorText.includes("private key") || errorText.includes("Firebase Admin");
@@ -676,7 +835,7 @@ export default function NotificationsPage() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-sm text-white">✨ Zen AI Festival & Campaign Copilot</span>
+                <span className="font-bold text-sm text-white">Zen AI Festival &amp; Campaign Copilot</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">
                   Auto-Draft
                 </span>
@@ -761,6 +920,20 @@ export default function NotificationsPage() {
             >
               <Send className="w-3.5 h-3.5" />
               <span>Compose Campaign</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab("scheduled")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                activeTab === "scheduled"
+                  ? "bg-gradient-to-r from-blue-600 to-cyan-600 text-white shadow-md shadow-cyan-900/20"
+                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-900/60"
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>
+                Scheduled Queue ({scheduledList.filter((s) => s.status === "pending").length})
+              </span>
             </button>
 
             <button
@@ -850,7 +1023,7 @@ export default function NotificationsPage() {
           <div className="p-5 rounded-2xl bg-amber-950/30 border border-amber-600/50 text-amber-200 space-y-3">
             <div className="flex items-center gap-2 font-bold text-amber-300">
               <HelpCircle className="w-5 h-5" />
-              <span>Firebase Admin Private Key — Setup Guide in Vercel</span>
+              <span>Firebase Admin Private Key: Setup Guide in Vercel</span>
             </div>
             <p className="text-xs text-amber-200/90 leading-relaxed">
               Firebase Cloud Messaging requires valid service account credentials in Vercel Environment Variables.
@@ -894,7 +1067,21 @@ export default function NotificationsPage() {
                   >
                     <Users className="w-4 h-4 mb-1 text-blue-400" />
                     <div className="font-semibold text-xs text-white">All Users ({users.length})</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">Entire registered base</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">Entire user base</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTargetType("guests")}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      targetType === "guests"
+                        ? "bg-amber-600/20 border-amber-500 text-white shadow-md shadow-amber-500/10 ring-1 ring-amber-500"
+                        : "bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                    }`}
+                  >
+                    <Users className="w-4 h-4 mb-1 text-amber-400" />
+                    <div className="font-semibold text-xs text-white">Guest Users ({guestUsers.length})</div>
+                    <div className="text-[10px] text-amber-300/80 mt-0.5">Convert to Sign-Up</div>
                   </button>
 
                   <button
@@ -1451,6 +1638,68 @@ export default function NotificationsPage() {
                   </div>
                 </div>
 
+                {/* Dispatch Timing: Immediate vs Scheduled */}
+                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                      Dispatch Timing
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      {isScheduled ? "Scheduled Mode" : "Real-time Mode"}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setIsScheduled(false)}
+                      className={`p-2 rounded-lg border text-left transition-all ${
+                        !isScheduled
+                          ? "bg-cyan-950/50 border-cyan-500 text-cyan-300 font-semibold"
+                          : "bg-slate-900/40 border-slate-800 text-slate-400 hover:text-slate-300"
+                      }`}
+                    >
+                      ⚡ Immediate Send
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsScheduled(true);
+                        if (!scheduledDateTime) {
+                          const d = new Date(Date.now() + 3600000);
+                          d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15);
+                          setScheduledDateTime(d.toISOString().slice(0, 16));
+                        }
+                      }}
+                      className={`p-2 rounded-lg border text-left transition-all ${
+                        isScheduled
+                          ? "bg-purple-950/50 border-purple-500 text-purple-300 font-semibold"
+                          : "bg-slate-900/40 border-slate-800 text-slate-400 hover:text-slate-300"
+                      }`}
+                    >
+                      ⏰ Schedule Later
+                    </button>
+                  </div>
+
+                  {isScheduled && (
+                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                      <label className="text-[11px] text-slate-400 block font-medium">
+                        Select Target Date &amp; Time:
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={scheduledDateTime}
+                        onChange={(e) => setScheduledDateTime(e.target.value)}
+                        className="w-full bg-slate-900 border border-purple-800/60 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500 font-mono"
+                      />
+                      <p className="text-[10px] text-slate-500">
+                        Will be automatically dispatched at the exact scheduled timestamp via background queue.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
                 {/* Big Prominent Dispatch Button */}
                 <Button
                   variant="primary"
@@ -1461,16 +1710,249 @@ export default function NotificationsPage() {
                   {isSending ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Dispatching Broadcast...</span>
+                      <span>{isScheduled ? "Scheduling Notification..." : "Dispatching Broadcast..."}</span>
                     </>
                   ) : (
                     <>
-                      <Send className="w-4 h-4" />
-                      <span>Send Push Notification Now ({targetReach.tokenReadyCount})</span>
+                      {isScheduled ? <Clock className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+                      <span>
+                        {isScheduled
+                          ? `Schedule Push for ${scheduledDateTime ? new Date(scheduledDateTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Selected Time"}`
+                          : `Send Push Notification Now (${targetReach.tokenReadyCount})`}
+                      </span>
                     </>
                   )}
                 </Button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: SCHEDULED NOTIFICATIONS QUEUE */}
+        {activeTab === "scheduled" && (
+          <div className="space-y-4">
+            <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-purple-400" />
+                <span className="text-sm font-bold text-white">Scheduled Notification Pipeline</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-purple-950/60 border border-purple-800/50 text-purple-300 font-mono">
+                  {scheduledList.filter((s) => s.status === "pending").length} Pending
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    await triggerDueDispatches();
+                    await loadScheduledList();
+                    showToast("Checked & triggered due scheduled dispatches.");
+                  }}
+                  className="text-xs flex items-center gap-1.5 border-slate-800 text-slate-300 hover:bg-slate-800"
+                >
+                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Dispatch Due Now</span>
+                </Button>
+
+                <Button
+                  variant="outline"
+                  onClick={loadScheduledList}
+                  disabled={isLoadingScheduled}
+                  className="text-xs flex items-center gap-1.5 border-slate-800 text-slate-300"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingScheduled ? "animate-spin" : ""}`} />
+                  <span>Refresh Queue</span>
+                </Button>
+              </div>
+            </div>
+
+            {isLoadingScheduled ? (
+              <div className="text-center py-16 bg-slate-900/40 border border-slate-800 rounded-2xl text-slate-400 flex items-center justify-center gap-2 text-xs">
+                <RefreshCw className="w-4 h-4 animate-spin text-cyan-400" />
+                <span>Loading scheduled dispatches...</span>
+              </div>
+            ) : scheduledList.length === 0 ? (
+              <div className="text-center py-16 bg-slate-900/40 border border-slate-800 rounded-2xl text-slate-400 space-y-3">
+                <Clock className="w-8 h-8 mx-auto text-slate-600" />
+                <div className="text-sm font-semibold text-slate-300">No scheduled notifications in queue</div>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  When you schedule future campaigns (e.g. festivals, inactivity reminders, product announcements), they will appear here with real-time status.
+                </p>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setIsScheduled(true);
+                    setActiveTab("compose");
+                  }}
+                  className="text-xs font-semibold mt-2"
+                >
+                  Schedule New Campaign
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {scheduledList.map((item) => {
+                  const targetTime = new Date(item.scheduledFor).toLocaleString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+                  const isPending = item.status === "pending";
+                  const isSent = item.status === "sent";
+                  const isCancelled = item.status === "cancelled";
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="bg-slate-900/70 border border-slate-800 hover:border-slate-700/80 rounded-2xl p-4 transition-all shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                    >
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-white truncate">{item.title}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                              isPending
+                                ? "bg-amber-950/60 border-amber-800 text-amber-300"
+                                : isSent
+                                ? "bg-emerald-950/60 border-emerald-800 text-emerald-300"
+                                : isCancelled
+                                ? "bg-slate-800 border-slate-700 text-slate-400 line-through"
+                                : "bg-red-950/60 border-red-800 text-red-300"
+                            }`}
+                          >
+                            ● {item.status}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] text-cyan-300 font-mono capitalize">
+                            Target: {item.targetType.replace(/_/g, " ")}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-slate-300/90 line-clamp-2 leading-relaxed">
+                          {item.body}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+                          <span className="flex items-center gap-1 font-semibold text-purple-300">
+                            <Clock className="w-3.5 h-3.5 text-purple-400" />
+                            Scheduled for: {targetTime}
+                          </span>
+                          {item.buttonText && (
+                            <span className="text-slate-400">
+                              Button: <strong className="text-slate-200">{item.buttonText}</strong>
+                            </span>
+                          )}
+                          {item.targetUrl && (
+                            <span className="font-mono text-cyan-400/80 truncate max-w-xs">
+                              {item.targetUrl}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Status / Cancel Controls */}
+                      <div className="flex items-center gap-3 shrink-0 self-end md:self-center">
+                        {isPending && (
+                          <Button
+                            variant="outline"
+                            onClick={(e) => handleCancelScheduled(item.id, e)}
+                            className="text-xs font-semibold flex items-center gap-1.5 border-red-800/60 hover:bg-red-950/40 text-red-300"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Cancel Schedule</span>
+                          </Button>
+                        )}
+                        {isSent && (
+                          <div className="text-xs text-emerald-400 font-bold">
+                            ✓ Dispatched ({item.sentCount || 0} sent)
+                          </div>
+                        )}
+                        {isCancelled && (
+                          <div className="text-xs text-slate-500 italic">
+                            Cancelled by Admin
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* User Auto-Scheduled Document Expiry Reminders */}
+            <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3 mt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-amber-400" />
+                  <span className="text-sm font-bold text-white">
+                    Auto Document Expiry Schedules (Synced from Users)
+                  </span>
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-amber-950/60 border border-amber-800/50 text-amber-300 font-mono">
+                    {expiryAlerts.filter((a) => a.status === "scheduled").length} Upcoming
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  Shows exact date, message & document for every user reminder
+                </span>
+              </div>
+
+              {expiryAlerts.length === 0 ? (
+                <div className="text-xs text-slate-500 py-6 text-center">
+                  No user expiry reminder checkpoints synced yet.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                  {expiryAlerts
+                    .filter((a) => a.status !== "skipped_past")
+                    .slice(0, 100)
+                    .map((alert, idx) => (
+                      <div
+                        key={`${alert.reminderId}-${alert.daysBefore}-${idx}`}
+                        className="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-white">{alert.title}</span>
+                            <span className="px-2 py-0.5 rounded bg-slate-800 text-cyan-300 text-[10px] font-mono">
+                              {alert.reminderType.replace(/_/g, " ")}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                alert.status === "sent"
+                                  ? "bg-emerald-950/70 text-emerald-300 border border-emerald-800"
+                                  : "bg-cyan-950/70 text-cyan-300 border border-cyan-800"
+                              }`}
+                            >
+                              {alert.status}
+                            </span>
+                          </div>
+                          <p className="text-slate-300/90 text-[11px]">{alert.body}</p>
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+                            <span>
+                              User: <strong className="text-slate-200">{alert.userName}</strong>{" "}
+                              {alert.userEmail ? `(${alert.userEmail})` : ""}
+                            </span>
+                            <span>
+                              For: <strong className="text-amber-300">{alert.documentTitle}</strong> (Expires{" "}
+                              {alert.expiryDateFormatted})
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <div className="text-[11px] font-mono font-semibold text-purple-300 flex items-center gap-1 justify-end">
+                            <Clock className="w-3.5 h-3.5 text-purple-400" />
+                            {alert.scheduledDateStr}
+                          </div>
+                          <div className="text-[10px] text-slate-500 mt-0.5">
+                            {alert.daysBefore === 0 ? "Expiry Day" : `${alert.daysBefore} days before expiry`}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
           </div>
         )}

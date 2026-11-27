@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { verifyAdminRequest } from "@/lib/auth/admin-auth";
+import { errorResponse } from "@/lib/api/response";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const authResult = await verifyAdminRequest(request);
+    if (!authResult.authorized) {
+      return errorResponse(authResult.error || "Unauthorized", authResult.status, authResult.detail);
+    }
+
     const adminInit = getFirebaseAdmin();
     const { firestore, isConfigured } = adminInit;
 
@@ -54,6 +61,11 @@ export async function GET() {
 
 export async function DELETE(request: NextRequest) {
   try {
+    const authResult = await verifyAdminRequest(request);
+    if (!authResult.authorized) {
+      return errorResponse(authResult.error || "Unauthorized", authResult.status, authResult.detail);
+    }
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 
