@@ -76,7 +76,7 @@ export default function AdMobPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<AdMobData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [previewMode, setPreviewMode] = useState(false);
+  const [previewMode, setPreviewMode] = useState(true); // Default to preview mode so user sees metrics + remote controls immediately
 
   // Remote Live Ad Control State
   const [adConfig, setAdConfig] = useState<GlobalAdControlConfig>({
@@ -588,6 +588,28 @@ export default function AdMobPage() {
         <StateView state="error" errorDetail={error} onRetry={() => fetchAdMob()} />
       ) : data?.status === "not_connected" ? (
         <div className="space-y-6">
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-200">
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
+              <div>
+                <span className="font-bold text-white block">AdMob Earnings API Credentials Not Configured</span>
+                <span>The Live Remote Ad Controls above are fully operational via Firestore! To query live publisher revenue metrics directly on this page, configure server OAuth credentials.</span>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setPreviewMode(true);
+                fetchAdMob(true);
+              }}
+              icon={<Eye className="w-3.5 h-3.5" />}
+              className="text-xs shrink-0 text-amber-300 border-amber-500/40 hover:bg-amber-500/10"
+            >
+              View Analytics Preview
+            </Button>
+          </div>
+
           <StateView
             state="not_connected"
             title="Google AdMob API Not Connected"
