@@ -738,6 +738,12 @@ export const INDIA_CONTENT = {
       bottomRightTitle: 'Zen AI',
       bottomRightBody: "Found Ridham's license",
     },
+    trustItems: [
+      'Works 100% in Airplane Mode ✈️',
+      'Zero Cloud Uploads · No Servers',
+      'Aadhaar & PAN Safe Vault',
+      '100% Govt Portal Compliant',
+    ],
   },
   beforeAfter: {
     ...GLOBAL_CONTENT.beforeAfter,
@@ -883,12 +889,31 @@ export const INDIA_CONTENT = {
     ],
     footnote: 'Transparent launch policy: 100% on-device core tools remain free for early adopters. Future updates will introduce optional cloud team sync tiers at ₹999/yr.',
   },
+  privacy: {
+    heading: '100% On-Device Sovereign Privacy. Zero Foreign Cloud Leaks.',
+    subtext: 'Your Aadhaar, PAN card, marksheets, and bank passbooks never leave your phone hardware. Zero cloud uploads, zero AI data mining.',
+    pillars: [
+      {
+        title: 'Airplane Mode Verified ✈️',
+        description: 'Every auto-sort, search, resize, and PDF tool works completely offline. Switch off Wi-Fi & mobile data to verify: 0 bytes uploaded.',
+      },
+      {
+        title: 'Safe CamScanner Alternative 🛡️',
+        description: 'Banned and foreign scanner apps send your data to overseas cloud servers. Zenvora is 100% engineered and held on your handset in India.',
+      },
+      {
+        title: 'Aadhaar & PAN Vault with PIN Lock 🔒',
+        description: 'Hardware-backed biometric fingerprint and 6-digit PIN encryption ensure your sensitive family papers remain confidential.',
+      },
+    ],
+    policyLinkLabel: 'Read Sovereign Privacy Policy',
+  },
   socialProof: {
     ...GLOBAL_CONTENT.socialProof,
     founderNote: {
       badge: 'Built in Bharat by Xpeartz',
       quote:
-        'We built Zenvora because finding a family member’s license or resizing a passport photo to 50 KB shouldn’t force you to upload private IDs to random websites. Every tool in Zenvora runs right on your Android phone.',
+        'A student preparing for UPSC or an ordinary citizen uploading an Aadhaar card shouldn’t have their privacy exploited by foreign cloud apps. Zenvora is our promise of sovereign, uncompromised document privacy for every Indian.',
       author: 'Ridham',
       role: 'Founder, Xpeartz',
       photoPlaceholderLabel: 'Ridham · Xpeartz',
@@ -898,6 +923,16 @@ export const INDIA_CONTENT = {
     headingLead: 'Frequently asked',
     headingHighlight: 'questions.',
     items: [
+      {
+        question: 'Why is Zenvora safer than CamScanner or Adobe Scan for Indians?',
+        answer:
+          'CamScanner and foreign scanner apps upload your raw scans, Aadhaar numbers, and PAN cards to remote cloud servers abroad where data can be scanned or leaked. Zenvora operates on a 100% on-device architecture: your documents NEVER leave your Android handset, and all 30+ PDF and AI tools run strictly on your local phone processor with zero cloud transmission.',
+      },
+      {
+        question: 'Is the photo and signature resizer guaranteed for SSC, UPSC, and IBPS online forms?',
+        answer:
+          'Yes. Zenvora’s Exact-KB engine is calibrated specifically against the strict image specifications of Indian government job and entrance exam portals (SSC CGL/CHSL/MTS, UPSC, IBPS, Railways RRB, NTA NEET/JEE, State PSCs). It outputs exact 20 KB signatures and 50 KB photos without stretching, blur, or watermarks.',
+      },
       {
         question: 'Is Zenvora free?',
         answer:

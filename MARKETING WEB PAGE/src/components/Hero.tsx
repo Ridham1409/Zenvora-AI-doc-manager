@@ -31,7 +31,6 @@ import {
   ZenvoraLogoMark,
   ZenvoraWordmark,
 } from './ZenvoraLogo';
-import { withBaseUrl } from '../utils/zenvoraLogic';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -191,22 +190,6 @@ export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
       id="top"
       className="zenvora-hero-surface relative w-full overflow-hidden pb-12 pt-28 sm:pt-32 lg:pb-20"
     >
-      {/* India Edition: Tiranga watercolor ambient background texture uploaded by user */}
-      {region === 'india' && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
-        >
-          <img
-            src={withBaseUrl('assets/hero-tiranga-bg.jpg')}
-            alt=""
-            aria-hidden="true"
-            className="h-full w-full object-cover object-top opacity-30 mix-blend-multiply sm:opacity-35"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-white/95" />
-        </div>
-      )}
-
       {/* Full-bleed atmospheric dot-matrix + soft animated ambient sky glows */}
       <div
         aria-hidden="true"
@@ -296,20 +279,37 @@ export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
           </div>
 
           <ul className="hero-stagger mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold text-[#43506E]">
-            {region === 'india' && (
-              <li className="inline-flex items-center gap-1.5 font-bold text-[#C2410C]">
-                <MadeInIndiaBadge className="h-3.5 w-auto" alt="Made in India" />
-                <span>Made in Bharat</span>
-              </li>
+            {region === 'india' ? (
+              <>
+                <li className="inline-flex items-center gap-1.5 font-black text-[#C2410C]">
+                  <MadeInIndiaBadge className="h-4 w-auto" alt="Made in India" />
+                  <span>100% Made in Bharat</span>
+                </li>
+                <li className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-100 text-[10px]">
+                    ✈️
+                  </span>
+                  <span>Works in Airplane Mode (0 KB Uploaded)</span>
+                </li>
+                <li className="inline-flex items-center gap-1.5 font-bold text-[#0B1B3F]">
+                  <ShieldCheck className="h-4 w-4 text-[#2D5FD8]" aria-hidden="true" />
+                  <span>Aadhaar &amp; PAN Safe Vault</span>
+                </li>
+                <li className="inline-flex items-center gap-1.5 font-bold text-[#0B1B3F]">
+                  <Check className="h-3.5 w-3.5 text-emerald-600 stroke-[3]" aria-hidden="true" />
+                  <span>100% Govt Exam Portal Compliant</span>
+                </li>
+              </>
+            ) : (
+              content.hero.trustItems.map((item) => (
+                <li key={item} className="inline-flex items-center gap-1.5">
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#10B981]/15 text-[#10B981]">
+                    <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden="true" />
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))
             )}
-            {content.hero.trustItems.map((item) => (
-              <li key={item} className="inline-flex items-center gap-1.5">
-                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#10B981]/15 text-[#10B981]">
-                  <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden="true" />
-                </span>
-                <span>{item}</span>
-              </li>
-            ))}
           </ul>
         </div>
 

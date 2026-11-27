@@ -248,7 +248,12 @@ const GovtFormVisual: React.FC = () => {
           </div>
         </div>
 
-        <p className="mt-3.5 text-[11px] font-medium text-[#5B6784]">{result.note}</p>
+        <div className="mt-3.5 flex items-center gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/90 px-3 py-2 text-[11px] font-bold text-emerald-800">
+          <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 stroke-[3]" />
+          <span>100% Portal Acceptance: SSC (CGL/CHSL), UPSC, IBPS, NTA (NEET/JEE) &amp; Railways</span>
+        </div>
+
+        <p className="mt-3 text-[11px] font-medium text-[#5B6784]">{result.note}</p>
       </div>
     </TiltFrame>
   );

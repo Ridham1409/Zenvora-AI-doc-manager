@@ -6,7 +6,7 @@ import { ArrowRight, Cpu, Lock, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useRegion } from '../context/RegionContext';
 import { AppRoute } from '../utils/zenvoraLogic';
 import { MaskedTextReveal } from './ScrollMotion';
-import { Reveal } from './ZenvoraLogo';
+import { MadeInIndiaBadge, Reveal } from './ZenvoraLogo';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -58,9 +58,15 @@ export const Privacy: React.FC<PrivacyProps> = ({ onNavigate }) => {
         <div className="rounded-[36px] border border-[#DCE6FF] bg-[#F3F7FF] px-6 py-12 shadow-[0_20px_60px_rgba(45,95,216,0.08)] sm:px-10 lg:px-14 lg:py-16">
           <div className="mx-auto max-w-2xl text-center">
             {region === 'india' && (
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-orange-200/90 bg-gradient-to-r from-[#FFF7ED] via-white to-[#F0FDF4] px-4 py-1.5 text-xs font-bold text-[#C2410C] shadow-xs">
-                <span>🇮🇳</span>
-                <span>Sovereign Indian Data Privacy · No Servers, Zero Cloud Uploads</span>
+              <div className="mb-6 flex flex-col items-center gap-2.5">
+                <div className="inline-flex items-center gap-2.5 rounded-full border border-orange-300/90 bg-gradient-to-r from-[#FFF5EC] via-white to-[#F0FDF4] px-4 py-1.5 text-xs font-black text-[#C2410C] shadow-sm">
+                  <MadeInIndiaBadge className="h-4.5 w-auto" alt="Made in India Lion" />
+                  <span>100% SOVEREIGN INDIAN PRIVACY SHIELD · 0 FOREIGN SERVER LEAKS</span>
+                </div>
+                <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/90 px-4 py-2 text-xs font-bold text-emerald-800 shadow-xs">
+                  <span>✈️ <strong>Ultimate Proof:</strong> Turn on Airplane Mode.</span>
+                  <span>Zenvora auto-sorts, resizes, and runs Zen AI 100% offline. Zero bytes leave your handset.</span>
+                </div>
               </div>
             )}
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#2D5FD8] to-[#4FC3F0] text-white shadow-[0_14px_30px_rgba(45,95,216,0.35)]">

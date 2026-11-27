@@ -23,8 +23,8 @@ import { Stats } from './components/Stats';
 import { Testimonials } from './components/Testimonials';
 import { ToolsGrid } from './components/ToolsGrid';
 import { ZenAI } from './components/ZenAI';
-import { RegionProvider } from './context/RegionContext';
-import { AppRoute, parseRoute } from './utils/zenvoraLogic';
+import { RegionProvider, useRegion } from './context/RegionContext';
+import { AppRoute, parseRoute, withBaseUrl } from './utils/zenvoraLogic';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -39,8 +39,26 @@ function MainContent({
   onOpenPlayModal: () => void;
   scrollToTarget: (target: string | number) => void;
 }) {
+  const { region } = useRegion();
+
   return (
     <>
+      {/* Global Fixed Tiranga Ambient Background across entire website for India edition */}
+      {region === 'india' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
+        >
+          <img
+            src={withBaseUrl('assets/hero-tiranga-bg.jpg')}
+            alt=""
+            aria-hidden="true"
+            className="h-full w-full object-cover object-top opacity-20 mix-blend-multiply sm:opacity-25"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-white/40" />
+        </div>
+      )}
+
       <Navbar
         currentRoute={route}
         onNavigate={onNavigate}

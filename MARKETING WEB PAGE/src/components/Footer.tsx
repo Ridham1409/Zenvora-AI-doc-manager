@@ -3,7 +3,7 @@ import { ArrowRight, Check } from 'lucide-react';
 import { useRegion } from '../context/RegionContext';
 import { COMPANY_WEBSITE, CONTACT_EMAIL } from '../data/content';
 import { AppRoute } from '../utils/zenvoraLogic';
-import { ZenvoraWordmark } from './ZenvoraLogo';
+import { MadeInIndiaBadge, ZenvoraWordmark } from './ZenvoraLogo';
 
 interface FooterProps {
   currentRoute: AppRoute;
@@ -158,7 +158,14 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[#DCE6FF] pt-6 text-xs text-[#5B6784] sm:flex-row">
           <p>{content.brand.copyright}</p>
-          <p>{region === 'india' ? '🇮🇳 Made in India · 100% On-Device · Sovereign Privacy' : 'Private by Design · 100% On-Device · GDPR Compliant'}</p>
+          {region === 'india' ? (
+            <div className="inline-flex items-center gap-2 font-bold text-[#C2410C]">
+              <MadeInIndiaBadge className="h-4 w-auto" alt="Made in India" />
+              <span>Made in Bharat · 100% On-Device · Sovereign Privacy</span>
+            </div>
+          ) : (
+            <p>Private by Design · 100% On-Device · GDPR Compliant</p>
+          )}
         </div>
       </div>
     </footer>
