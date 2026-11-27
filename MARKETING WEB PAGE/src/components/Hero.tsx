@@ -31,6 +31,7 @@ import {
   ZenvoraLogoMark,
   ZenvoraWordmark,
 } from './ZenvoraLogo';
+import { withBaseUrl } from '../utils/zenvoraLogic';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -190,6 +191,22 @@ export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
       id="top"
       className="zenvora-hero-surface relative w-full overflow-hidden pb-12 pt-28 sm:pt-32 lg:pb-20"
     >
+      {/* India Edition: Dedicated hero watercolor Tiranga texture layer */}
+      {region === 'india' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
+        >
+          <img
+            src={withBaseUrl('assets/hero-tiranga-bg.jpg')}
+            alt=""
+            aria-hidden="true"
+            className="h-full w-full object-cover object-top opacity-35 mix-blend-multiply sm:opacity-40"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-white/95" />
+        </div>
+      )}
+
       {/* Full-bleed atmospheric dot-matrix + soft animated ambient sky glows */}
       <div
         aria-hidden="true"
