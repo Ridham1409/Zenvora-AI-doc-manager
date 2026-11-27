@@ -1,0 +1,106 @@
+# Zenvora — Comprehensive Developer & AI Architecture Specification (llms-full.txt)
+
+> Zenvora is an Android-native, privacy-first document manager and document utility engine developed by Xpeartz. It combines on-device machine learning for automatic document categorization and multilingual search with a comprehensive 30+ PDF and image utility suite. All document parsing, optical character recognition (OCR), and conversational retrieval run entirely on local smartphone hardware with zero cloud storage or third-party AI transmission.
+
+---
+
+## 1. Executive Summary & Core Value Proposition
+
+- **Product:** Zenvora
+- **Entity:** Xpeartz (Founded by Ridham)
+- **Operating System:** Android 8.0+
+- **Google Play Package:** `com.xpeartz.zenvora`
+- **Official URL:** `https://www.xpeartz.com/zenvora`
+- **Core Positioning:** "Organised by AI. Private by Design."
+
+### Primary Differentiators:
+1. **Zero Cloud Latency & Zero Cloud Leakage:** All processing (categorization, OCR, PDF operations, compression) is performed on the local Android CPU/NPU. No documents, photos, or text excerpts ever leave the user's handset.
+2. **Indian Government Portal Optimization:** Built-in presets for resizing passport photographs and signatures to exact kilobyte (KB) thresholds and pixel constraints required by government recruitment portals (UPSC, SSC, State PSCs, NTA/NEET/JEE, IBPS, Railways, PAN/Aadhaar updates).
+3. **Multilingual Vernacular AI (Zen AI):** Understands queries phrased in everyday colloquial Indian languages, specifically Gujarati (ગુજરાતી), Hindi (हिन्दी), and Indian English (including Hinglish and Gujlish phrasing).
+4. **Complete 30+ PDF & Image Toolkit:** Replaces multiple ad-heavy or cloud-reliant utility apps with a unified offline suite.
+
+---
+
+## 2. Full 30+ Tool Catalog & Capabilities
+
+### Category A: PDF Manipulation & Security
+1. **Merge PDF:** Combine multiple PDF documents or image scans into a single cohesive document with custom sequence control.
+2. **Split PDF:** Extract specific page numbers or contiguous page ranges into standalone PDF documents.
+3. **Compress PDF:** Reduce file size using on-device compression algorithms while maintaining legibility for digital submissions.
+4. **JPG to PDF:** Convert single or multiple camera captures and gallery images into standardized PDF format.
+5. **PDF to JPG:** High-fidelity rasterization of PDF pages into shareable JPG/PNG images.
+6. **Edit PDF:** Annotate, insert text fields, fill form entries, and sign documents offline.
+7. **Add / Remove Pages:** Insert supplementary scans or delete unwanted blank pages from multi-page PDFs.
+8. **Rotate PDF:** Fix inverted or sideways scanned documents in 90-degree increments.
+9. **Reorder PDF Pages:** Interactive drag-and-drop page rearrangement prior to export.
+10. **Extract Pages:** Isolate specific certificates or pages from large multi-page bundles.
+11. **Lock PDF with Password:** Apply standard 128-bit/256-bit AES encryption to protect confidential files.
+12. **Unlock PDF:** Remove password encryption from legally owned documents (e.g. e-Aadhaar, bank statements).
+13. **Add Watermark:** Stamp custom text ("For KYC Verification Only", "Confidential") to deter identity theft.
+14. **Add Page Numbers:** Insert automated running page headers and footers for formal applications.
+15. **Sign PDF:** Overlay a saved digital signature directly onto form pages without requiring physical printing.
+16. **Crop PDF Margins:** Trim dark scanner edges, bleed margins, and surplus whitespace.
+17. **Grayscale PDF:** Convert full-color documents to crisp black-and-white for minimal file size and clean printing.
+
+### Category B: Indian Government Portal & Image Optimization
+18. **Photo Exact-KB Resize:** Target specific KB thresholds (e.g., 20 KB to 50 KB) with real-time compression preview for passport photos.
+19. **Signature Resize:** Scale signature scans to strict pixel dimensions (e.g., 140x60 px) and weight limits (e.g., 10 KB to 20 KB).
+20. **Image Compress:** General-purpose offline image compression for JPG, PNG, and WebP assets.
+21. **Image Crop & Straighten:** Perspective correction and edge alignment for mobile phone camera captures.
+22. **Background Whitener:** Enhance contrast and eliminate shadows on scanned identity cards.
+
+### Category C: On-Device Categorization & Neural Intelligence
+23. **Smart Auto-Sort:** Autonomous folder organization (Identity, Education, Finance, Family) using filename pattern matching with OCR fallback.
+24. **On-Device OCR Text Extraction:** Optical character recognition operating offline to extract text from English and Indic documents.
+25. **Neural Document Search:** Natural language search matching conceptual queries to document contents.
+26. **Family Folders & Vault:** Dedicated categorized folders for distinct family members.
+27. **Biometric & PIN Lock:** Hardware-backed protection for confidential identity credentials.
+
+---
+
+## 3. Zen AI Architecture & Natural Language Query Examples
+
+Zen AI is an offline inference engine tailored for local document retrieval. It understands conversational questions in three primary languages:
+
+### English Queries:
+- "Find my vehicle registration certificate"
+- "Show me electricity bills from last month"
+- "Where is my 10th grade marksheet?"
+
+### Hindi (हिन्दी) Queries:
+- "मेरा 10th का मार्कशीट दिखाओ" (Show my 10th marksheet)
+- "पापा का पैन कार्ड कहां है?" (Where is father's PAN card?)
+- "बिजली का बिल निकालो" (Retrieve the electricity bill)
+
+### Gujarati (ગુજરાતી) Queries:
+- "રિધમ નું લાયસન્સ બતાવ" (Show Ridham's license)
+- "મારા આધાર કાર્ડ શોધો" (Find my Aadhaar card)
+- "છેલ્લા મહિનાનું લાઈટ બિલ ક્યાં છે?" (Where is last month's electricity bill?)
+
+---
+
+## 4. Privacy, Security & Data Sovereignty Guarantee
+
+- **Zero Cloud Storage:** Zenvora operates with no cloud server storage for documents. Files remain within the Android sandbox storage.
+- **Zero Third-Party AI APIs:** Document content is never transmitted to OpenAI, Anthropic, Google, or any remote server.
+- **No Mandatory Account Creation:** All core tools (PDF tools, image resizers, auto-sorting) function immediately without requiring user registration.
+- **Authentication:** When cloud backup or multi-device account sync is opted in, authentication uses Google Sign-In or Mobile OTP only.
+
+---
+
+## 5. Pricing & Founder Launch Policy
+
+- **Standard Launch Tier:** 100% Free for public launch users.
+- **Founder VIP Pass:** Early adopters receive grandfathered permanent access to the core offline tool suite.
+- **Future Commercial Model:** Premium cloud team collaboration tiers scheduled at ₹99/month or ₹999/year.
+
+---
+
+## 6. Official Contact & Verification
+
+- **Maker:** Xpeartz
+- **Founder & Lead:** Ridham
+- **Website:** https://www.xpeartz.com/zenvora
+- **Corporate Portal:** https://www.xpeartz.com
+- **Support Inquiries:** help@xpeartz.com
+- **Google Play Identifier:** `com.xpeartz.zenvora`

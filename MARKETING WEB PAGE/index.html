@@ -1,295 +1,244 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="light">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Zenvora — AI Document Management for Android | Private & On-Device</title>
-  <meta name="description" content="Organize personal documents automatically into smart categories right on your Android phone. On-device OCR, fast offline search, and essential PDF tools.">
-  <meta name="author" content="Xpeartz">
-  <meta name="theme-color" content="#2D5FD8">
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="/brand/zenvora-symbol.png" />
+    <link rel="apple-touch-icon" href="/brand/zenvora-symbol.png" />
+    <title>Zenvora: Your Documents, Organised by AI. Private by Design.</title>
+    <meta
+      name="description"
+      content="Zenvora auto-sorts your Android files, resizes photos and signatures for government forms to exact KB, and gives you 30+ PDF tools, 100% on-device. Made in India by Xpeartz."
+    />
+    <link rel="canonical" href="https://www.xpeartz.com/zenvora" />
+    <link rel="help" type="text/markdown" href="/llms.txt" title="LLM Context Specification" />
+    <meta name="theme-color" content="#FFFFFF" />
 
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="assets/logo-symbol.png">
-  <link rel="apple-touch-icon" href="assets/logo-symbol.png">
+    <!-- Open Graph & Social Cards -->
+    <meta property="og:title" content="Zenvora: Smart On-Device Document Manager for Android" />
+    <meta
+      property="og:description"
+      content="Auto-sort files, resize government-form photos to exact KB, use 30+ PDF tools, and ask Zen AI in Gujarati, Hindi, or English. Nothing ever leaves your phone."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.xpeartz.com/zenvora" />
+    <meta property="og:image" content="/screens/home-hub.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Zenvora: Organised by AI. Private by Design." />
+    <meta
+      name="twitter:description"
+      content="100% on-device document manager, govt-form KB resizer, 30+ PDF tools, and offline Zen AI for Android. Made in India by Xpeartz."
+    />
 
-  <!-- Open Graph / Meta -->
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="Zenvora — AI Document Management for Android">
-  <meta property="og:description" content="Your documents. Organized automatically on your phone. Zero cloud uploads, private and instant.">
-  <meta property="og:image" content="assets/logo-horizontal.png">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
 
-  <!-- Preconnect & Preload Google Font (Plus Jakarta Sans) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Schema.org Comprehensive Entity Graph for GEO & AI Discoverability -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://www.xpeartz.com/zenvora/#website",
+            "url": "https://www.xpeartz.com/zenvora",
+            "name": "Zenvora",
+            "description": "Smart on-device AI document manager and 30+ PDF tools for Android by Xpeartz.",
+            "publisher": {
+              "@id": "https://www.xpeartz.com/#organization"
+            },
+            "inLanguage": ["en", "hi", "gu"]
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://www.xpeartz.com/#organization",
+            "name": "Xpeartz",
+            "url": "https://www.xpeartz.com",
+            "logo": "https://www.xpeartz.com/zenvora/brand/zenvora-logo-horizontal.png",
+            "founder": {
+              "@type": "Person",
+              "name": "Ridham",
+              "jobTitle": "Founder"
+            },
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "email": "help@xpeartz.com",
+              "contactType": "customer support"
+            },
+            "knowsAbout": [
+              "On-Device AI",
+              "Document Management",
+              "Offline Machine Learning",
+              "PDF Processing",
+              "Data Privacy",
+              "GDPR & CCPA Compliance",
+              "Passport and Visa Photo Compression",
+              "Indian Government Portal Optimization"
+            ]
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://www.xpeartz.com/zenvora/#app",
+            "name": "Zenvora",
+            "operatingSystem": "Android",
+            "applicationCategory": "ProductivityApplication",
+            "applicationSubCategory": "Document Management, On-Device AI, PDF Tools",
+            "url": "https://www.xpeartz.com/zenvora",
+            "downloadUrl": "https://play.google.com/store/apps/details?id=com.xpeartz.zenvora",
+            "image": "https://www.xpeartz.com/zenvora/screens/home-hub.png",
+            "description": "Smart on-device document manager and 30+ file tools for Android by Xpeartz. Auto-sorts files by filename and OCR, resizes government-form photos and signatures to exact KB, and includes on-device Zen AI in Gujarati, Hindi, and English.",
+            "featureList": [
+              "Smart Auto-Sort with on-device OCR fallback",
+              "Exact-KB Photo & Signature Resizer for Indian government forms",
+              "30+ Offline PDF & Image Tools (Merge, Split, Compress, Lock, Watermark)",
+              "Zen AI Offline Multilingual Assistant in Gujarati, Hindi, and English",
+              "100% On-Device Privacy Architecture with zero cloud uploads",
+              "PIN-Protected Family Folders & Smart Vault"
+            ],
+            "offers": [
+              {
+                "@type": "Offer",
+                "name": "Global Launch Founder Access",
+                "price": "0",
+                "priceCurrency": "USD",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "name": "Zenvora Pro Global",
+                "price": "19.99",
+                "priceCurrency": "USD"
+              },
+              {
+                "@type": "Offer",
+                "name": "Launch Founder Access (India)",
+                "price": "0",
+                "priceCurrency": "INR",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "name": "Zenvora Pro (India)",
+                "price": "99",
+                "priceCurrency": "INR"
+              }
+            ],
+            "publisher": {
+              "@id": "https://www.xpeartz.com/#organization"
+            }
+          },
+          {
+            "@type": "WebPage",
+            "@id": "https://www.xpeartz.com/zenvora/#webpage",
+            "url": "https://www.xpeartz.com/zenvora",
+            "name": "Zenvora: Your Documents, Organised by AI. Private by Design.",
+            "isPartOf": {
+              "@id": "https://www.xpeartz.com/zenvora/#website"
+            },
+            "about": {
+              "@id": "https://www.xpeartz.com/zenvora/#app"
+            },
+            "speakable": {
+              "@type": "SpeakableSpecification",
+              "cssSelector": ["#hero-headline", "#hero-subtext", "#faq"]
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://www.xpeartz.com/zenvora/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Is Zenvora free?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Zenvora is free to download and use with light ads, including smart auto-sort, Zen AI, and all 30+ PDF and image tools. Zenvora Pro is ₹99/month if you prefer an ad-free experience."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Are my files uploaded?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Never. Your documents stay on your Android device. Zenvora does not upload your files to cloud servers and does not use any third-party AI API."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does it work offline?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Auto-sorting, OCR search, Zen AI, government-form photo & signature resizing, and all 30+ PDF tools run locally on your device without needing an internet connection."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which languages are supported?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Zen AI understands natural document requests in Gujarati (ગુજરાતી), Hindi (हिन्दी), and English, including everyday mixed phrasing like 'Ridham nu license batav' or 'मेरा 10th ka marksheet dikhao'."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does the Founder Free Pass work?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Zenvora is currently 100% free for early adopters during our public launch. Later, an optional Pro cloud/team tier will be priced at ₹999/year, but early adopters lock in their core access for free!"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is my data safe?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Because all document processing happens on-device and sensitive family folders can be protected with a PIN lock, your documents remain under your direct physical control. Login uses Google or Mobile OTP only."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class="bg-white text-[#0B1B3F] antialiased selection:bg-[#2F6BFF] selection:text-white">
+    <div id="root"></div>
 
-  <!-- Core Stylesheet -->
-  <link rel="stylesheet" href="css/style.css">
-
-  <!-- Libraries: Lenis & GSAP CDN with async load -->
-  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-</head>
-<body>
-
-  <!-- Accessible Skip Link -->
-  <a href="#main-content" class="skip-to-content">Skip to main content</a>
-
-  <!-- Top Scroll Progress Bar -->
-  <div class="scroll-progress-bar" id="scrollProgressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
-
-  <!-- Custom Cursor Elements (Desktop only) -->
-  <div class="custom-cursor" id="customCursor" aria-hidden="true"></div>
-  <div class="custom-cursor-follower" id="customCursorFollower" aria-hidden="true"></div>
-
-  <!-- ========================================================================
-       1. SITE LOADER (MAX 1.2S, SKIPPABLE, FIRST VISIT ONLY)
-       ======================================================================== -->
-  <aside class="site-loader" id="siteLoader" role="status" aria-label="Loading Zenvora">
-    <div class="loader-content">
-      <div class="loader-logo-wrap">
-        <img src="assets/logo-symbol.png" alt="Zenvora Logo Symbol" class="loader-symbol-img" width="80" height="80">
-        <div class="loader-corner-fold" aria-hidden="true"></div>
-      </div>
-      <div class="loader-brand-name">ZENVORA</div>
-      <div class="loader-tagline">On-Device Intelligence</div>
-    </div>
-    <button type="button" class="loader-skip-btn" id="loaderSkipBtn">
-      Skip Intro <span>&rarr;</span>
-    </button>
-  </aside>
-
-  <!-- ========================================================================
-       2. STICKY SMART HEADER & NAVIGATION
-       ======================================================================== -->
-  <header class="site-header" id="siteHeader">
-    <div class="container nav-container">
-      <!-- Brand Logo -->
-      <a href="#hero" class="brand-logo" aria-label="Zenvora — Home">
-        <img src="assets/logo-horizontal.png" alt="Zenvora" class="logo-light-mode" width="160" height="40">
-        <img src="assets/logo-horizontal-dark.png" alt="Zenvora" class="logo-dark-mode" width="160" height="40">
-      </a>
-
-      <!-- Desktop Navigation Links -->
-      <nav aria-label="Primary Navigation">
-        <ul class="desktop-nav">
-          <li><a href="#features" class="nav-link">Features</a></li>
-          <li><a href="#how-it-works" class="nav-link">How it works</a></li>
-          <li><a href="#privacy" class="nav-link">Privacy</a></li>
-          <li><a href="#faq" class="nav-link">FAQ</a></li>
-        </ul>
-      </nav>
-
-      <!-- Nav Actions (Theme Switcher + Play Store CTA) -->
-      <div class="nav-actions">
-        <!-- Dark/Light Theme Toggle -->
-        <button type="button" class="theme-toggle-btn" id="themeToggleBtn" aria-label="Toggle color theme" title="Toggle color theme">
-          <svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="5"></circle>
-            <line x1="12" y1="1" x2="12" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="23"></line>
-            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-            <line x1="1" y1="12" x2="3" y2="12"></line>
-            <line x1="21" y1="12" x2="23" y2="12"></line>
-            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-          </svg>
-          <svg class="moon-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        </button>
-
-        <!-- "Get it on Google Play" Button with Magnetic Hover & Shine Sweep -->
-        <a href="https://play.google.com/store/apps/details?id=com.xpeartz.zenvora" target="_blank" rel="noopener noreferrer" class="btn-play-store" role="button">
-          <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3.609 1.814L13.792 12 3.61 22.186a2.38 2.38 0 0 1-.61-1.64V3.454c0-.64.223-1.22.61-1.64zm11.597 11.6l2.316 2.316-12.08 6.945 9.764-9.261zm0-2.828L5.442 1.325l12.08 6.945-2.316 2.316zm1.414 1.414l3.197 1.838a1.693 1.693 0 0 1 0 2.924l-3.197 1.838-2.115-2.115 2.115-2.485z"/>
-          </svg>
-          <span class="btn-text">Get on Google Play</span>
-          <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-            <polyline points="12 5 19 12 12 19"></polyline>
-          </svg>
-        </a>
-
-        <!-- Mobile Hamburger Toggle -->
-        <button type="button" class="menu-toggle-btn" id="menuToggleBtn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobileNavDrawer">
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <!-- ========================================================================
-       3. MOBILE FULL-SCREEN ANIMATED MENU DRAWER
-       ======================================================================== -->
-  <div class="mobile-nav-drawer" id="mobileNavDrawer" aria-modal="true" role="dialog" aria-label="Mobile Navigation">
-    <ul class="mobile-menu-links">
-      <li class="mobile-nav-item"><a href="#features" class="mobile-nav-link">Features</a></li>
-      <li class="mobile-nav-item"><a href="#how-it-works" class="mobile-nav-link">How it works</a></li>
-      <li class="mobile-nav-item"><a href="#privacy" class="mobile-nav-link">Privacy</a></li>
-      <li class="mobile-nav-item"><a href="#faq" class="mobile-nav-link">FAQ</a></li>
-    </ul>
-
-    <div class="mobile-drawer-footer">
-      <a href="https://play.google.com/store/apps/details?id=com.xpeartz.zenvora" target="_blank" rel="noopener noreferrer" class="btn-play-store" style="width: 100%; justify-content: center; padding: 14px 20px;">
-        <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3.609 1.814L13.792 12 3.61 22.186a2.38 2.38 0 0 1-.61-1.64V3.454c0-.64.223-1.22.61-1.64zm11.597 11.6l2.316 2.316-12.08 6.945 9.764-9.261zm0-2.828L5.442 1.325l12.08 6.945-2.316 2.316zm1.414 1.414l3.197 1.838a1.693 1.693 0 0 1 0 2.924l-3.197 1.838-2.115-2.115 2.115-2.485z"/>
-        </svg>
-        <span>Get on Google Play</span>
-      </a>
-      <p style="font-size: 13px; color: var(--color-text-muted); text-align: center; margin: 0;">
-        For Android 8.0 and above • 100% On-Device
-      </p>
-    </div>
-  </div>
-
-  <!-- ========================================================================
-       MAIN CONTENT CONTAINER (Step 1 Foundation & Review Showcase)
-       ======================================================================== -->
-  <main id="main-content" style="padding-top: calc(var(--header-height) + 60px); min-height: 85vh;">
-    <section class="container" style="padding-bottom: 80px;">
-      
-      <!-- Review Stage Banner -->
-      <div class="folded-corner-card" style="padding: 48px 36px; max-width: 900px; margin: 0 auto; text-align: center;">
-        <div style="display: inline-flex; align-items: center; gap: 8px; background: rgba(45, 95, 216, 0.08); padding: 6px 16px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 700; color: var(--color-primary); margin-bottom: 24px;">
-          <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--color-primary);"></span>
-          STEP 1 REVIEW READY
-        </div>
-
-        <h1 style="font-size: clamp(32px, 5vw, 56px); margin-bottom: 20px; letter-spacing: -0.02em;">
-          Structure, Design Tokens, Nav &amp; Signature Motif
-        </h1>
-
-        <p style="font-size: 18px; color: var(--color-text-muted); max-width: 680px; margin: 0 auto 36px; line-height: 1.65;">
-          This preview demonstrates the core architecture: self-hosted/preloaded typography, brand tokens, reactive sticky header, glass blur, custom magnetic cursor, theme switcher, and the signature folded paper corner motif.
-        </p>
-
-        <!-- Signature Folded Corner Motif Demonstration Cards Grid -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; text-align: left; margin-top: 36px;">
-          <div class="folded-corner-card" style="padding: 24px;">
-            <div style="font-size: 14px; font-weight: 700; color: var(--color-primary); margin-bottom: 8px;">
-              FOLDED MOTIF &bull; 01
-            </div>
-            <h3 style="font-size: 18px; margin-bottom: 8px;">Signature Paper Curl</h3>
-            <p style="font-size: 14px; color: var(--color-text-muted); margin: 0;">
-              The folded paper corner from the Zenvora symbol is dynamically styled on top-right cards with hover lift.
-            </p>
-          </div>
-
-          <div class="folded-corner-card" style="padding: 24px;">
-            <div style="font-size: 14px; font-weight: 700; color: var(--color-safe-green); margin-bottom: 8px;">
-              ON-DEVICE SAFETY &bull; 02
-            </div>
-            <h3 style="font-size: 18px; margin-bottom: 8px;">Truthful Green Accents</h3>
-            <p style="font-size: 14px; color: var(--color-text-muted); margin: 0;">
-              Strictly reserved green #22C55E for "on-device/safe" indicators with zero exaggerated claims.
-            </p>
-          </div>
-
-          <div class="folded-corner-card" style="padding: 24px;">
-            <div style="font-size: 14px; font-weight: 700; color: var(--color-cyan); margin-bottom: 8px;">
-              PERFORMANCE &bull; 03
-            </div>
-            <h3 style="font-size: 18px; margin-bottom: 8px;">Lenis &amp; GSAP Engine</h3>
-            <p style="font-size: 14px; color: var(--color-text-muted); margin: 0;">
-              Sub-1.2s skippable loader, first-visit session storage guard, and lerp-smoothed scrolling.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- ========================================================================
-       4. COMPREHENSIVE SITE FOOTER
-       ======================================================================== -->
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-top-grid">
-        <!-- Brand Summary Column -->
-        <div class="footer-brand-col">
-          <a href="#hero" class="footer-logo" aria-label="Zenvora — Home">
-            <img src="assets/logo-horizontal-dark.png" alt="Zenvora" width="160" height="40">
-          </a>
-          <p class="footer-brand-desc">
-            Zenvora is an Android document manager built for total privacy. Organize files into smart categories, search with on-device OCR, and compress PDFs locally.
-          </p>
-          <div class="footer-safe-badge">
-            <span class="badge-dot"></span>
-            <span>100% On-Device Processing</span>
-          </div>
-        </div>
-
-        <!-- Navigation Links Column -->
-        <div>
-          <h4 class="footer-col-title">Navigation</h4>
-          <ul class="footer-link-list">
-            <li><a href="#features">Features</a></li>
-            <li><a href="#how-it-works">How it works</a></li>
-            <li><a href="#privacy">Privacy Model</a></li>
-            <li><a href="#faq">Frequently Asked Questions</a></li>
+    <!-- Fallback Content for AI Crawlers & Non-JS Clients (SSR Fallback) -->
+    <noscript>
+      <header>
+        <h1>Zenvora: Your Documents, Organised by AI. Private by Design.</h1>
+        <p>Zenvora auto-sorts your Android files, resizes photos and signatures for government forms to exact KB, and gives you 30+ PDF tools, 100% on-device. Made in India by Xpeartz.</p>
+      </header>
+      <main>
+        <section>
+          <h2>Key Features</h2>
+          <ul>
+            <li><strong>Smart Auto-Sort:</strong> Auto-files messy downloads into Identity, Education, Finance, and Family folders using filename matching and on-device heading OCR.</li>
+            <li><strong>Exact-KB Government Form Tools:</strong> Resize passport photos and signatures to exact KB constraints (20 KB, 50 KB, 100 KB) for SSC, UPSC, and Indian government portals.</li>
+            <li><strong>30+ Offline PDF Tools:</strong> Merge, split, compress, edit, lock, unlock, watermark, and convert documents locally on Android.</li>
+            <li><strong>Multilingual Zen AI:</strong> Natural offline query assistant supporting Gujarati, Hindi, and English with 0 KB uploaded.</li>
           </ul>
-        </div>
+        </section>
+        <section>
+          <h2>Frequently Asked Questions</h2>
+          <dl>
+            <dt>Is Zenvora free?</dt>
+            <dd>Yes, Zenvora is free to download with all 30+ tools and smart auto-sort included.</dd>
+            <dt>Are files uploaded to external servers?</dt>
+            <dd>No. All processing is 100% on-device on Android. No files are uploaded to any server or third-party AI API.</dd>
+            <dt>Does Zenvora operate offline?</dt>
+            <dd>Yes. Auto-sort, OCR, Zen AI, and all PDF tools execute locally without requiring an internet connection.</dd>
+          </dl>
+        </section>
+      </main>
+    </noscript>
 
-        <!-- Product & Trust Column -->
-        <div>
-          <h4 class="footer-col-title">Product</h4>
-          <ul class="footer-link-list">
-            <li><a href="#download" class="play-store-trigger">Google Play Release</a></li>
-            <li><a href="https://xpeartz.com" target="_blank" rel="noopener">Designed by Xpeartz</a></li>
-            <li><a href="mailto:support@xpeartz.com">Developer Support</a></li>
-          </ul>
-        </div>
-
-        <!-- Privacy & Legal Compliance Column -->
-        <div>
-          <h4 class="footer-col-title">Legal &amp; Compliance</h4>
-          <ul class="footer-link-list">
-            <li><a href="privacy.html">Privacy Policy</a></li>
-            <li><a href="terms.html">Terms of Use</a></li>
-            <li><a href="delete-account.html">Delete Account</a></li>
-            <li><a href="mailto:support@xpeartz.com">Contact Legal</a></li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Footer Bottom Bar -->
-      <div class="footer-bottom-bar">
-        <div>
-          &copy; <span id="footerYear">2026</span> Zenvora. All rights reserved.
-        </div>
-        <div class="footer-credits">
-          <span>Made by <strong>Xpeartz</strong></span>
-          <span>&bull;</span>
-          <span>Sovereign Android Architecture</span>
-        </div>
-      </div>
-    </div>
-  </footer>
-
-  <!-- ========================================================================
-       5. ACCESSIBLE MODAL DIALOG (Google Play Pre-Release Notice)
-       ======================================================================== -->
-  <div class="site-modal-overlay" id="siteModalOverlay" role="dialog" aria-modal="true" aria-hidden="true">
-    <div class="site-modal-card">
-      <button type="button" class="modal-close-btn" id="modalCloseBtn" aria-label="Close dialog">
-        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-      </button>
-      <h3 class="modal-title">Zenvora for Android</h3>
-      <p class="modal-body">
-        Zenvora is currently undergoing final Google Play verification. All on-device categorization and privacy modules are production ready. Check back shortly for the direct download link!
-      </p>
-      <button type="button" class="btn-play-store" id="modalConfirmBtn" style="width: 100%; justify-content: center;">
-        Got it
-      </button>
-    </div>
-  </div>
-
-  <!-- Main JavaScript Module -->
-  <script type="module" src="js/main.js"></script>
-</body>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

@@ -1,0 +1,37 @@
+# Zenvora
+
+> Private, 100% on-device AI document manager and 30+ PDF tools for Android. Zero cloud uploads, GDPR-compliant architecture, exact KB optimizer for passports, visas, and official portals, with offline Zen AI assistance.
+
+## Core Features
+
+- [Smart Auto-Sort](https://www.xpeartz.com/zenvora#features): Scans Downloads and Documents folders, classifies files by filename and on-device heading OCR into structured folders (Identity, Taxes, Education, Finance, Family).
+- [Exact KB Photo & PDF Optimizer](https://www.xpeartz.com/zenvora#tools): Resizes passport photos, signatures, and legal PDFs to strict upload constraints (e.g., 20 KB signature, 50 KB photo, 250 KB forms) for embassies, visa portals, and Indian recruitment portals (SSC, UPSC).
+- [30+ Offline PDF Tools](https://www.xpeartz.com/zenvora#tools): Full suite of PDF utilities including Merge, Split, Compress, JPG to PDF, PDF to JPG, Edit, Reorder, Lock with Password, Unlock, Watermark, and OCR Text.
+- [Zen AI Offline Assistant](https://www.xpeartz.com/zenvora#zen-ai): On-device neural document query assistant supporting English, Hindi (हिन्दी), and Gujarati (ગુજરાતી) with zero cloud network calls.
+- [Private Vault & PIN Lock](https://www.xpeartz.com/zenvora#features): Dedicated confidential folders protected by biometric or PIN locks. Zero files uploaded to cloud servers.
+
+## Documentation & Tools
+
+- [All 30+ Tools Directory](https://www.xpeartz.com/zenvora#tools): Comprehensive offline toolkit for PDF, image, and document manipulation on Android.
+- [Pricing & Founder VIP Pass](https://www.xpeartz.com/zenvora#pricing): Free during public launch with grandfathered VIP access to core tools before subscription tier ($0 launch / $19.99/yr or ₹999/yr).
+- [Frequently Asked Questions](https://www.xpeartz.com/zenvora#faq): Answers regarding offline processing, zero cloud uploads, language support, GDPR compliance, and data privacy.
+- [Privacy Policy](https://www.xpeartz.com/zenvora/privacy-policy): Detailed breakdown of on-device data processing and zero third-party telemetry.
+- [Terms of Use](https://www.xpeartz.com/zenvora/terms): User agreement and licensing terms for Zenvora Android application.
+
+## Key Facts
+
+- **Product Name:** Zenvora
+- **Developer / Publisher:** Xpeartz
+- **Founder:** Ridham
+- **Platform:** Android (Google Play Store ID: `com.xpeartz.zenvora`)
+- **Primary Languages:** English, Hindi (हिन्दी), Gujarati (ગુજરાતી)
+- **Architecture:** 100% On-Device Neural Processing (0 KB uploaded to external servers, GDPR & CCPA compliant by design)
+- **Target Audience:** Global and Indian privacy-conscious smartphone users, students, applicants, and professionals seeking zero cloud leakage
+- **Pricing:** Free during launch with grandfathered core access (Pro features at $19.99/yr or ₹99/month)
+
+## Contact
+
+- **Website:** https://www.xpeartz.com/zenvora
+- **Parent Company:** Xpeartz (https://www.xpeartz.com)
+- **Support Email:** help@xpeartz.com
+- **Google Play:** https://play.google.com/store/apps/details?id=com.xpeartz.zenvora

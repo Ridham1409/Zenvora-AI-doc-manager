@@ -1,0 +1,6 @@
+{
+  "name": "Zenvora — 100% On-Device AI Document Manager",
+  "description": "Organize personal documents, extract text with local OCR, and compress PDFs right on your Android hardware. Zero cloud uploads, 100% private. By Xpeartz Technologies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
