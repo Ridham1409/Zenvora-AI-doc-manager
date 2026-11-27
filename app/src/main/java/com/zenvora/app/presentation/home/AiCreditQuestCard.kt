@@ -403,44 +403,22 @@ fun AiCreditQuestCard(
                         onClick = {
                             when {
                                 isClaimed -> {
-                                    Toast.makeText(context, "✅ You have already claimed your +3 rating bonus!", Toast.LENGTH_SHORT).show()
+                                    // Already claimed
                                 }
                                 isClaimable -> {
                                     val claimed = AiCreditManager.claimRateUsBonus(context)
                                     if (claimed) {
                                         rateUsClaimed = true
                                         rateUsStatus = AiCreditManager.RateUsStatus.CLAIMED
-                                        Toast.makeText(context, "🎉 Thank you for reviewing Zenvora! +3 Free AI Credits added!", Toast.LENGTH_LONG).show()
                                     }
                                 }
                                 isPending -> {
-                                    // User re-clicked while under review! Re-open official Play Store page so they can write or edit review!
-                                    val activity = context as? android.app.Activity
-                                    if (activity != null) {
-                                        ReviewPromptManager.openOfficialReviewOrPlayStore(activity)
-                                    } else {
-                                        ReviewPromptManager.openPlayStore(context)
-                                    }
-                                    Toast.makeText(
-                                        context,
-                                        "⏳ Your review is under verification. Opening Google Play to write or edit your review...",
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                    ReviewPromptManager.openPlayStore(context)
                                 }
                                 else -> {
-                                    val activity = context as? android.app.Activity
-                                    if (activity != null) {
-                                        ReviewPromptManager.openOfficialReviewOrPlayStore(activity)
-                                    } else {
-                                        ReviewPromptManager.openPlayStore(context)
-                                    }
+                                    ReviewPromptManager.openPlayStore(context)
                                     AiCreditManager.markRateUsInitiated(context)
                                     rateUsStatus = AiCreditManager.RateUsStatus.PENDING_REVIEW
-                                    Toast.makeText(
-                                        context,
-                                        "⭐ Thank you! Your review is now under verification.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
                                 }
                             }
                         }
@@ -502,7 +480,6 @@ fun AiCreditQuestCard(
                                         type = "text/plain"
                                     }
                                     context.startActivity(Intent.createChooser(shareIntent, "Refer a Friend & Earn +5 Credits"))
-                                    Toast.makeText(context, "📤 Invite link ready to share! When your friend joins, your +5 credits will unlock.", Toast.LENGTH_LONG).show()
                                 }
                             }
                         }

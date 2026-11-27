@@ -177,18 +177,14 @@ class ZenAiViewModel @Inject constructor(
 
         viewModelScope.launch(dispatchers.io) {
             try {
-                // Step 1: Searching library
                 kotlinx.coroutines.delay(450)
                 
-                // Step 2: Reading & analyzing OCR
                 _uiState.value = _uiState.value.copy(processingStatus = "Reading & analyzing OCR text…")
                 kotlinx.coroutines.delay(500)
 
-                // Step 3: Reasoning & verifying
                 _uiState.value = _uiState.value.copy(processingStatus = "Reasoning & verifying document context…")
                 val response = retrievalEngine.query(queryToSend, scopedDocument = documentContext)
 
-                // Step 4: Synthesizing final response
                 _uiState.value = _uiState.value.copy(processingStatus = "Synthesizing answer…")
                 kotlinx.coroutines.delay(350)
 

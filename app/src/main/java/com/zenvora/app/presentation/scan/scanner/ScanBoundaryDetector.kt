@@ -86,7 +86,7 @@ data class DetectedBoundary(
 
             // 2. Shoelace Area bounds (reject thin slivers or full frame noise)
             val polyArea = area
-            if (polyArea !in 0.08f..0.96f) return false
+            if (polyArea !in 0.06f..0.97f) return false
 
             // 3. Edge Lengths & Dimensions (reject narrow slivers / central strips)
             val topWidth = hypot((c1.x - c0.x).toDouble(), (c1.y - c0.y).toDouble()).toFloat()
@@ -96,7 +96,7 @@ data class DetectedBoundary(
 
             val avgW = (topWidth + bottomWidth) / 2f
             val avgH = (leftHeight + rightHeight) / 2f
-            if (avgW < 0.20f || avgH < 0.20f) return false
+            if (avgW < 0.16f || avgH < 0.16f) return false
 
             val ratio = if (avgH > 0.001f) avgW / avgH else 1.0f
             if (ratio !in 0.35f..2.85f) return false
@@ -203,7 +203,7 @@ class ScanBoundaryDetector {
             var inliers = 0
             for (p in points) {
                 val expectedX = slope * p.second + intercept
-                if (abs(p.first - expectedX) <= 2.5f) {
+                if (abs(p.first - expectedX) <= 3.2f) {
                     inliers++
                 }
             }
@@ -214,7 +214,7 @@ class ScanBoundaryDetector {
             }
         }
 
-        if (bestLine == null || maxInliers < 4 || maxInliers.toFloat() / n < 0.40f) {
+        if (bestLine == null || maxInliers < 4 || maxInliers.toFloat() / n < 0.34f) {
             return null
         }
 
@@ -227,7 +227,7 @@ class ScanBoundaryDetector {
 
         for (p in points) {
             val expectedX = bestLine.slope * p.second + bestLine.intercept
-            if (abs(p.first - expectedX) <= 2.5f) {
+            if (abs(p.first - expectedX) <= 3.2f) {
                 val x = p.first.toDouble()
                 val y = p.second.toDouble()
                 sumX += x
@@ -277,7 +277,7 @@ class ScanBoundaryDetector {
             var inliers = 0
             for (p in points) {
                 val expectedY = slope * p.first + intercept
-                if (abs(p.second - expectedY) <= 2.5f) {
+                if (abs(p.second - expectedY) <= 3.2f) {
                     inliers++
                 }
             }
@@ -288,7 +288,7 @@ class ScanBoundaryDetector {
             }
         }
 
-        if (bestLine == null || maxInliers < 4 || maxInliers.toFloat() / n < 0.40f) {
+        if (bestLine == null || maxInliers < 4 || maxInliers.toFloat() / n < 0.34f) {
             return null
         }
 
@@ -301,7 +301,7 @@ class ScanBoundaryDetector {
 
         for (p in points) {
             val expectedY = bestLine.slope * p.first + bestLine.intercept
-            if (abs(p.second - expectedY) <= 2.5f) {
+            if (abs(p.second - expectedY) <= 3.2f) {
                 val x = p.first.toDouble()
                 val y = p.second.toDouble()
                 sumX += x
@@ -420,7 +420,7 @@ class ScanBoundaryDetector {
             val isMotionSteady = motionDelta <= MAX_MOTION_DELTA
 
             // If the scene is flat/uniform (e.g. blank wall with no document contrast)
-            if (maxLuma - minLuma < 25) {
+            if (maxLuma - minLuma < 18) {
                 consecutiveMissedFrames++
                 if (consecutiveMissedFrames <= MAX_HYSTERESIS_FRAMES && trackedBoundary != null && trackedBoundary!!.isDetected) {
                     val decayedConf = max(0.60f, trackedBoundary!!.confidence - 0.08f * consecutiveMissedFrames)
@@ -567,8 +567,8 @@ class ScanBoundaryDetector {
 
             val contrastDiff = abs(docCoreLuma - bgLuma)
             val isDarkDocOnLightBg = docCoreLuma < bgLuma
-            val stepThreshold = max(10, min(24, (contrastDiff * 0.35f).toInt()))
-            val edgeContrastThreshold = max(12, min(22, (contrastDiff * 0.40f).toInt()))
+            val stepThreshold = max(7, min(20, (contrastDiff * 0.28f).toInt()))
+            val edgeContrastThreshold = max(8, min(18, (contrastDiff * 0.32f).toInt()))
 
             // 5. Directional Boundary Profiling with Sustained Document Edge Validation
             // Scans outward from core towards frame margins. Verifies that transitions are sustained

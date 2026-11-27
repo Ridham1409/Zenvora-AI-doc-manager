@@ -68,3 +68,8 @@
 -keepclassmembers class * extends com.google.android.gms.ads.nativead.NativeAd$OnNativeAdLoadedListener {
     public void *(...);
 }
+
+# Anti-Reverse-Engineering Obfuscation Hardening (R8 + BLA Compliance)
+-repackageclasses 'o'
+-allowaccessmodification
+-overloadaggressively

@@ -4,9 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
-// ==========================================
 // CURVATURE TOKENS (DESIGN.md)
-// ==========================================
 val ShapePill = RoundedCornerShape(9999.dp)
 val ShapeButton = RoundedCornerShape(16.dp)
 val ShapeInput = RoundedCornerShape(16.dp)

@@ -28,10 +28,11 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS = [
-  { label: "User Command Center", href: "/", icon: LayoutDashboard },
+  { label: "Command Center", href: "/", icon: LayoutDashboard },
   { label: "Zen AI Copilot", href: "/copilot", icon: Sparkles },
-  { label: "All Users Directory", href: "/users", icon: Users },
-  { label: "Push Notifications", href: "/notifications", icon: Bell },
+  { label: "Users Directory", href: "/users", icon: Users },
+  { label: "Expiry Reminders", href: "/reminders", icon: Bell },
+  { label: "Push Notifications", href: "/notifications", icon: Zap },
   { label: "Security & Privacy", href: "/security", icon: ShieldCheck },
 ];
 

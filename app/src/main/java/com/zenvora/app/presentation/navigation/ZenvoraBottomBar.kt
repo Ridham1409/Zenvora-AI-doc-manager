@@ -1,8 +1,14 @@
 package com.zenvora.app.presentation.navigation
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.zenvora.app.core.designsystem.component.LocalHazeState
+import com.zenvora.app.core.designsystem.component.bouncyClick
+import com.zenvora.app.core.designsystem.component.zenvoraFrostedGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,7 +64,8 @@ import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 fun ZenvoraBottomBar(
     navController: NavController,
     onAddClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAiClick: (() -> Unit)? = null
 ) {
     val navBackStackEntry = navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry.value?.destination?.route
@@ -72,20 +79,21 @@ fun ZenvoraBottomBar(
     val colors = ZenvoraTheme.colors
     val isDark = colors.isDark
     val barShape = CircleShape
+    val hazeState = LocalHazeState.current
 
-    // High-density Frosted Glass Body: Rich visionOS frosted glass with optical density preventing text bleed-through
+    // Frosted Glass Body optimized for real-time Haze backdrop blur in both Dark & Light modes
     val glassBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xF5162238), // ~96% opaque deep smoked obsidian
-                Color(0xEE0E1729)  // ~93% opaque deep navy
+                Color(0xAD162238), // ~68% smoked obsidian letting Haze blur shine
+                Color(0xBD0E1729)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xF8FFFFFF), // ~97% opaque crystalline white
-                Color(0xEEF1F5F9)  // ~93% opaque frosty soft periwinkle
+                Color(0xC2FFFFFF), // ~76% crystalline white letting Haze blur shine
+                Color(0xB5F1F5F9)
             )
         )
     }
@@ -107,6 +115,7 @@ fun ZenvoraBottomBar(
                     spotColor = if (isDark) Color.Black.copy(alpha = 0.6f) else Color(0x140F172A)
                 )
                 .clip(barShape)
+                .zenvoraFrostedGlass(hazeState = hazeState, isDark = isDark, blurRadiusDp = 24f)
                 .background(glassBrush)
                 .border(
                     width = if (isDark) 0.8.dp else 1.2.dp,
@@ -187,7 +196,11 @@ fun ZenvoraBottomBar(
                     icon = if (isAiSelected) Screen.ZenAi.selectedIcon else Screen.ZenAi.unselectedIcon,
                     isSelected = isAiSelected,
                     onClick = {
-                        navigateTab(navController, Screen.ZenAi.route, currentRoute)
+                        if (onAiClick != null) {
+                            onAiClick()
+                        } else {
+                            navigateTab(navController, Screen.ZenAi.route, currentRoute)
+                        }
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -221,12 +234,27 @@ private fun BottomNavItem(
 
     val targetColor = if (isSelected) activeColor else inactiveColor
     val color by animateColorAsState(targetValue = targetColor, label = "tab_color")
+    val iconScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.12f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tab_icon_scale"
+    )
+    val activePillBg by animateColorAsState(
+        targetValue = if (isSelected) {
+            if (isDark) PrimaryAccent.copy(alpha = 0.18f) else PrimaryAccent.copy(alpha = 0.10f)
+        } else Color.Transparent,
+        label = "tab_pill_bg"
+    )
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 5.dp),
+            .clip(RoundedCornerShape(18.dp))
+            .background(activePillBg, RoundedCornerShape(18.dp))
+            .bouncyClick(scaleDown = 0.90f, onClick = onClick)
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -234,7 +262,9 @@ private fun BottomNavItem(
             imageVector = icon,
             contentDescription = title,
             tint = color,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier
+                .size(22.dp)
+                .scale(iconScale)
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
@@ -254,21 +284,12 @@ private fun CenterAddFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = tween(durationMillis = 100),
-        label = "fab_scale"
-    )
-
     val fabGradient = Brush.linearGradient(
         listOf(Color(0xFF2563EB), Color(0xFF1D4ED8))
     )
 
     Box(
         modifier = modifier
-            .scale(scale)
             .size(52.dp)
             .shadow(
                 elevation = 10.dp,
@@ -278,11 +299,7 @@ private fun CenterAddFab(
             )
             .clip(CircleShape)
             .background(fabGradient)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
+            .bouncyClick(scaleDown = 0.88f, heavyHaptic = true, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -295,13 +312,34 @@ private fun CenterAddFab(
 }
 
 private fun navigateTab(navController: NavController, targetRoute: String, currentRoute: String?) {
-    if (currentRoute != targetRoute) {
-        navController.navigate(targetRoute) {
+    val liveRoute = navController.currentBackStackEntry?.destination?.route ?: currentRoute
+    val isAlreadyTarget = when {
+        targetRoute == Screen.Documents.route -> liveRoute == Screen.Documents.route
+        else -> liveRoute == targetRoute
+    }
+    if (isAlreadyTarget) return
+
+    val hasHomeInBackStack = runCatching {
+        navController.getBackStackEntry(Screen.Home.route)
+        true
+    }.getOrDefault(false)
+
+    navController.navigate(targetRoute) {
+        if (targetRoute == Screen.Home.route && hasHomeInBackStack) {
+            popUpTo(Screen.Home.route) {
+                inclusive = false
+                saveState = true
+            }
+        } else if (hasHomeInBackStack) {
+            popUpTo(Screen.Home.route) {
+                saveState = true
+            }
+        } else {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
             }
-            launchSingleTop = true
-            restoreState = true
         }
+        launchSingleTop = true
+        restoreState = true
     }
 }

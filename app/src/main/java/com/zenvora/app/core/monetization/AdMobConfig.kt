@@ -26,13 +26,93 @@ object AdMobConfig {
 
     var internalAdsEnabled: Boolean = true
 
+    @Volatile var globalAdsEnabled: Boolean = true
+        private set
+    @Volatile var bannerAdsEnabled: Boolean = true
+        private set
+    @Volatile var interstitialAdsEnabled: Boolean = true
+        private set
+    @Volatile var rewardedAdsEnabled: Boolean = true
+        private set
+    @Volatile var appOpenAdsEnabled: Boolean = true
+        private set
+    @Volatile var nativeAdsEnabled: Boolean = true
+        private set
+    @Volatile var currentAdMode: String = "all"
+        private set
+
+    val adPolicyRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+    private const val PREFS_NAME = "zenvora_ad_controls_prefs"
+
+    fun loadCachedPolicy(context: android.content.Context) {
+        try {
+            val p = context.applicationContext.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+            globalAdsEnabled = p.getBoolean("ads_enabled", true)
+            bannerAdsEnabled = p.getBoolean("banner_enabled", true)
+            interstitialAdsEnabled = p.getBoolean("interstitial_enabled", true)
+            rewardedAdsEnabled = p.getBoolean("rewarded_enabled", true)
+            appOpenAdsEnabled = p.getBoolean("app_open_enabled", true)
+            nativeAdsEnabled = p.getBoolean("native_enabled", true)
+            currentAdMode = p.getString("ad_mode", "all") ?: "all"
+            adPolicyRevision.value = adPolicyRevision.value + 1L
+        } catch (_: Exception) {}
+    }
+
+    fun applyRemotePolicy(
+        context: android.content.Context,
+        adsEnabled: Boolean,
+        adMode: String,
+        bannerEnabled: Boolean,
+        interstitialEnabled: Boolean,
+        rewardedEnabled: Boolean,
+        appOpenEnabled: Boolean,
+        nativeEnabled: Boolean
+    ) {
+        globalAdsEnabled = adsEnabled
+        currentAdMode = adMode
+        bannerAdsEnabled = bannerEnabled
+        interstitialAdsEnabled = interstitialEnabled
+        rewardedAdsEnabled = rewardedEnabled
+        appOpenAdsEnabled = appOpenEnabled
+        nativeAdsEnabled = nativeEnabled
+        adPolicyRevision.value = adPolicyRevision.value + 1L
+        try {
+            context.applicationContext.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("ads_enabled", adsEnabled)
+                .putString("ad_mode", adMode)
+                .putBoolean("banner_enabled", bannerEnabled)
+                .putBoolean("interstitial_enabled", interstitialEnabled)
+                .putBoolean("rewarded_enabled", rewardedEnabled)
+                .putBoolean("app_open_enabled", appOpenEnabled)
+                .putBoolean("native_enabled", nativeEnabled)
+                .apply()
+        } catch (_: Exception) {}
+    }
+
     /**
      * Global monetization toggle. Allows instantly disabling ads remotely or locally if required.
-     * Evaluates both the global toggle and user-specific remote override from Firestore.
+     * Evaluates Admin global switch, local toggle, and user-specific remote override from Firestore.
      */
     var isAdsEnabled: Boolean
-        get() = internalAdsEnabled && !com.zenvora.app.core.telemetry.UserTelemetryManager.isAdsDisabledForUser
+        get() = internalAdsEnabled && globalAdsEnabled && !com.zenvora.app.core.telemetry.UserTelemetryManager.isAdsDisabledForUser
         set(value) { internalAdsEnabled = value }
+
+    val isBannerAdsAllowed: Boolean
+        get() = isAdsEnabled && bannerAdsEnabled
+
+    val isInterstitialAdsAllowed: Boolean
+        get() = isAdsEnabled && interstitialAdsEnabled
+
+    val isRewardedAdsAllowed: Boolean
+        get() = isAdsEnabled && rewardedAdsEnabled
+
+    val isAppOpenAdsAllowed: Boolean
+        get() = isAdsEnabled && appOpenAdsEnabled
+
+    val isNativeAdsAllowed: Boolean
+        get() = isAdsEnabled && nativeAdsEnabled
 
     /**
      * When true, only Google-provided test ad unit IDs are served.
@@ -40,9 +120,7 @@ object AdMobConfig {
      */
     var isTestMode: Boolean = com.zenvora.app.BuildConfig.DEBUG
 
-    // ==========================================
-    // 1. Interstitial Full-Screen Ad Waterfall
-    // ==========================================
+    // Interstitial Full-Screen Ad Waterfall
     var productionInterstitialHighAdUnitId: String? = "ca-app-pub-1239078847658553/6597251753"
     var productionInterstitialMediumAdUnitId: String? = "ca-app-pub-1239078847658553/7531059475"
     var productionInterstitialAllAdUnitId: String? = "ca-app-pub-1239078847658553/6575190127"
@@ -52,9 +130,7 @@ object AdMobConfig {
         get() = productionInterstitialHighAdUnitId
         set(value) { productionInterstitialHighAdUnitId = value }
 
-    // ==========================================
-    // 2. Banner Ad Waterfall
-    // ==========================================
+    // Banner Ad Waterfall
     var productionBannerHighAdUnitId: String? = "ca-app-pub-1239078847658553/7335618355"
     var productionBannerMediumAdUnitId: String? = "ca-app-pub-1239078847658553/9317204855"
     var productionBannerAllAdUnitId: String? = "ca-app-pub-1239078847658553/5184630567"
@@ -64,9 +140,7 @@ object AdMobConfig {
         get() = productionBannerHighAdUnitId
         set(value) { productionBannerHighAdUnitId = value }
 
-    // ==========================================
-    // 3. App Open Ad Waterfall
-    // ==========================================
+    // App Open Ad Waterfall
     var productionAppOpenHighAdUnitId: String? = "ca-app-pub-1239078847658553/3695756242"
     var productionAppOpenMediumAdUnitId: String? = "ca-app-pub-1239078847658553/2087161100"
     var productionAppOpenAllAdUnitId: String? = "ca-app-pub-1239078847658553/3600086158"
@@ -76,16 +150,12 @@ object AdMobConfig {
         get() = productionAppOpenHighAdUnitId
         set(value) { productionAppOpenHighAdUnitId = value }
 
-    // ==========================================
-    // 4. Native Advanced Ad Waterfall
-    // ==========================================
+    // Native Advanced Ad Waterfall
     var productionNativeHighAdUnitId: String? = "ca-app-pub-1239078847658553/7607081097"
     var productionNativeMediumAdUnitId: String? = "ca-app-pub-1239078847658553/8157745431"
     var productionNativeAllAdUnitId: String? = "ca-app-pub-1239078847658553/6186188212"
 
-    // ==========================================
-    // 5. Rewarded Video Ad Waterfall
-    // ==========================================
+    // Rewarded Video Ad Waterfall
     var productionRewardedHighAdUnitId: String? = "ca-app-pub-1239078847658553/2286525558"
     var productionRewardedMediumAdUnitId: String? = "ca-app-pub-1239078847658553/3839280379"
     var productionRewardedAllAdUnitId: String? = "ca-app-pub-1239078847658553/5072470990"

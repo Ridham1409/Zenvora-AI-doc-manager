@@ -52,6 +52,7 @@ data class SettingsUiState(
     val autoRename: Boolean = true,
     val defaultSaveFolderPath: String = "Android / Documents / Zenvora",
     val defaultSaveFolderUri: String? = null,
+    val hapticEnabled: Boolean = true,
 
     // Local Backup & Restore state
     val isBackupRunning: Boolean = false,
@@ -81,6 +82,7 @@ class SettingsViewModel @Inject constructor(
     private val biometricAuthManager: BiometricAuthManager,
     private val firebaseAuthRepository: FirebaseAuthRepository,
     private val backupManager: BackupManager,
+    private val hapticPreferenceManager: com.zenvora.app.core.util.HapticPreferenceManager,
     private val dispatchers: DispatcherProvider
 ) : ViewModel() {
 
@@ -113,12 +115,20 @@ class SettingsViewModel @Inject constructor(
                 context.getSharedPreferences(PREFS_STORAGE, Context.MODE_PRIVATE)
                     .getString(KEY_DEFAULT_SAVE_FOLDER_URI, null)
             } catch (_: Exception) { null },
-            suggestedBackupFileName = backupManager.generateBackupFileName()
+            suggestedBackupFileName = backupManager.generateBackupFileName(),
+            hapticEnabled = hapticPreferenceManager.isHapticEnabled.value
         )
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     init {
+        // Observe haptic feedback preference
+        viewModelScope.launch {
+            hapticPreferenceManager.isHapticEnabled.collect { enabled ->
+                _uiState.update { it.copy(hapticEnabled = enabled) }
+                com.zenvora.app.core.util.HapticPreferenceManager.globalHapticEnabled = enabled
+            }
+        }
         // Observe theme changes
         viewModelScope.launch {
             themeManager.themeMode.collect { mode ->
@@ -229,6 +239,13 @@ class SettingsViewModel @Inject constructor(
     fun isVaultPinSameAsAppPin(pin: String): Boolean = authPreferenceManager.isVaultPinSameAsAppPin(pin)
 
     fun isVaultPinSet(): Boolean = authPreferenceManager.isVaultPinSet.value
+
+    fun toggleHapticFeedback() {
+        val next = !_uiState.value.hapticEnabled
+        hapticPreferenceManager.setHapticEnabled(next)
+        com.zenvora.app.core.util.HapticPreferenceManager.globalHapticEnabled = next
+        _uiState.update { it.copy(hapticEnabled = next) }
+    }
 
     fun toggleBiometric() {
         val next = !_uiState.value.biometricEnabled

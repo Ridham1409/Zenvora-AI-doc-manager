@@ -1,5 +1,8 @@
 package com.zenvora.app.presentation.notification
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,8 +11,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Lightbulb
@@ -21,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -173,110 +178,164 @@ private fun NotificationItemCard(
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (notification.isRead) colors.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = if (notification.isRead) colors.surfaceVariant.copy(alpha = 0.45f)
             else colors.surfaceVariant
         ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            // Icon
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(
-                        when (notification.type) {
-                            "security" -> Color(0xFF10B981).copy(alpha = 0.15f)
-                            "tip" -> Color(0xFFF59E0B).copy(alpha = 0.15f)
-                            else -> colors.primary.copy(alpha = 0.15f)
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (notification.type == "security") {
-                    Icon(
-                        imageVector = Icons.Default.Security,
-                        contentDescription = null,
-                        tint = Color(0xFF10B981),
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else if (notification.type == "tip") {
-                    Icon(
-                        imageVector = Icons.Default.Lightbulb,
-                        contentDescription = null,
-                        tint = Color(0xFFF59E0B),
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_notification_bell),
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (!notification.isRead) colors.primary.copy(alpha = 0.35f)
+            else colors.textSecondary.copy(alpha = 0.08f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                if (!notification.isRead) {
+                    NotificationCenter.markAsRead(notification.id)
                 }
             }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when (notification.type) {
+                                "security" -> Color(0xFF10B981).copy(alpha = 0.15f)
+                                "tip" -> Color(0xFFF59E0B).copy(alpha = 0.15f)
+                                else -> colors.primary.copy(alpha = 0.15f)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = notification.title,
-                        fontWeight = if (notification.isRead) FontWeight.Medium else FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = colors.textPrimary
-                    )
-                    if (!notification.isRead) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(colors.primary)
+                    if (notification.type == "security") {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = null,
+                            tint = Color(0xFF10B981),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else if (notification.type == "tip") {
+                        Icon(
+                            imageVector = Icons.Default.Lightbulb,
+                            contentDescription = null,
+                            tint = Color(0xFFF59E0B),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_notification_bell),
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-                Text(
-                    text = notification.message,
-                    fontSize = 12.sp,
-                    color = colors.textSecondary,
-                    lineHeight = 16.sp
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!notification.isRead) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primary)
+                            )
+                        }
+                        Text(
+                            text = notification.title,
+                            fontWeight = if (notification.isRead) FontWeight.Medium else FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = colors.textPrimary,
+                            maxLines = 2
+                        )
+                    }
                     Text(
                         text = dateStr,
                         fontSize = 10.sp,
-                        color = colors.textSecondary.copy(alpha = 0.7f)
+                        color = colors.textSecondary.copy(alpha = 0.65f)
                     )
+                }
 
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(24.dp)
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete",
+                        tint = colors.textSecondary.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = notification.message,
+                fontSize = 12.5.sp,
+                color = colors.textSecondary,
+                lineHeight = 18.sp
+            )
+
+            if (!notification.buttonText.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val context = LocalContext.current
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = {
+                            if (!notification.isRead) {
+                                NotificationCenter.markAsRead(notification.id)
+                            }
+                            val target = notification.targetUrl
+                            if (!target.isNullOrBlank()) {
+                                if (target == "zenvora://settings/default_pdf") {
+                                    com.zenvora.app.core.telemetry.UserTelemetryManager.openDefaultPdfSettings(context)
+                                } else if (target == "market://details?id=com.xpeartz.zenvora" || target.startsWith("https://play.google.com/")) {
+                                    com.zenvora.app.core.util.ReviewPromptManager.openPlayStore(context)
+                                } else if (com.zenvora.app.core.security.UriSecurityValidator.isSafeActionUrl(target)) {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        })
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp)
                     ) {
+                        Text(
+                            text = notification.buttonText,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
                         Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete",
-                            tint = colors.textSecondary.copy(alpha = 0.6f),
-                            modifier = Modifier.size(14.dp)
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }

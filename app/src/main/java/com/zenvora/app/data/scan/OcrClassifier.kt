@@ -40,6 +40,12 @@ class OcrClassifier(
         return classifyExtractedText(text)
     }
 
+    suspend fun classifyAndExtractText(filePath: String): Triple<DocCategory, Int, String> {
+        val text = extractText(filePath)
+        val (cat, conf) = classifyExtractedText(text.lowercase())
+        return Triple(cat, conf, text)
+    }
+
     /**
      * Internal rule-matching engine for extracted OCR text.
      */
@@ -105,7 +111,7 @@ class OcrClassifier(
             val file = File(path)
             if (!file.exists() || !file.canRead()) return ""
 
-            // Step 2: Try fast selectable text extraction via PDFTextStripper (zero bitmaps, battery-safe)
+            // Prefer fast selectable text extraction via PDFTextStripper before falling back to bitmap OCR
             val direct = try {
                 val pdDoc = PDDocument.load(file)
                 val stripper = PDFTextStripper().apply {
@@ -123,7 +129,6 @@ class OcrClassifier(
                 return direct
             }
 
-            // Step 3: Scanned PDF fallback - render first page to bitmap, then ML Kit OCR
             val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             val renderer = PdfRenderer(fd)
             if (renderer.pageCount == 0) {

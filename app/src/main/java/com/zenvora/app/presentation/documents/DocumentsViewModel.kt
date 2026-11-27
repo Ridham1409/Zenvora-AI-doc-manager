@@ -301,7 +301,7 @@ class DocumentsViewModel @Inject constructor(
 
     fun dismissAiBanner() = onDismissAiBanner()
 
-    // ==================== USER FOLDER MANAGEMENT ====================
+    // User folder management
 
     fun createFolder(
         name: String,
@@ -540,7 +540,7 @@ class DocumentsViewModel @Inject constructor(
         }
     }
 
-    // ==================== MULTI-SELECTION & DOCUMENT OPERATIONS ====================
+    // Multi-selection and document operations
 
     fun onDocumentLongClick(documentId: String) {
         if (!_isSelectionMode.value) {

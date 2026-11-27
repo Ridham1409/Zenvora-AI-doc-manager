@@ -147,7 +147,7 @@ fun AiCreditRefillDialog(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "You have used your 3 free questions with Zen AI. Refill your credits instantly using either option below to continue chatting!",
+                    text = "You have used your 3 free questions with Xpeartz AI. Refill your credits instantly using either option below to continue chatting!",
                     fontSize = 13.sp,
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,

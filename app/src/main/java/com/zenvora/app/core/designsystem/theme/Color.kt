@@ -3,7 +3,6 @@ package com.zenvora.app.core.designsystem.theme
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// ==========================================
 // ZENVORA CORE BRAND & GRADIENTS (DESIGN.md)
 val PrimaryAccent = Color(0xFF2D5FD8)          // Royal Blue
 val SecondaryAccent = Color(0xFF4FC3F0)        // Sky Cyan
@@ -25,9 +24,7 @@ val ZenvoraEmerald = Color(0xFF10B981)        // Controlled Emerald Success
 val ZenvoraAmber = Color(0xFFF59E0B)          // Warm Amber Warning
 val ZenvoraCoral = Color(0xFFEF4444)          // Coral / Red PDF Accent
 
-// ==========================================
 // MATERIAL 3 SPECIFICATION TOKENS (DESIGN.md)
-// ==========================================
 val M3Surface = Color(0xFFFAF8FF)
 val M3SurfaceDim = Color(0xFFCFD9FD)
 val M3SurfaceBright = Color(0xFFFAF8FF)
@@ -67,9 +64,7 @@ val M3OnError = Color(0xFFFFFFFF)
 val M3ErrorContainer = Color(0xFFFFDAD6)
 val M3OnErrorContainer = Color(0xFF93000A)
 
-// ==========================================
 // SURFACES & THEMING MODES (DESIGN.md)
-// ==========================================
 // Light Mode Canvas & Surfaces (Level 0, 1, 2)
 val LightCanvas = Color(0xFFF6F8FC)            // Cool Off-White Canvas (Level 0)
 val LightSurfaceCard = Color(0xFFFFFFFF)       // Surface Card (Level 1)
@@ -103,9 +98,7 @@ val TextTertiaryDark = DarkTextTertiary
 val ShadowOcclusionLight = Color(0x142D5FD8)   // rgba(45, 95, 216, 0.08)
 val ShadowOcclusionDark = Color(0x99000000)    // rgba(0, 0, 0, 0.6)
 
-// ==========================================
 // CATEGORICAL DOCUMENT CHIPS & BADGES (DESIGN.md)
-// ==========================================
 val CategoryIdentity = Color(0xFF2D5FD8)       // Blue (Identity & Legal)
 val CategoryFinance = Color(0xFF10B981)        // Emerald (Finance & Taxes)
 val CategoryEducation = Color(0xFF8B5CF6)      // Violet (Education & Diplomas)
@@ -243,9 +236,7 @@ object ZenvoraColors {
     val Unsorted = CategoryUnsorted
 }
 
-// ==========================================
 // CENTRALIZED SEMANTIC COLOR PALETTE
-// ==========================================
 @androidx.compose.runtime.Immutable
 data class ZenvoraColorScheme(
     val isDark: Boolean,

@@ -7,6 +7,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.zenvora.app.data.local.db.ZenvoraDatabase
 import com.zenvora.app.data.local.db.dao.CategoryDao
 import com.zenvora.app.data.local.db.dao.DocumentDao
+import com.zenvora.app.data.local.db.dao.DocumentReminderDao
+import com.zenvora.app.data.local.db.dao.FolderDao
 import com.zenvora.app.data.local.db.dao.SearchDao
 import dagger.Module
 import dagger.Provides
@@ -33,7 +35,11 @@ object DatabaseModule {
             ZenvoraDatabase.MIGRATION_1_2,
             ZenvoraDatabase.MIGRATION_2_3,
             ZenvoraDatabase.MIGRATION_3_4,
-            ZenvoraDatabase.MIGRATION_4_5
+            ZenvoraDatabase.MIGRATION_4_5,
+            ZenvoraDatabase.MIGRATION_5_6,
+            ZenvoraDatabase.MIGRATION_6_7,
+            ZenvoraDatabase.MIGRATION_7_8,
+            ZenvoraDatabase.MIGRATION_8_9
         )
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -74,7 +80,12 @@ object DatabaseModule {
     }
 
     @Provides
-    fun provideFolderDao(database: ZenvoraDatabase): com.zenvora.app.data.local.db.dao.FolderDao {
+    fun provideFolderDao(database: ZenvoraDatabase): FolderDao {
         return database.folderDao()
+    }
+
+    @Provides
+    fun provideDocumentReminderDao(database: ZenvoraDatabase): DocumentReminderDao {
+        return database.documentReminderDao()
     }
 }

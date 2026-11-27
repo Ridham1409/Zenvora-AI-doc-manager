@@ -180,21 +180,33 @@ class OcrEngine @Inject constructor(
     suspend fun recognizeBitmapText(bitmap: Bitmap): String {
         val image = InputImage.fromBitmap(bitmap, 0)
 
-        // 1. Run standard Latin recognizer
-        val latinText = suspendCancellableCoroutine<String> { continuation ->
-            latinRecognizer.process(image)
-                .addOnSuccessListener { visionText -> continuation.resume(visionText.text) }
-                .addOnFailureListener { continuation.resume("") }
-        }
+        // 1. Run standard Latin recognizer with bounded timeout so UI/analyzers never stall
+        val latinText = kotlinx.coroutines.withTimeoutOrNull(4_500L) {
+            suspendCancellableCoroutine<String> { continuation ->
+                latinRecognizer.process(image)
+                    .addOnSuccessListener { visionText ->
+                        if (continuation.isActive) continuation.resume(visionText.text)
+                    }
+                    .addOnFailureListener {
+                        if (continuation.isActive) continuation.resume("")
+                    }
+            }
+        } ?: ""
 
-        // 2. Run Devanagari recognizer for Hindi/Devanagari script
+        // 2. Run Devanagari recognizer with tight timeout (never freeze if offline model isn't downloaded yet)
         val devClient = devanagariRecognizer
         val devanagariText = if (devClient != null) {
-            suspendCancellableCoroutine<String> { continuation ->
-                devClient.process(image)
-                    .addOnSuccessListener { visionText -> continuation.resume(visionText.text) }
-                    .addOnFailureListener { continuation.resume("") }
-            }
+            kotlinx.coroutines.withTimeoutOrNull(2_500L) {
+                suspendCancellableCoroutine<String> { continuation ->
+                    devClient.process(image)
+                        .addOnSuccessListener { visionText ->
+                            if (continuation.isActive) continuation.resume(visionText.text)
+                        }
+                        .addOnFailureListener {
+                            if (continuation.isActive) continuation.resume("")
+                        }
+                }
+            } ?: ""
         } else ""
 
         // 3. Intelligent multilingual combination preserving UTF-8 Unicode

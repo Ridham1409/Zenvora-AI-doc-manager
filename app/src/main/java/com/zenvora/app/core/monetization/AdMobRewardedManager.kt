@@ -35,7 +35,7 @@ object AdMobRewardedManager {
      * Preloads a Rewarded Ad into memory via the 3-tier waterfall.
      */
     fun preloadAd(context: Context) {
-        if (!AdMobConfig.isAdsEnabled) return
+        if (!AdMobConfig.isRewardedAdsAllowed) return
         if (rewardedAd != null || isLoading || isShowingAd) return
 
         val tiers = AdMobConfig.getRewardedWaterfallUnitIds()
@@ -86,8 +86,8 @@ object AdMobRewardedManager {
         onAdDismissed: () -> Unit = {},
         onAdUnavailable: () -> Unit = {}
     ) {
-        if (!AdMobConfig.isAdsEnabled) {
-            Log.d(TAG, "Ads disabled globally. Granting reward fallback.")
+        if (!AdMobConfig.isRewardedAdsAllowed) {
+            Log.d(TAG, "Rewarded ads disabled remotely. Granting reward fallback.")
             onRewardEarned()
             onAdDismissed()
             return

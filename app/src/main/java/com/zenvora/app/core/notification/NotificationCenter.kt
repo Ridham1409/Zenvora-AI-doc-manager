@@ -22,12 +22,18 @@ data class InAppNotification(
     val message: String,
     val timestamp: Long = System.currentTimeMillis(),
     val isRead: Boolean = false,
-    val type: String = "general"
+    val type: String = "general",
+    val buttonText: String? = null,
+    val targetUrl: String? = null,
+    val imageUrl: String? = null,
+    val bannerStyle: String = "standard" // "standard" | "banner" | "image"
 )
 
 object NotificationCenter {
     private const val PREFS_NAME = "zenvora_notifications_pref"
     private const val KEY_NOTIFICATIONS = "notifications_json"
+    private const val KEY_DELETED_IDS = "deleted_notification_ids"
+    private const val KEY_FIRST_INSTALL_TIME = "first_install_time"
 
     private val _notifications = MutableStateFlow<List<InAppNotification>>(emptyList())
     val notifications: StateFlow<List<InAppNotification>> = _notifications.asStateFlow()
@@ -40,7 +46,137 @@ object NotificationCenter {
     fun initialize(context: Context) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs!!.contains(KEY_FIRST_INSTALL_TIME)) {
+                val pkgInstallTime = try {
+                    context.applicationContext.packageManager
+                        .getPackageInfo(context.applicationContext.packageName, 0)
+                        .firstInstallTime
+                } catch (_: Exception) {
+                    System.currentTimeMillis()
+                }
+                val baseline = maxOf(pkgInstallTime, System.currentTimeMillis() - 60_000L)
+                prefs!!.edit().putLong(KEY_FIRST_INSTALL_TIME, baseline).apply()
+            }
             loadNotifications()
+        }
+    }
+
+    fun reload(context: Context) {
+        if (prefs == null) {
+            prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        }
+        loadNotifications()
+    }
+
+    fun syncFromCloud(context: Context) {
+        initialize(context)
+        try {
+            val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+            val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+
+            // 1. Sync user-specific inbox notifications (includes targeted tests & personalized pushes)
+            if (!uid.isNullOrBlank()) {
+                firestore.collection("users")
+                    .document(uid)
+                    .collection("notifications")
+                    .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                    .limit(25)
+                    .get()
+                    .addOnSuccessListener { userSnap ->
+                        if (userSnap != null && !userSnap.isEmpty) {
+                            processCloudDocuments(userSnap.documents)
+                        }
+                    }
+            }
+
+            // 2. Sync global / segmented broadcasts
+            firestore.collection("notification_broadcasts")
+                .orderBy("createdMillis", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(25)
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    if (snapshot != null && !snapshot.isEmpty) {
+                        val eligibleDocs = snapshot.documents.filter { doc ->
+                            val targetType = doc.getString("targetType") ?: "all"
+                            if (targetType == "specific") {
+                                val targetIds = doc.get("targetUserIds") as? List<*>
+                                uid != null && targetIds?.contains(uid) == true
+                            } else {
+                                targetType == "all"
+                            }
+                        }
+                        if (eligibleDocs.isNotEmpty()) {
+                            processCloudDocuments(eligibleDocs)
+                        }
+                    }
+                }
+
+            // 3. Fallback legacy announcements collection
+            firestore.collection("announcements")
+                .limit(25)
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    if (snapshot != null && !snapshot.isEmpty) {
+                        processCloudDocuments(snapshot.documents)
+                    }
+                }
+        } catch (e: Exception) {
+            // Offline or firestore unavailable
+        }
+    }
+
+    private fun processCloudDocuments(docs: List<com.google.firebase.firestore.DocumentSnapshot>) {
+        val currentList = _notifications.value.toMutableList()
+        val deletedSet = prefs?.getStringSet(KEY_DELETED_IDS, emptySet()) ?: emptySet()
+        val installTime = prefs?.getLong(KEY_FIRST_INSTALL_TIME, 0L) ?: 0L
+        var hasNew = false
+
+        for (doc in docs) {
+            val title = doc.getString("title") ?: doc.getString("name") ?: continue
+            val message = doc.getString("message") ?: doc.getString("body") ?: ""
+            val type = doc.getString("type") ?: "general"
+            val buttonText = doc.getString("buttonText")
+            val targetUrl = doc.getString("targetUrl") ?: doc.getString("actionUrl")
+            val imageUrl = doc.getString("imageUrl")?.takeIf { it.isNotBlank() }
+            val bannerStyle = doc.getString("bannerStyle")?.takeIf { it.isNotBlank() } ?: "standard"
+            val timestamp = doc.getLong("timestamp")
+                ?: doc.getLong("createdMillis")
+                ?: doc.getTimestamp("createdAt")?.toDate()?.time
+                ?: doc.getTimestamp("timestamp")?.toDate()?.time
+                ?: 0L
+
+            // Strictly ignore broadcasts created before install time (prevents new users seeing old alerts)
+            if (deletedSet.contains(doc.id) || deletedSet.contains("${title}_${message}")) {
+                continue
+            }
+            if (timestamp <= 0L || (installTime > 0L && timestamp < installTime)) {
+                continue
+            }
+
+            val exists = currentList.any { it.id == doc.id || (it.title == title && it.message == message) }
+            if (!exists) {
+                val newNotif = InAppNotification(
+                    id = doc.id,
+                    title = title,
+                    message = message,
+                    timestamp = timestamp,
+                    isRead = false,
+                    type = type,
+                    buttonText = buttonText,
+                    targetUrl = targetUrl,
+                    imageUrl = imageUrl,
+                    bannerStyle = bannerStyle
+                )
+                currentList.add(0, newNotif)
+                hasNew = true
+            }
+        }
+
+        if (hasNew) {
+            val sorted = currentList.sortedByDescending { it.timestamp }
+            _notifications.value = sorted
+            updateUnreadCount()
+            saveNotifications()
         }
     }
 
@@ -52,56 +188,56 @@ object NotificationCenter {
                 val array = JSONArray(jsonStr)
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
+                    val id = obj.getString("id")
+                    // Purge legacy hardcoded mock welcome notifications
+                    if (id == "welcome_1" || id == "welcome_2") {
+                        continue
+                    }
                     list.add(
                         InAppNotification(
-                            id = obj.getString("id"),
+                            id = id,
                             title = obj.getString("title"),
                             message = obj.getString("message"),
                             timestamp = obj.getLong("timestamp"),
                             isRead = obj.getBoolean("isRead"),
-                            type = obj.optString("type", "general")
+                            type = obj.optString("type", "general"),
+                            buttonText = if (obj.has("buttonText") && !obj.isNull("buttonText")) obj.getString("buttonText") else null,
+                            targetUrl = if (obj.has("targetUrl") && !obj.isNull("targetUrl")) obj.getString("targetUrl") else null,
+                            imageUrl = if (obj.has("imageUrl") && !obj.isNull("imageUrl")) obj.getString("imageUrl") else null,
+                            bannerStyle = obj.optString("bannerStyle", "standard")
                         )
                     )
                 }
             } catch (e: Exception) {
                 // Ignore parse errors
             }
-        } else {
-            // Default welcome notifications if empty
-            list.add(
-                InAppNotification(
-                    id = "welcome_1",
-                    title = "Your Documents Are Safe 🛡️",
-                    message = "All scanned documents, confidential receipts and notes are encrypted on-device. Zero cloud leakage.",
-                    timestamp = System.currentTimeMillis(),
-                    isRead = false,
-                    type = "security"
-                )
-            )
-            list.add(
-                InAppNotification(
-                    id = "welcome_2",
-                    title = "Set Zenvora As Default ⚡",
-                    message = "Tap any PDF from WhatsApp or Files and choose 'Open with Zenvora' for instant 5ms viewing.",
-                    timestamp = System.currentTimeMillis() - 3600000,
-                    isRead = false,
-                    type = "tip"
-                )
-            )
         }
+        // Zero hardcoded mock notifications: Notification inbox starts empty until authentic FCM/system alerts arrive
         _notifications.value = list
         updateUnreadCount()
         saveNotifications()
     }
 
-    fun addNotification(title: String, message: String, type: String = "general") {
+    fun addNotification(
+        title: String,
+        message: String,
+        type: String = "general",
+        buttonText: String? = null,
+        targetUrl: String? = null,
+        imageUrl: String? = null,
+        bannerStyle: String = "standard"
+    ) {
         val newNotif = InAppNotification(
             id = System.currentTimeMillis().toString(),
             title = title,
             message = message,
             timestamp = System.currentTimeMillis(),
             isRead = false,
-            type = type
+            type = type,
+            buttonText = buttonText,
+            targetUrl = targetUrl,
+            imageUrl = imageUrl,
+            bannerStyle = bannerStyle
         )
         val updated = listOf(newNotif) + _notifications.value
         _notifications.value = updated
@@ -126,10 +262,41 @@ object NotificationCenter {
     }
 
     fun deleteNotification(id: String) {
+        val target = _notifications.value.find { it.id == id }
         val updated = _notifications.value.filter { it.id != id }
         _notifications.value = updated
         updateUnreadCount()
         saveNotifications()
+
+        // Persist deleted ID and title_message hash so it is never re-added from cloud sync
+        try {
+            val deletedSet = (prefs?.getStringSet(KEY_DELETED_IDS, emptySet()) ?: emptySet()).toMutableSet()
+            deletedSet.add(id)
+            if (target != null) {
+                deletedSet.add("${target.title}_${target.message}")
+            }
+            prefs?.edit()?.putStringSet(KEY_DELETED_IDS, deletedSet)?.apply()
+        } catch (e: Exception) {
+            // Ignore
+        }
+    }
+
+    fun deleteAllNotifications() {
+        val allNotifs = _notifications.value
+        _notifications.value = emptyList()
+        updateUnreadCount()
+        saveNotifications()
+
+        try {
+            val deletedSet = (prefs?.getStringSet(KEY_DELETED_IDS, emptySet()) ?: emptySet()).toMutableSet()
+            allNotifs.forEach {
+                deletedSet.add(it.id)
+                deletedSet.add("${it.title}_${it.message}")
+            }
+            prefs?.edit()?.putStringSet(KEY_DELETED_IDS, deletedSet)?.apply()
+        } catch (e: Exception) {
+            // Ignore
+        }
     }
 
     private fun updateUnreadCount() {
@@ -147,6 +314,16 @@ object NotificationCenter {
                 obj.put("timestamp", notif.timestamp)
                 obj.put("isRead", notif.isRead)
                 obj.put("type", notif.type)
+                if (notif.buttonText != null) {
+                    obj.put("buttonText", notif.buttonText)
+                }
+                if (notif.targetUrl != null) {
+                    obj.put("targetUrl", notif.targetUrl)
+                }
+                if (notif.imageUrl != null) {
+                    obj.put("imageUrl", notif.imageUrl)
+                }
+                obj.put("bannerStyle", notif.bannerStyle)
                 array.put(obj)
             }
             prefs?.edit()?.putString(KEY_NOTIFICATIONS, array.toString())?.apply()
@@ -155,47 +332,60 @@ object NotificationCenter {
         }
     }
 
-    fun showSystemNotification(context: Context, title: String, message: String) {
+    fun showSystemNotification(
+        context: Context,
+        title: String,
+        message: String,
+        targetUrl: String? = null
+    ) {
         try {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val channelId = "zenvora_rewards_channel"
+            val channelId = "zenvora_reminders_channel"
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     channelId,
-                    "Zenvora Rewards & Quests",
+                    "Zenvora Reminders & Alerts",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Referral and quest completion rewards"
+                    description = "Document expiry reminders and urgent alerts"
+                    enableLights(true)
                     enableVibration(true)
+                    setShowBadge(true)
                 }
                 notificationManager.createNotificationChannel(channel)
             }
 
             val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("OPEN_FROM_NOTIFICATION", true)
+                if (!targetUrl.isNullOrBlank()) {
+                    putExtra("TARGET_URL", targetUrl)
+                }
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                (System.currentTimeMillis() % 10000).toInt(),
+                System.currentTimeMillis().toInt(),
                 intent,
-                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
 
+            val defaultSound = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
             val notification = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_notification_bell)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setSound(defaultSound)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
 
-            notificationManager.notify((System.currentTimeMillis() % 10000).toInt(), notification)
+            notificationManager.notify(System.currentTimeMillis().toInt(), notification)
         } catch (e: Exception) {
-            android.util.Log.w("NotificationCenter", "Failed to show system notification: ${e.message}")
+            // Notification failed
         }
     }
 }

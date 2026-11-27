@@ -29,10 +29,10 @@ class DocumentIntelligenceTest {
 
     @Test
     fun testOpenRouterConfigKeyRedaction() {
-        config.setCustomApiKey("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")
+        config.setCustomApiKey("sk-or-v1-test0000000000000000000000000000000000000000000000000000c344")
         val redacted = config.redactedKey()
 
-        assertTrue("Redacted key must start with prefix", redacted.startsWith("sk-or-v1-99"))
+        assertTrue("Redacted key must start with prefix", redacted.startsWith("sk-or-v1-te"))
         assertTrue("Redacted key must end with last 4 chars", redacted.endsWith("c344"))
         assertTrue("Redacted key must contain ellipsis", redacted.contains("..."))
         assertFalse("Redacted key must not expose full entropy", redacted.contains("5d7ebde495947d9031fdc261bc4a96d660c1ea63ced1b20"))

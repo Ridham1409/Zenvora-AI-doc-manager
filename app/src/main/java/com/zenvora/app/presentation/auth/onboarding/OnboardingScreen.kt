@@ -4,10 +4,22 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.zenvora.app.core.designsystem.component.ZenvoraGradientButton
+import com.zenvora.app.core.designsystem.component.bouncyClick
+import com.zenvora.app.core.designsystem.component.zenvoraFrostedGlass
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -105,6 +117,8 @@ fun OnboardingScreen(
     val coroutineScope = rememberCoroutineScope()
     val colors = ZenvoraTheme.colors
     val isDark = colors.isDark
+    val hazeState = remember { HazeState() }
+    val haptic = LocalHapticFeedback.current
 
     val bgGradient = if (isDark) {
         Brush.verticalGradient(
@@ -129,8 +143,12 @@ fun OnboardingScreen(
             .fillMaxSize()
             .background(bgGradient)
     ) {
-        // Ambient background glow orbs
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // Ambient background glow orbs + Haze source
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
+        ) {
             val cyanGlow = Color(0xFF4FC3F0).copy(alpha = if (isDark) 0.12f else 0.18f)
             val blueGlow = Color(0xFF2D5FD8).copy(alpha = if (isDark) 0.14f else 0.15f)
 
@@ -149,10 +167,12 @@ fun OnboardingScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Header: Zenvora Logo + Skip Action
+            // Header: Zenvora Logo + Glass Skip Action
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -168,15 +188,25 @@ fun OnboardingScreen(
                     contentDescription = "Zenvora"
                 )
 
-                TextButton(
-                    onClick = onFinishOnboarding,
-                    shape = RoundedCornerShape(50)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .zenvoraFrostedGlass(hazeState = hazeState, isDark = isDark)
+                        .border(
+                            width = 1.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFCBD5E1).copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(50)
+                        )
+                        .bouncyClick(scaleDown = 0.92f) {
+                            onFinishOnboarding()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = "Skip",
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64708A)
+                        color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
                     )
                 }
             }
@@ -196,25 +226,33 @@ fun OnboardingScreen(
                 }
             }
 
-            // Bottom Flow Controls: 4-Dot Pager & Primary CTA Button
+            // Bottom Flow Controls: Spring 4-Dot Pager & Full-Bleed Bouncy CTA Button
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp, top = 4.dp),
+                    .padding(bottom = 12.dp, top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 4-Dot Pager Indicator
+                // 4-Dot Spring Pager Indicator
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     repeat(4) { index ->
                         val isSelected = pagerState.currentPage == index
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (isSelected) 32.dp else 8.dp,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "dot_width"
+                        )
                         Box(
                             modifier = Modifier
                                 .height(8.dp)
-                                .width(if (isSelected) 32.dp else 8.dp)
+                                .width(dotWidth)
                                 .clip(RoundedCornerShape(50))
                                 .background(
                                     if (isSelected) {
@@ -228,13 +266,26 @@ fun OnboardingScreen(
                                         )
                                     }
                                 )
+                                .bouncyClick(scaleDown = 0.85f) {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(index)
+                                    }
+                                }
                         )
                     }
                 }
 
-                // CTA Button (Next → or Get Started)
+                // Primary Agency-Grade Bouncy Gradient CTA Button
                 val isLastPage = pagerState.currentPage == 3
-                Button(
+                ZenvoraGradientButton(
+                    text = if (isLastPage) "Get Started" else "Next",
+                    trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
+                    height = 54.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    gradient = Brush.horizontalGradient(
+                        listOf(Color(0xFF2D5FD8), Color(0xFF4FC3F0))
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         if (isLastPage) {
                             onFinishOnboarding()
@@ -243,57 +294,14 @@ fun OnboardingScreen(
                                 pagerState.animateScrollToPage(pagerState.currentPage + 1)
                             }
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .shadow(
-                            elevation = 10.dp,
-                            shape = RoundedCornerShape(18.dp),
-                            spotColor = Color(0xFF2D5FD8).copy(alpha = 0.35f)
-                        ),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xFF2D5FD8), Color(0xFF4FC3F0))
-                                ),
-                                shape = RoundedCornerShape(18.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = if (isLastPage) "Get Started" else "Next",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
-                }
+                )
             }
         }
     }
 }
 
-// =========================================================================================
 // SCREEN 1: "Private by design"
-// =========================================================================================
 @Composable
 private fun OnboardingScreenOne() {
     val infiniteTransition = rememberInfiniteTransition(label = "screen1_anim")
@@ -564,9 +572,7 @@ private fun OnboardingScreenOne() {
     }
 }
 
-// =========================================================================================
 // SCREEN 2: "Find documents with AI"
-// =========================================================================================
 @Composable
 private fun OnboardingScreenTwo() {
     val isDark = ZenvoraTheme.colors.isDark
@@ -927,9 +933,7 @@ private fun OnboardingScreenTwo() {
     }
 }
 
-// =========================================================================================
 // SCREEN 3: "Works without internet"
-// =========================================================================================
 @Composable
 private fun OnboardingScreenThree() {
     val isDark = ZenvoraTheme.colors.isDark
@@ -1232,9 +1236,7 @@ private fun OnboardingScreenThree() {
     }
 }
 
-// =========================================================================================
 // SCREEN 4: "Organized automatically"
-// =========================================================================================
 @Composable
 private fun OnboardingScreenFour() {
     val isDark = ZenvoraTheme.colors.isDark

@@ -23,7 +23,8 @@ data class SavedChecklistItem(
     val requirementType: String, // MANDATORY or OPTIONAL
     val isPresent: Boolean,
     val documentId: String? = null,
-    val documentName: String? = null
+    val documentName: String? = null,
+    val documentLocation: String? = null
 )
 
 data class SavedChecklist(
@@ -32,7 +33,9 @@ data class SavedChecklist(
     val purpose: String,
     val items: List<SavedChecklistItem>,
     val createdAt: Long = System.currentTimeMillis(),
-    val isDismissedFromHome: Boolean = false
+    val isDismissedFromHome: Boolean = true,
+    val isPinnedToHome: Boolean = false,
+    val isExpanded: Boolean = true
 )
 
 @Singleton
@@ -73,12 +76,29 @@ class SavedChecklistManager @Inject constructor(
                             requirementType = itObj.optString("requirementType", "MANDATORY"),
                             isPresent = itObj.optBoolean("isPresent", false),
                             documentId = itObj.optString("documentId").takeIf { it.isNotBlank() },
-                            documentName = itObj.optString("documentName").takeIf { it.isNotBlank() }
+                            documentName = itObj.optString("documentName").takeIf { it.isNotBlank() },
+                            documentLocation = itObj.optString("documentLocation").takeIf { it.isNotBlank() }
                         )
                     )
                 }
-                val isDismissed = obj.optBoolean("isDismissedFromHome", false)
-                list.add(SavedChecklist(id, title, purpose, items, createdAt, isDismissed))
+                val isPinned = if (obj.has("isPinnedToHome")) {
+                    obj.optBoolean("isPinnedToHome", false)
+                } else {
+                    false
+                }
+                val isExpanded = obj.optBoolean("isExpanded", true)
+                list.add(
+                    SavedChecklist(
+                        id = id,
+                        title = title,
+                        purpose = purpose,
+                        items = items,
+                        createdAt = createdAt,
+                        isDismissedFromHome = !isPinned,
+                        isPinnedToHome = isPinned,
+                        isExpanded = isExpanded
+                    )
+                )
             }
             _savedChecklists.value = list
         } catch (_: Exception) {
@@ -96,7 +116,9 @@ class SavedChecklistManager @Inject constructor(
                         put("title", chk.title)
                         put("purpose", chk.purpose)
                         put("createdAt", chk.createdAt)
-                        put("isDismissedFromHome", chk.isDismissedFromHome)
+                        put("isDismissedFromHome", !chk.isPinnedToHome)
+                        put("isPinnedToHome", chk.isPinnedToHome)
+                        put("isExpanded", chk.isExpanded)
                         val itemsArr = JSONArray()
                         chk.items.forEach { itm ->
                             itemsArr.put(JSONObject().apply {
@@ -106,6 +128,7 @@ class SavedChecklistManager @Inject constructor(
                                 put("isPresent", itm.isPresent)
                                 put("documentId", itm.documentId ?: "")
                                 put("documentName", itm.documentName ?: "")
+                                put("documentLocation", itm.documentLocation ?: "")
                             })
                         }
                         put("items", itemsArr)
@@ -116,6 +139,9 @@ class SavedChecklistManager @Inject constructor(
             } catch (_: Exception) {
                 // Fail safe
             }
+            try {
+                com.zenvora.app.core.telemetry.UserTelemetryManager.syncChecklistsMetadata(_savedChecklists.value)
+            } catch (_: Exception) {}
         }
     }
 
@@ -140,8 +166,35 @@ class SavedChecklistManager @Inject constructor(
         return newChecklist
     }
 
+    fun createChecklist(
+        title: String,
+        purpose: String,
+        items: List<SavedChecklistItem>
+    ): SavedChecklist {
+        val cleanTitle = title.trim().ifBlank { purpose.trim().ifBlank { "Custom Checklist" } }
+        val newChecklist = SavedChecklist(
+            title = cleanTitle,
+            purpose = purpose.trim().ifBlank { cleanTitle },
+            items = items
+        )
+        _savedChecklists.value = listOf(newChecklist) + _savedChecklists.value
+        saveToDisk()
+        return newChecklist
+    }
+
+    fun applyAnalyzedItems(checklistId: String, analyzedItems: List<SavedChecklistItem>) {
+        val current = _savedChecklists.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == checklistId }
+        if (idx >= 0) {
+            current[idx] = current[idx].copy(items = analyzedItems)
+            _savedChecklists.value = current
+            saveToDisk()
+        }
+    }
+
     fun deleteChecklist(id: String) {
         _savedChecklists.value = _savedChecklists.value.filterNot { it.id == id }
+        com.zenvora.app.core.telemetry.UserTelemetryManager.deleteChecklistMetadata(id)
         saveToDisk()
     }
 
@@ -149,7 +202,7 @@ class SavedChecklistManager @Inject constructor(
         val current = _savedChecklists.value.toMutableList()
         val cIdx = current.indexOfFirst { it.id == id }
         if (cIdx >= 0) {
-            current[cIdx] = current[cIdx].copy(isDismissedFromHome = true)
+            current[cIdx] = current[cIdx].copy(isDismissedFromHome = true, isPinnedToHome = false)
             _savedChecklists.value = current
             saveToDisk()
         }
@@ -159,7 +212,31 @@ class SavedChecklistManager @Inject constructor(
         val current = _savedChecklists.value.toMutableList()
         val cIdx = current.indexOfFirst { it.id == id }
         if (cIdx >= 0) {
-            current[cIdx] = current[cIdx].copy(isDismissedFromHome = false)
+            current[cIdx] = current[cIdx].copy(isDismissedFromHome = false, isPinnedToHome = true)
+            _savedChecklists.value = current
+            saveToDisk()
+        }
+    }
+
+    fun togglePinToHome(id: String) {
+        val current = _savedChecklists.value.toMutableList()
+        val cIdx = current.indexOfFirst { it.id == id }
+        if (cIdx >= 0) {
+            val nextPin = !current[cIdx].isPinnedToHome
+            current[cIdx] = current[cIdx].copy(
+                isPinnedToHome = nextPin,
+                isDismissedFromHome = !nextPin
+            )
+            _savedChecklists.value = current
+            saveToDisk()
+        }
+    }
+
+    fun setExpanded(id: String, expanded: Boolean) {
+        val current = _savedChecklists.value.toMutableList()
+        val cIdx = current.indexOfFirst { it.id == id }
+        if (cIdx >= 0 && current[cIdx].isExpanded != expanded) {
+            current[cIdx] = current[cIdx].copy(isExpanded = expanded)
             _savedChecklists.value = current
             saveToDisk()
         }
@@ -208,39 +285,7 @@ class SavedChecklistManager @Inject constructor(
     }
 
     fun autoAttachNewDocument(doc: DocumentEntity) {
-        val normName = doc.displayName.lowercase()
-        val current = _savedChecklists.value.toMutableList()
-        var changed = false
-        for (i in current.indices) {
-            val chk = current[i]
-            val items = chk.items.toMutableList()
-            for (j in items.indices) {
-                val itm = items[j]
-                if (!itm.isPresent) {
-                    val key = itm.name.lowercase()
-                    val matches = when {
-                        key.contains("aadhaar") && (normName.contains("aadhaar") || normName.contains("aadhar")) -> true
-                        key.contains("pan") && normName.contains("pan") -> true
-                        key.contains("licence") && (normName.contains("license") || normName.contains("licence") || normName.contains("dl")) -> true
-                        key.contains("passport") && normName.contains("passport") -> true
-                        key.contains("voter") && (normName.contains("voter") || normName.contains("election") || normName.contains("chutni")) -> true
-                        key.contains("marksheet") && (normName.contains("marksheet") || normName.contains("certificate")) -> true
-                        key.contains("electricity") && (normName.contains("electricity") || normName.contains("light bill")) -> true
-                        else -> false
-                    }
-                    if (matches) {
-                        items[j] = itm.copy(isPresent = true, documentId = doc.id, documentName = doc.displayName)
-                        changed = true
-                    }
-                }
-            }
-            if (changed) {
-                current[i] = chk.copy(items = items)
-            }
-        }
-        if (changed) {
-            _savedChecklists.value = current
-            saveToDisk()
-        }
+        // Intentional no-op: checklists stay cleanly unchecked until the user explicitly
+        // runs "Analyze Which Documents I Already Have" on a specific checklist.
     }
 }

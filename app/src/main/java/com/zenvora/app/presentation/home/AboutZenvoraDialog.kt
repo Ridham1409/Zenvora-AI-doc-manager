@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -138,6 +139,25 @@ fun AboutZenvoraDialog(
                     modifier = Modifier.padding(vertical = 4.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                 )
+
+                // Legal & AI Checklist Notice
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Legal & Checklist Disclaimer: Document checklists, AI suggestions, and expiry detections are indicative guidance only. Official regulations change without notice, and Zenvora does not claim completeness or legal accuracy. Always verify final requirements on official government or institutional portals.",
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.5.sp,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
 
                 // Links
                 AboutLinkRow(

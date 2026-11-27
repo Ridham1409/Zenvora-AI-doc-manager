@@ -1,11 +1,7 @@
 package com.zenvora.app.core.designsystem.component
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -20,14 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,7 +38,7 @@ import com.zenvora.app.core.designsystem.theme.ShapeButton
 
 /**
  * Primary Brand Action Button featuring linear gradient (#2D5FD8 -> #4FC3F0),
- * 16dp curvature, and 0.98 scale pressed micro-interaction.
+ * 16dp curvature, and elastic bouncy spring physics + haptic feedback.
  */
 @Composable
 fun ZenvoraGradientButton(
@@ -58,19 +53,10 @@ fun ZenvoraGradientButton(
     shape: RoundedCornerShape = ShapeButton,
     gradient: Brush = BrandSignatureGradient
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !loading) 0.98f else 1f,
-        animationSpec = tween(durationMillis = 100),
-        label = "gradient_button_scale"
-    )
-
     val elevation = if (enabled && !loading) 6.dp else 0.dp
 
     Box(
         modifier = modifier
-            .scale(scale)
             .shadow(
                 elevation = elevation,
                 shape = shape,
@@ -85,9 +71,9 @@ fun ZenvoraGradientButton(
                     Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
                 }
             )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
+            .bouncyClick(
+                scaleDown = 0.92f,
+                heavyHaptic = true,
                 enabled = enabled && !loading,
                 onClick = onClick
             )
@@ -141,8 +127,138 @@ fun ZenvoraGradientButton(
 }
 
 /**
- * Secondary Tonal Button with soft blue background (rgba(45, 95, 216, 0.08)),
- * 16dp curvature, and 48dp height.
+ * Apple Liquid Frosted Glass Action Button:
+ * Transparent fluid body with specular highlight and bouncy physics.
+ */
+@Composable
+fun ZenvoraGlassButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    height: Dp = 48.dp,
+    shape: RoundedCornerShape = ShapeButton
+) {
+    val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
+    val isDark = colors.isDark
+
+    val bodyBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x523B82F6),
+                Color(0x331E40AF)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x99FFFFFF),
+                Color(0x59EFF6FF)
+            )
+        )
+    }
+
+    val borderBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x70FFFFFF),
+                Color(0x2893C5FD)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xF0FFFFFF),
+                Color(0x6694A3B8)
+            )
+        )
+    }
+
+    val contentColor = if (isDark) Color.White else PrimaryAccent
+
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = if (isDark) 4.dp else 6.dp,
+                shape = shape,
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x201E40AF),
+                spotColor = if (isDark) Color.Black.copy(alpha = 0.5f) else Color(0x140F172A)
+            )
+            .clip(shape)
+            .background(bodyBrush)
+            .border(width = 1.dp, brush = borderBrush, shape = shape)
+            .bouncyClick(
+                scaleDown = 0.92f,
+                heavyHaptic = false,
+                enabled = enabled,
+                onClick = onClick
+            )
+            .defaultMinSize(minHeight = height)
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = contentColor,
+                maxLines = 1
+            )
+
+            if (trailingIcon != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * High-contrast Apple-inspired Switch colors ensuring the OFF thumb & track stay clearly visible in Light & Dark themes.
+ */
+@Composable
+fun zenvoraSwitchColors(): SwitchColors {
+    val isDark = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors.isDark
+    return SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = PrimaryAccent,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = if (isDark) Color(0xFFF1F5F9) else Color.White,
+        uncheckedTrackColor = if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1),
+        uncheckedBorderColor = if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8),
+        disabledCheckedThumbColor = Color.White.copy(alpha = 0.7f),
+        disabledCheckedTrackColor = PrimaryAccent.copy(alpha = 0.35f),
+        disabledUncheckedThumbColor = if (isDark) Color(0xFF94A3B8) else Color(0xFFF8FAFC),
+        disabledUncheckedTrackColor = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0),
+        disabledUncheckedBorderColor = if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1)
+    )
+}
+
+/**
+ * Secondary Tonal Button with bouncy spring physics.
  */
 @Composable
 fun ZenvoraSecondaryButton(
@@ -156,14 +272,6 @@ fun ZenvoraSecondaryButton(
     shape: RoundedCornerShape = ShapeButton
 ) {
     val colors = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.98f else 1f,
-        animationSpec = tween(durationMillis = 100),
-        label = "secondary_button_scale"
-    )
-
     val bgColor = if (colors.isDark) {
         colors.primary.copy(alpha = 0.16f)
     } else {
@@ -174,12 +282,11 @@ fun ZenvoraSecondaryButton(
 
     Box(
         modifier = modifier
-            .scale(scale)
             .clip(shape)
             .background(if (enabled) bgColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
+            .bouncyClick(
+                scaleDown = 0.92f,
+                heavyHaptic = false,
                 enabled = enabled,
                 onClick = onClick
             )
@@ -225,8 +332,7 @@ fun ZenvoraSecondaryButton(
 }
 
 /**
- * Destructive Action Button with soft red tint (rgba(239, 68, 68, 0.10)),
- * 16dp curvature, and 48dp height.
+ * Destructive Action Button with bouncy spring physics.
  */
 @Composable
 fun ZenvoraDestructiveButton(
@@ -238,25 +344,16 @@ fun ZenvoraDestructiveButton(
     height: Dp = 48.dp,
     shape: RoundedCornerShape = ShapeButton
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.98f else 1f,
-        animationSpec = tween(durationMillis = 100),
-        label = "destructive_button_scale"
-    )
-
     val redColor = Color(0xFFEF4444)
     val bgColor = redColor.copy(alpha = 0.10f)
 
     Box(
         modifier = modifier
-            .scale(scale)
             .clip(shape)
             .background(if (enabled) bgColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
+            .bouncyClick(
+                scaleDown = 0.92f,
+                heavyHaptic = true,
                 enabled = enabled,
                 onClick = onClick
             )

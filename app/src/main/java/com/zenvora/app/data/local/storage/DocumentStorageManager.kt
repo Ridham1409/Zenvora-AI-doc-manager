@@ -54,7 +54,6 @@ class DocumentStorageManager @Inject constructor(
      * 4. Accurate error classification if inaccessible.
      */
     suspend fun resolveDocumentFile(document: DocumentEntity): DocumentFileResolution = withContext(Dispatchers.IO) {
-        // Step 1: Check existing local copy path
         val localPath = document.localCopyPath
         if (!localPath.isNullOrBlank()) {
             val localFile = File(localPath)
@@ -63,7 +62,6 @@ class DocumentStorageManager @Inject constructor(
             }
         }
 
-        // Step 2: Check if an internal copy already exists in documentsDir matching this document ID
         val existingInternalFile = findInternalCopyForDocument(document.id)
         if (existingInternalFile != null && existingInternalFile.exists() && existingInternalFile.length() >= 32L) {
             documentDao.updateStorageInfo(
@@ -76,7 +74,6 @@ class DocumentStorageManager @Inject constructor(
             return@withContext DocumentFileResolution.Success(existingInternalFile, isDurableCopy = true)
         }
 
-        // Step 3: Attempt to access source URI and self-heal
         val sourceUriString = document.originalUriString ?: document.uriString
         val sourceUri = Uri.parse(sourceUriString)
 

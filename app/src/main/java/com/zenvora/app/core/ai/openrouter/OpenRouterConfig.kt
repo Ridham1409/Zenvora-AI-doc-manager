@@ -32,12 +32,12 @@ class OpenRouterConfig @Inject constructor(
         private const val KEY_ACTIVE_INDEX = "active_key_index"
         private const val KEY_EXHAUSTED_INDICES = "exhausted_key_indices"
 
-        val API_KEYS: List<String> = listOf(
-            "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", // Key 1 (Primary)
-            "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", // Key 2
-            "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", // Key 3
-            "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"  // Key 4
-        )
+        val API_KEYS: List<String> by lazy {
+            BuildConfig.OPENROUTER_API_KEY
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+        }
     }
 
     private val prefs by lazy {
@@ -61,6 +61,7 @@ class OpenRouterConfig @Inject constructor(
     }
 
     fun getActiveKeyIndex(): Int {
+        if (API_KEYS.isEmpty()) return 0
         val saved = prefs?.getInt(KEY_ACTIVE_INDEX, 0) ?: 0
         return if (saved in API_KEYS.indices) saved else 0
     }
@@ -75,9 +76,10 @@ class OpenRouterConfig @Inject constructor(
         if (!custom.isNullOrBlank()) return custom
 
         val buildConfigKey = BuildConfig.OPENROUTER_API_KEY.trim()
+        if (API_KEYS.isEmpty()) return buildConfigKey
         val index = getActiveKeyIndex()
         val key = API_KEYS.getOrElse(index) {
-            if (buildConfigKey.isNotBlank()) buildConfigKey else API_KEYS[0]
+            if (buildConfigKey.isNotBlank()) buildConfigKey else API_KEYS.firstOrNull().orEmpty()
         }
         return if (key.isNotBlank()) key else buildConfigKey
     }
@@ -120,6 +122,7 @@ class OpenRouterConfig @Inject constructor(
      */
     @Synchronized
     fun switchToNextKey(reason: String): Int {
+        if (API_KEYS.isEmpty()) return 0
         val currentIdx = getActiveKeyIndex()
         val currentExhausted = getExhaustedKeyIndices().toMutableSet()
         currentExhausted.add(currentIdx)

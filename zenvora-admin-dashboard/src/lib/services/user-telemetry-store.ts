@@ -66,6 +66,17 @@ export interface UserTelemetryItem {
   isGuest?: boolean;
   authProvider?: string;
   isAppUninstalled?: boolean;
+  activeRemindersCount?: number;
+  activeReminders?: Array<{
+    reminderId: string;
+    documentId?: string;
+    documentTitle: string;
+    reminderType: string;
+    expiryTimestamp: number;
+    expiryDateFormatted: string;
+    isPinnedToHome?: boolean;
+    createdAt?: number;
+  }>;
 }
 
 export interface UsersSummary {
@@ -95,6 +106,10 @@ export interface UsersSummary {
   activeSubscribers: number;
   expiringSubscribers: number;
   expiredSubscribers: number;
+  // Expiry Reminders & Partner Monetization
+  totalActiveReminders: number;
+  remindersExpiringWeek: number;
+  remindersExpired: number;
 }
 
 // In-memory module cache to prevent reset to 0 across page transitions
@@ -245,6 +260,8 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
           isDeleted: Boolean(d.isDeleted || false),
           deletedAt: d.deletedAt ? Number(d.deletedAt) : undefined,
           isAppUninstalled: Boolean(d.isAppUninstalled || false),
+          activeRemindersCount: Number(d.activeRemindersCount || (Array.isArray(d.activeReminders) ? d.activeReminders.length : 0)),
+          activeReminders: Array.isArray(d.activeReminders) ? d.activeReminders : [],
         });
       });
     } catch (clientErr) {
@@ -296,7 +313,13 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
       let expiringSubscribers = 0;
       let expiredSubscribers = 0;
 
+      let totalActiveReminders = 0;
+      let remindersExpiringWeek = 0;
+      let remindersExpired = 0;
+
       const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const sevenDaysAhead = now + 7 * 24 * 3600 * 1000;
 
       loadedUsers.forEach((u) => {
         totalDocs += u.totalDocumentsCount;
@@ -354,6 +377,21 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
             expiredSubscribers++;
           }
         }
+
+        // Expiry reminders telemetry
+        if (Array.isArray(u.activeReminders)) {
+          totalActiveReminders += u.activeReminders.length;
+          u.activeReminders.forEach((r) => {
+            const expTs = Number(r.expiryTimestamp || 0);
+            if (expTs > 0) {
+              if (expTs < now) {
+                remindersExpired++;
+              } else if (expTs <= sevenDaysAhead) {
+                remindersExpiringWeek++;
+              }
+            }
+          });
+        }
       });
 
       cachedUsers = loadedUsers;
@@ -382,6 +420,9 @@ export async function loadUserTelemetry(getIdToken?: () => Promise<string | null
         activeSubscribers,
         expiringSubscribers,
         expiredSubscribers,
+        totalActiveReminders,
+        remindersExpiringWeek,
+        remindersExpired,
       };
 
       notifyListeners();

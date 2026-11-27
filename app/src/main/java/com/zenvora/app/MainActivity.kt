@@ -37,6 +37,7 @@ import com.zenvora.app.core.designsystem.theme.ThemeManager
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import com.zenvora.app.data.local.storage.DocumentImporter
 import com.zenvora.app.presentation.home.AddDocumentActionSheet
+import com.zenvora.app.presentation.auth.QuickLoginDialog
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -51,8 +52,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.zenvora.app.presentation.home.HomeNavigationDrawerContent
+import com.zenvora.app.core.designsystem.component.LocalHazeState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.zenvora.app.presentation.home.AboutZenvoraDialog
-import com.zenvora.app.presentation.home.ChecklistsDialog
 import com.zenvora.app.presentation.home.RecycleBinDialog
 import com.zenvora.app.data.local.storage.RecycleBinManager
 import com.zenvora.app.data.ai.SavedChecklistManager
@@ -80,6 +83,9 @@ class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var themeManager: ThemeManager
+
+    @Inject
+    lateinit var hapticPreferenceManager: com.zenvora.app.core.util.HapticPreferenceManager
 
     @Inject
     lateinit var documentImporter: DocumentImporter
@@ -113,6 +119,9 @@ class MainActivity : FragmentActivity() {
         ReviewPromptManager.recordLaunch(this)
         AppUpdateHelper.checkForUpdate(this)
         com.zenvora.app.core.telemetry.UserTelemetryManager.syncUserSession(this)
+        if (authPreferenceManager.isGuestMode.value && FirebaseAuth.getInstance().currentUser == null) {
+            com.zenvora.app.core.telemetry.UserTelemetryManager.ensureGuestSessionSynced(this)
+        }
         com.zenvora.app.core.util.DynamicIconManager.resetToDefault(this)
 
         // Capture incoming referral parameters if opened via invite link or deep link
@@ -131,13 +140,9 @@ class MainActivity : FragmentActivity() {
         // Query Google Play Install Referrer API for users installing from Google Play Store referral links
         com.zenvora.app.core.util.InstallReferrerHelper.checkAndRecordInstallReferrer(this)
 
-        // Handle target URL from push notification action button or tap
-        val targetUrl = intent?.getStringExtra("TARGET_URL")
-        if (!targetUrl.isNullOrBlank()) {
-            if (targetUrl == "zenvora://settings/default_pdf") {
-                com.zenvora.app.core.telemetry.UserTelemetryManager.openDefaultPdfSettings(this)
-            }
-        }
+        // Handle push notification target action & capture background payload
+        handleNotificationIntent(intent)
+        com.zenvora.app.core.notification.NotificationCenter.syncFromCloud(this)
 
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("TRIGGER_TEST_CRASH", false) == true) {
             throw RuntimeException("Test Crash for Firebase Crashlytics")
@@ -184,8 +189,10 @@ class MainActivity : FragmentActivity() {
 
                 var showAddSheet by remember { mutableStateOf(false) }
                 var showAboutDialog by remember { mutableStateOf(false) }
-                var showChecklistsDialog by remember { mutableStateOf(false) }
-                var showRecycleBinDialog by remember { mutableStateOf(false) }
+                var showQuickLoginDialog by remember { mutableStateOf(false) }
+                var quickLoginTitle by remember { mutableStateOf("Login to Unlock") }
+                var quickLoginSubtitle by remember { mutableStateOf("Create a free account in seconds to unlock full features.") }
+                val isGuestMode by authPreferenceManager.isGuestMode.collectAsState()
 
                 // Automatically close drawer if user navigates away from Home screen
                 androidx.compose.runtime.LaunchedEffect(currentRoute) {
@@ -223,6 +230,12 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                val hazeState = remember { HazeState() }
+                val isHapticActive by hapticPreferenceManager.isHapticEnabled.collectAsState()
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalHazeState provides hazeState,
+                    com.zenvora.app.core.designsystem.component.LocalHapticEnabled provides isHapticActive
+                ) {
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     gesturesEnabled = isDrawerSwipeEnabled,
@@ -253,7 +266,24 @@ class MainActivity : FragmentActivity() {
                                     navController.navigate(Screen.Documents.createRoute())
                                 },
                                 onNavigateChecklists = {
-                                    showChecklistsDialog = true
+                                    scope.launch { drawerState.close() }
+                                    if (isGuestMode) {
+                                        quickLoginTitle = "Unlock My Checklists"
+                                        quickLoginSubtitle = "Sign in free with Google or Phone to build checklists and scan missing docs."
+                                        showQuickLoginDialog = true
+                                    } else {
+                                        navController.navigate(Screen.Checklists.route)
+                                    }
+                                },
+                                onNavigateReminders = {
+                                    scope.launch { drawerState.close() }
+                                    if (isGuestMode) {
+                                        quickLoginTitle = "Unlock Smart Reminders"
+                                        quickLoginSubtitle = "Sign in free with Google or Phone to track expiry dates and get alerts."
+                                        showQuickLoginDialog = true
+                                    } else {
+                                        navController.navigate(Screen.Reminders.route)
+                                    }
                                 },
                                 onImportDocuments = {
                                     showAddSheet = true
@@ -262,10 +292,18 @@ class MainActivity : FragmentActivity() {
                                     navController.navigate(Screen.SmartScanner.createRoute())
                                 },
                                 onAskAi = {
-                                    navController.navigate(Screen.ZenAi.route)
+                                    scope.launch { drawerState.close() }
+                                    if (isGuestMode) {
+                                        quickLoginTitle = "Unlock Xpeartz AI"
+                                        quickLoginSubtitle = "Sign in free with Google or Phone to analyze documents and ask questions."
+                                        showQuickLoginDialog = true
+                                    } else {
+                                        navController.navigate(Screen.ZenAi.route)
+                                    }
                                 },
                                 onRecycleBin = {
-                                    showRecycleBinDialog = true
+                                    scope.launch { drawerState.close() }
+                                    navController.navigate(Screen.RecycleBin.route)
                                 },
                                 onNavigateSettings = {
                                     navController.navigate(Screen.Settings.route)
@@ -303,15 +341,23 @@ class MainActivity : FragmentActivity() {
                                     scope.launch { drawerState.open() }
                                 },
                                 onOpenChecklists = {
-                                    showChecklistsDialog = true
+                                    if (isGuestMode) {
+                                        quickLoginTitle = "Unlock My Checklists"
+                                        quickLoginSubtitle = "Sign in free with Google or Phone to build checklists and scan missing docs."
+                                        showQuickLoginDialog = true
+                                    } else {
+                                        navController.navigate(Screen.Checklists.route)
+                                    }
                                 },
                                 onOpenRecycleBin = {
-                                    showRecycleBinDialog = true
+                                    navController.navigate(Screen.RecycleBin.route)
                                 },
                                 onOpenHiddenVault = {
                                     navController.navigate(Screen.PrivateVault.route)
                                 },
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .hazeSource(state = hazeState)
                             )
 
                             // 2. True Floating "Liquid Glass" Dock hovering directly over content with zero opaque background
@@ -336,7 +382,24 @@ class MainActivity : FragmentActivity() {
 
                                     ZenvoraBottomBar(
                                         navController = navController,
-                                        onAddClick = { showAddSheet = true }
+                                        onAddClick = { showAddSheet = true },
+                                        onAiClick = {
+                                            val fbUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                                            val isGuest = authPreferenceManager.isGuestMode.value || fbUser == null || fbUser.isAnonymous
+                                            if (isGuest) {
+                                                quickLoginTitle = "Unlock Zen AI"
+                                                quickLoginSubtitle = "Sign in free with Google or Phone to analyze documents, extract text, and ask instant questions."
+                                                showQuickLoginDialog = true
+                                            } else {
+                                                navController.navigate(Screen.ZenAi.route) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -352,12 +415,31 @@ class MainActivity : FragmentActivity() {
                             }
                         }
 
+                        if (showQuickLoginDialog) {
+                            QuickLoginDialog(
+                                title = quickLoginTitle,
+                                subtitle = quickLoginSubtitle,
+                                onSignInClick = {
+                                    showQuickLoginDialog = false
+                                    navController.navigate(Screen.SignIn.route)
+                                },
+                                onDismissRequest = { showQuickLoginDialog = false }
+                            )
+                        }
+
                         if (showAddSheet) {
                             com.zenvora.app.core.monetization.AdMobInterstitialManager.preloadAd(context)
                             AddDocumentActionSheet(
                                 onDismissRequest = { showAddSheet = false },
                                 onOpenScanner = {
                                     navController.navigate(Screen.SmartScanner.createRoute())
+                                },
+                                isGuestMode = isGuestMode,
+                                onRequireLogin = { title, subtitle ->
+                                    showAddSheet = false
+                                    quickLoginTitle = title
+                                    quickLoginSubtitle = subtitle
+                                    showQuickLoginDialog = true
                                 },
                             onImportUri = { uri ->
                                 scope.launch(Dispatchers.IO) {
@@ -428,20 +510,7 @@ class MainActivity : FragmentActivity() {
                     onDismissRequest = { showAboutDialog = false }
                 )
             }
-
-            if (showChecklistsDialog) {
-                ChecklistsDialog(
-                    checklistManager = savedChecklistManager,
-                    onDismissRequest = { showChecklistsDialog = false }
-                )
-            }
-
-            if (showRecycleBinDialog) {
-                RecycleBinDialog(
-                    recycleBinManager = recycleBinManager,
-                    onDismissRequest = { showRecycleBinDialog = false }
-                )
-            }
+                }
                 }
         }
         }
@@ -460,8 +529,61 @@ class MainActivity : FragmentActivity() {
         handleIncomingIntent(intent)
     }
 
+    private fun handleNotificationIntent(intent: android.content.Intent?) {
+        if (intent == null) return
+        val targetUrl = intent.getStringExtra("TARGET_URL")
+            ?: intent.getStringExtra("targetUrl")
+            ?: intent.getStringExtra("actionUrl")
+
+        if (!targetUrl.isNullOrBlank()) {
+            if (targetUrl == "zenvora://settings/default_pdf") {
+                com.zenvora.app.core.telemetry.UserTelemetryManager.openDefaultPdfSettings(this)
+            } else if (com.zenvora.app.core.security.UriSecurityValidator.isSafeActionUrl(targetUrl) &&
+                (targetUrl.startsWith("https://") || targetUrl.startsWith("market://"))
+            ) {
+                try {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)).apply {
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                } catch (_: Exception) {}
+            }
+        }
+
+        // Capture background FCM notification extras to save into NotificationCenter
+        val extras = intent.extras
+        val notifTitle = intent.getStringExtra("gcm.notification.title")
+            ?: intent.getStringExtra("title")
+            ?: extras?.getString("title")
+            ?: extras?.getString("notification_title")
+            ?: extras?.getString("google.c.a.c_l")
+        val notifBody = intent.getStringExtra("gcm.notification.body")
+            ?: intent.getStringExtra("body")
+            ?: extras?.getString("body")
+            ?: extras?.getString("message")
+            ?: extras?.getString("notification_body")
+        val notifBtn = intent.getStringExtra("buttonText") ?: extras?.getString("buttonText")
+
+        if (!notifTitle.isNullOrBlank() || !notifBody.isNullOrBlank()) {
+            com.zenvora.app.core.notification.NotificationCenter.initialize(this)
+            val title = notifTitle ?: "Zenvora Announcement"
+            val body = notifBody ?: ""
+            val exists = com.zenvora.app.core.notification.NotificationCenter.notifications.value.any {
+                it.title == title && it.message == body
+            }
+            if (!exists) {
+                com.zenvora.app.core.notification.NotificationCenter.addNotification(
+                    title = title,
+                    message = body,
+                    buttonText = notifBtn,
+                    targetUrl = targetUrl
+                )
+            }
+        }
+    }
+
     private fun handleIncomingIntent(intent: android.content.Intent?) {
         if (intent == null) return
+        handleNotificationIntent(intent)
         val editorDocId = intent.getStringExtra("open_editor_doc_id")
         if (!editorDocId.isNullOrBlank()) {
             _incomingDocId.value = editorDocId
@@ -496,6 +618,10 @@ class MainActivity : FragmentActivity() {
                             ).show()
                         }
                     }
+                    return
+                }
+                if (!com.zenvora.app.core.security.UriSecurityValidator.isExternalDocumentUriSafe(this, uri)) {
+                    android.widget.Toast.makeText(this, "Blocked unsafe document URI", android.widget.Toast.LENGTH_SHORT).show()
                     return
                 }
                 lifecycleScope.launch(Dispatchers.IO) {
@@ -539,7 +665,11 @@ class MainActivity : FragmentActivity() {
                 } ?: intent.data
 
                 if (uri != null) {
-                    lifecycleScope.launch(Dispatchers.IO) {
+                    if (!com.zenvora.app.core.security.UriSecurityValidator.isExternalDocumentUriSafe(this, uri)) {
+                    android.widget.Toast.makeText(this, "Blocked unsafe document URI", android.widget.Toast.LENGTH_SHORT).show()
+                    return
+                }
+                lifecycleScope.launch(Dispatchers.IO) {
                         try {
                             val result = documentImporter.importFromUriResult(this@MainActivity, uri)
                             when (result) {
@@ -587,9 +717,16 @@ class MainActivity : FragmentActivity() {
                     intent.getParcelableArrayListExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)
                 }
                 if (!uris.isNullOrEmpty()) {
+                    val safeUris = uris.filter {
+                        com.zenvora.app.core.security.UriSecurityValidator.isExternalDocumentUriSafe(this, it)
+                    }
+                    if (safeUris.isEmpty()) {
+                        android.widget.Toast.makeText(this, "Blocked unsafe document URI", android.widget.Toast.LENGTH_SHORT).show()
+                        return
+                    }
                     lifecycleScope.launch(Dispatchers.IO) {
                         try {
-                            val summary = documentImporter.importFromUrisSummary(this@MainActivity, uris)
+                            val summary = documentImporter.importFromUrisSummary(this@MainActivity, safeUris)
                             if (summary.imported.isNotEmpty()) {
                                 _incomingDocId.value = summary.imported.first().id
                             }
@@ -612,6 +749,8 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         com.zenvora.app.core.telemetry.UserTelemetryManager.onSessionStart()
+        com.zenvora.app.core.reminder.DocumentExpiryReminderScheduler.checkAndFireDueReminders(this)
+        com.zenvora.app.core.notification.NotificationCenter.syncFromCloud(this)
         if (com.zenvora.app.core.telemetry.UserTelemetryManager.isDefaultPdfReaderStrict(this) &&
             !com.zenvora.app.core.ai.AiCreditManager.isDefaultPdfBonusClaimed(this)
         ) {

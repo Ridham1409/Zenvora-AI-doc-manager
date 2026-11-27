@@ -9,6 +9,8 @@ import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 
 /**
  * Android-Safe File Sharing & Opening Helper.
@@ -94,7 +96,26 @@ object DocumentShareManager {
     ): Result<Unit> {
         return runCatching {
             val resolvedMime = resolveMimeType(uriString, mimeType)
-            val shareUri: Uri = resolveShareableUri(context, uriString)
+            val shareUri: Uri = if (resolvedMime == "application/pdf") {
+                try {
+                    val brandedFile = runBlocking(Dispatchers.IO) {
+                        PdfBrandingManager.createBrandedPdfCopy(context, uriString, displayName)
+                    }
+                    if (brandedFile != null && brandedFile.exists()) {
+                        FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            brandedFile
+                        )
+                    } else {
+                        resolveShareableUri(context, uriString)
+                    }
+                } catch (_: Exception) {
+                    resolveShareableUri(context, uriString)
+                }
+            } else {
+                resolveShareableUri(context, uriString)
+            }
 
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = resolvedMime
@@ -126,13 +147,34 @@ object DocumentShareManager {
             var primaryClip: ClipData? = null
 
             for ((index, uriStr) in uriStrings.withIndex()) {
-                val resolvedUri = resolveShareableUri(context, uriStr)
-                shareUris.add(resolvedUri)
+                val resolvedMime = resolveMimeType(uriStr)
+                val targetUri: Uri = if (resolvedMime == "application/pdf") {
+                    try {
+                        val brandedFile = runBlocking(Dispatchers.IO) {
+                            PdfBrandingManager.createBrandedPdfCopy(context, uriStr, "Document_${index + 1}")
+                        }
+                        if (brandedFile != null && brandedFile.exists()) {
+                            FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                brandedFile
+                            )
+                        } else {
+                            resolveShareableUri(context, uriStr)
+                        }
+                    } catch (_: Exception) {
+                        resolveShareableUri(context, uriStr)
+                    }
+                } else {
+                    resolveShareableUri(context, uriStr)
+                }
+
+                shareUris.add(targetUri)
                 val itemLabel = "Document_${index + 1}"
                 if (primaryClip == null) {
-                    primaryClip = ClipData.newRawUri(itemLabel, resolvedUri)
+                    primaryClip = ClipData.newRawUri(itemLabel, targetUri)
                 } else {
-                    primaryClip.addItem(ClipData.Item(resolvedUri))
+                    primaryClip.addItem(ClipData.Item(targetUri))
                 }
             }
 
@@ -157,8 +199,27 @@ object DocumentShareManager {
         mimeType: String
     ): Result<Unit> {
         return runCatching {
-            val viewUri = resolveShareableUri(context, uriString)
             val resolvedMime = resolveMimeType(uriString, mimeType)
+            val viewUri: Uri = if (resolvedMime == "application/pdf") {
+                try {
+                    val brandedFile = runBlocking(Dispatchers.IO) {
+                        PdfBrandingManager.createBrandedPdfCopy(context, uriString, "Document")
+                    }
+                    if (brandedFile != null && brandedFile.exists()) {
+                        FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            brandedFile
+                        )
+                    } else {
+                        resolveShareableUri(context, uriString)
+                    }
+                } catch (_: Exception) {
+                    resolveShareableUri(context, uriString)
+                }
+            } else {
+                resolveShareableUri(context, uriString)
+            }
 
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(viewUri, resolvedMime)

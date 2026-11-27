@@ -19,6 +19,15 @@ val localProperties = Properties().apply {
     }
 }
 val openRouterApiKey: String = localProperties.getProperty("OPENROUTER_API_KEY", "")
+val releaseStorePassword: String = localProperties.getProperty("ZENVORA_KEYSTORE_PASSWORD")
+    ?: System.getenv("ZENVORA_KEYSTORE_PASSWORD")
+    ?: ""
+val releaseKeyAlias: String = localProperties.getProperty("ZENVORA_KEY_ALIAS")
+    ?: System.getenv("ZENVORA_KEY_ALIAS")
+    ?: "zenvora-upload-key"
+val releaseKeyPassword: String = localProperties.getProperty("ZENVORA_KEY_PASSWORD")
+    ?: System.getenv("ZENVORA_KEY_PASSWORD")
+    ?: ""
 
 android {
     namespace = "com.zenvora.app"
@@ -28,8 +37,8 @@ android {
         applicationId = "com.xpeartz.zenvora"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.10"
+        versionCode = 12
+        versionName = "1.0.12"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -47,10 +56,13 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("${rootDir}/keystore/zenvora-release-key.jks")
-            storePassword = "zenvora123"
-            keyAlias = "zenvora-upload-key"
-            keyPassword = "zenvora123"
+            val keystoreFile = file("${rootDir}/keystore/zenvora-release-key.jks")
+            if (keystoreFile.exists() && releaseStorePassword.isNotBlank() && releaseKeyPassword.isNotBlank()) {
+                storeFile = keystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -62,11 +74,17 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
         debug {
             isDebuggable = true
-            signingConfig = signingConfigs.getByName("release")
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
     }
 
@@ -142,6 +160,10 @@ dependencies {
 
     // AndroidX Browser (Custom Tabs for verified legal and website links)
     implementation(libs.androidx.browser)
+
+    // Haze (Real-time GPU Frosted Glassmorphism Blur)
+    implementation(libs.haze)
+    implementation(libs.haze.materials)
 
     // CameraX (Smart In-App Document & Object Scanner)
     implementation(libs.androidx.camera.core)

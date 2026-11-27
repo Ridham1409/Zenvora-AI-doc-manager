@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -151,6 +152,7 @@ fun ScanReviewScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .displayCutoutPadding()
                 .navigationBarsPadding()
         ) {
             // 1. Top Bar
@@ -638,7 +640,14 @@ fun ScanReviewScreen(
     }
 
     // 6. Interactive 4-Corner Crop Dialog
-    val cropTargetBitmap = activePage?.baseBitmap ?: activeBitmap
+    val rawCropBase = activePage?.baseBitmap ?: activeBitmap
+    val cropTargetBitmap = remember(rawCropBase, activePage?.rotation, uiState.showCropDialog) {
+        if (uiState.showCropDialog && rawCropBase != null) {
+            val rot = activePage?.rotation ?: 0
+            if (rot % 360 != 0) ImageOrientationHelper.rotateBitmap(rawCropBase, rot.toFloat())
+            else rawCropBase
+        } else null
+    }
     if (uiState.showCropDialog && cropTargetBitmap != null) {
         InteractiveCropDialog(
             bitmap = cropTargetBitmap,

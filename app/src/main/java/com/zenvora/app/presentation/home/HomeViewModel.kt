@@ -15,9 +15,11 @@ import com.zenvora.app.data.local.db.entity.FolderEntity
 import com.zenvora.app.data.local.storage.DocumentImporter
 import com.zenvora.app.data.scan.DocumentScanManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -47,6 +49,7 @@ data class HomeUiState(
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val documentDao: DocumentDao,
     private val categoryDao: CategoryDao,
     private val folderDao: FolderDao,
@@ -56,10 +59,25 @@ class HomeViewModel @Inject constructor(
     private val savedChecklistManager: com.zenvora.app.data.ai.SavedChecklistManager,
     private val recycleBinManager: com.zenvora.app.data.local.storage.RecycleBinManager,
     private val hiddenVaultManager: com.zenvora.app.data.local.storage.HiddenVaultManager,
+    private val reminderDao: com.zenvora.app.data.local.db.dao.DocumentReminderDao,
     private val dispatchers: DispatcherProvider
 ) : ViewModel() {
 
+    private val homePrefs = appContext.getSharedPreferences("zenvora_home_prefs", Context.MODE_PRIVATE)
+    private val _dismissedUnfiledDocIds = MutableStateFlow(
+        homePrefs.getStringSet("dismissed_unfiled_ids", emptySet()) ?: emptySet()
+    )
+    val dismissedUnfiledDocIds: StateFlow<Set<String>> = _dismissedUnfiledDocIds.asStateFlow()
+
     val savedChecklists = savedChecklistManager.savedChecklists
+    val pinnedReminders: StateFlow<List<com.zenvora.app.data.local.db.entity.DocumentReminderEntity>> =
+        reminderDao.getPinnedReminders()
+            .flowOn(dispatchers.io)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val activeReminders: StateFlow<List<com.zenvora.app.data.local.db.entity.DocumentReminderEntity>> =
+        reminderDao.getActiveReminders()
+            .flowOn(dispatchers.io)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val recycleBinManagerInstance = recycleBinManager
     val savedChecklistManagerInstance = savedChecklistManager
     val hiddenVaultManagerInstance = hiddenVaultManager
@@ -97,6 +115,22 @@ class HomeViewModel @Inject constructor(
 
     fun toggleChecklistItem(checklistId: String, itemIndex: Int) {
         savedChecklistManager.toggleItem(checklistId, itemIndex)
+    }
+
+    fun setChecklistExpanded(id: String, expanded: Boolean) {
+        savedChecklistManager.setExpanded(id, expanded)
+    }
+
+    fun unpinReminderFromHome(id: String) {
+        viewModelScope.launch(dispatchers.io) {
+            reminderDao.setPinnedToHome(id, false)
+        }
+    }
+
+    fun unpinUnfiledDocFromHome(docId: String) {
+        val next = (_dismissedUnfiledDocIds.value + docId).toSet()
+        _dismissedUnfiledDocIds.value = next
+        homePrefs.edit().putStringSet("dismissed_unfiled_ids", next).apply()
     }
 
     fun moveToRecycleBin(document: DocumentEntity) {

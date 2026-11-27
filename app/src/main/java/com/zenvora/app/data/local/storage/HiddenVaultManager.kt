@@ -52,7 +52,9 @@ class HiddenVaultManager @Inject constructor(
     private fun loadFromDisk() {
         try {
             if (!vaultFile.exists()) return
-            val jsonStr = vaultFile.readText()
+            val rawDiskText = vaultFile.readText()
+            if (rawDiskText.isBlank()) return
+            val jsonStr = com.zenvora.app.core.security.VaultCryptoHelper.decryptOrLegacyPlaintext(rawDiskText)
             if (jsonStr.isBlank()) return
             val arr = JSONArray(jsonStr)
             val list = mutableListOf<VaultDocument>()
@@ -99,7 +101,9 @@ class HiddenVaultManager @Inject constructor(
                 }
                 arr.put(obj)
             }
-            vaultFile.writeText(arr.toString())
+            vaultFile.writeText(
+                com.zenvora.app.core.security.VaultCryptoHelper.encrypt(arr.toString())
+            )
         } catch (e: Exception) {
             e.printStackTrace()
         }

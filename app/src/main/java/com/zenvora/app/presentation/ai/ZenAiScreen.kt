@@ -106,6 +106,14 @@ fun ZenAiScreen(
     val colors = ZenvoraTheme.colors
     val listState = rememberLazyListState()
     val keyboardController = LocalSoftwareKeyboardController.current
+    val isOnline = remember(context) {
+        try {
+            val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val net = cm?.activeNetwork
+            val caps = cm?.getNetworkCapabilities(net)
+            caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: Exception) { true }
+    }
 
     var showAddDocDialog by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
@@ -244,6 +252,26 @@ fun ZenAiScreen(
                     containerColor = Color.Transparent
                 )
             )
+
+            if (!isOnline) {
+                Surface(
+                    color = Color(0xFF0E9F6E).copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, Color(0xFF0E9F6E).copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "🛡️ Offline Mode: On-Device Local OCR active. Your documents are processed privately with zero cloud dependency.",
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF0E9F6E),
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
 
             // Message Stream
             LazyColumn(

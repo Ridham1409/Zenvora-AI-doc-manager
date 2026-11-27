@@ -5,11 +5,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import java.net.HttpURLConnection
+import java.net.URL
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -48,18 +52,51 @@ class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
 
         val buttonText = remoteMessage.data["buttonText"]
         val targetUrl = remoteMessage.data["targetUrl"] ?: remoteMessage.data["actionUrl"]
+        val imageUrl = remoteMessage.data["imageUrl"]?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.notification?.imageUrl?.toString()?.takeIf { it.isNotBlank() }
+        val bannerStyle = remoteMessage.data["bannerStyle"]?.takeIf { it.isNotBlank() }
+            ?: if (!imageUrl.isNullOrBlank()) "banner" else "standard"
 
         NotificationCenter.initialize(applicationContext)
-        NotificationCenter.addNotification(title, body)
+        NotificationCenter.addNotification(
+            title = title,
+            message = body,
+            type = remoteMessage.data["actionType"] ?: "general",
+            buttonText = buttonText,
+            targetUrl = targetUrl,
+            imageUrl = imageUrl,
+            bannerStyle = bannerStyle
+        )
 
-        showSystemNotification(title, body, buttonText, targetUrl)
+        showSystemNotification(title, body, buttonText, targetUrl, imageUrl, bannerStyle)
+    }
+
+    private fun downloadNotificationBitmap(imageUrl: String?): Bitmap? {
+        if (imageUrl.isNullOrBlank() || !imageUrl.startsWith("https://")) return null
+        return try {
+            val conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 3500
+                readTimeout = 4500
+                doInput = true
+                connect()
+            }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            } else null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun showSystemNotification(
         title: String,
         body: String,
         buttonText: String? = null,
-        targetUrl: String? = null
+        targetUrl: String? = null,
+        imageUrl: String? = null,
+        bannerStyle: String = "standard"
     ) {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -79,11 +116,27 @@ class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
         val channelId = CHANNEL_ID
         val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
+        val bitmap = downloadNotificationBitmap(imageUrl)
+
         val notificationBuilder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setStyle(
+                if (bitmap != null) {
+                    NotificationCompat.BigPictureStyle()
+                        .bigPicture(bitmap)
+                        .setBigContentTitle(title)
+                        .setSummaryText(body)
+                } else {
+                    NotificationCompat.BigTextStyle().bigText(body)
+                }
+            )
+            .apply {
+                if (bitmap != null && bannerStyle != "banner") {
+                    setLargeIcon(bitmap)
+                }
+            }
             .setAutoCancel(true)
             .setSound(defaultSoundUri)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -92,7 +145,9 @@ class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
 
         // Add custom interactive action button if configured by Admin
         if (!buttonText.isNullOrBlank()) {
-            val actionIntent = if (!targetUrl.isNullOrBlank() && (targetUrl.startsWith("http://") || targetUrl.startsWith("https://"))) {
+            val isSafeExternal = com.zenvora.app.core.security.UriSecurityValidator.isSafeActionUrl(targetUrl) &&
+                (targetUrl?.startsWith("https://") == true || targetUrl?.startsWith("market://") == true)
+            val actionIntent = if (isSafeExternal && !targetUrl.isNullOrBlank()) {
                 Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -100,7 +155,7 @@ class ZenvoraFirebaseMessagingService : FirebaseMessagingService() {
                 Intent(this, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra("OPEN_FROM_NOTIFICATION", true)
-                    if (!targetUrl.isNullOrBlank()) {
+                    if (com.zenvora.app.core.security.UriSecurityValidator.isSafeActionUrl(targetUrl) && !targetUrl.isNullOrBlank()) {
                         putExtra("TARGET_URL", targetUrl)
                     }
                 }

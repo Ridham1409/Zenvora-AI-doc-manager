@@ -7,10 +7,13 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zenvora.app.core.reminder.DocumentExpiryReminderScheduler
 import com.zenvora.app.core.util.DispatcherProvider
 import com.zenvora.app.core.util.DocumentShareManager
 import com.zenvora.app.data.local.db.dao.DocumentDao
+import com.zenvora.app.data.local.db.dao.DocumentReminderDao
 import com.zenvora.app.data.local.db.entity.DocumentEntity
+import com.zenvora.app.data.local.db.entity.DocumentReminderEntity
 import com.zenvora.app.data.local.pdf.PdfPageEngine
 import com.zenvora.app.data.local.pdf.PdfPageInfo
 import com.zenvora.app.data.local.storage.DocumentFileResolution
@@ -57,6 +60,7 @@ data class PdfPageGalleryUiState(
 @HiltViewModel
 class PdfPageGalleryViewModel @Inject constructor(
     private val documentDao: DocumentDao,
+    private val documentReminderDao: DocumentReminderDao,
     private val storageManager: DocumentStorageManager,
     private val pdfPageEngine: PdfPageEngine,
     private val dispatchers: DispatcherProvider,
@@ -154,8 +158,11 @@ class PdfPageGalleryViewModel @Inject constructor(
             if (isImage) {
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.absolutePath, options)
-                val imgW = if (options.outWidth > 0) options.outWidth else 1080
-                val imgH = if (options.outHeight > 0) options.outHeight else 1920
+                val rotation = com.zenvora.app.core.util.ImageOrientationHelper.getExifRotationDegrees(file)
+                val rawW = if (options.outWidth > 0) options.outWidth else 1080
+                val rawH = if (options.outHeight > 0) options.outHeight else 1920
+                val imgW = if (rotation == 90 || rotation == 270) rawH else rawW
+                val imgH = if (rotation == 90 || rotation == 270) rawW else rawH
                 val aspect = imgW.toFloat() / imgH.toFloat().coerceAtLeast(1f)
                 val singlePage = PdfPageInfo(
                     index = 0,
@@ -229,27 +236,7 @@ class PdfPageGalleryViewModel @Inject constructor(
     }
 
     private fun decodeImageBitmap(file: File, targetWidth: Int): Bitmap? {
-        return try {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, options)
-            val origW = options.outWidth
-            if (origW <= 0) return null
-
-            var inSampleSize = 1
-            if (origW > targetWidth) {
-                while ((origW / (inSampleSize * 2)) >= targetWidth) {
-                    inSampleSize *= 2
-                }
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply {
-                this.inSampleSize = inSampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
-        } catch (_: Exception) {
-            null
-        }
+        return com.zenvora.app.core.util.ImageOrientationHelper.decodeOrientedBitmap(file, targetWidth)
     }
 
     fun convertImageToPdf(context: Context, onComplete: (String) -> Unit) {
@@ -727,5 +714,27 @@ class PdfPageGalleryViewModel @Inject constructor(
 
     fun clearFeedback() {
         _uiState.value = _uiState.value.copy(userFeedbackMessage = null)
+    }
+
+    fun scheduleExpiryReminder(
+        context: Context,
+        reminderType: String,
+        expiryTimestamp: Long
+    ) {
+        val doc = _uiState.value.document ?: return
+        viewModelScope.launch(dispatchers.io) {
+            val reminder = DocumentReminderEntity(
+                id = java.util.UUID.randomUUID().toString(),
+                documentId = doc.id,
+                documentTitle = doc.displayName,
+                reminderType = reminderType,
+                expiryTimestamp = expiryTimestamp
+            )
+            documentReminderDao.insertOrUpdate(reminder)
+            DocumentExpiryReminderScheduler.scheduleReminder(context, reminder)
+            withContext(dispatchers.main) {
+                _uiState.value = _uiState.value.copy(userFeedbackMessage = "Offline expiry alert scheduled!")
+            }
+        }
     }
 }

@@ -167,9 +167,24 @@ sealed class Screen(
         title = "Notifications"
     )
 
+    data object Reminders : Screen(
+        route = "reminders",
+        title = "My Reminders"
+    )
+
+    data object Checklists : Screen(
+        route = "checklists",
+        title = "My Checklists"
+    )
+
     data object PrivateVault : Screen(
         route = "private_vault",
         title = "Private Vault"
+    )
+
+    data object RecycleBin : Screen(
+        route = "recycle_bin",
+        title = "Recycle Bin"
     )
 
     companion object {

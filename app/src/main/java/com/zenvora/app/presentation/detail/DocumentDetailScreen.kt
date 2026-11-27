@@ -42,11 +42,13 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -107,6 +109,7 @@ fun DocumentDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenPdfViewer: (String) -> Unit,
     onOpenPdfEditor: (String) -> Unit = {},
+    onNavigateToSignIn: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DocumentDetailViewModel = hiltViewModel()
 ) {
@@ -119,6 +122,8 @@ fun DocumentDetailScreen(
     var showCategoryDialog by remember { mutableStateOf(false) }
     var showImageViewer by remember { mutableStateOf(false) }
     var showOcrDialog by remember { mutableStateOf(false) }
+    var showExpiryDialog by remember { mutableStateOf(false) }
+    var showExpiryGuestDialog by remember { mutableStateOf(false) }
 
     val doc = state.document
 
@@ -486,6 +491,119 @@ fun DocumentDetailScreen(
                     }
 
 
+                    // EXPIRY & RENEWAL REMINDER PANEL (100% Offline)
+                    item {
+                        ZenvoraGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Alarm,
+                                            contentDescription = null,
+                                            tint = PrimaryAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "Expiry & Renewal Alert",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            val isGuest = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                                            if (isGuest) {
+                                                showExpiryGuestDialog = true
+                                            } else {
+                                                showExpiryDialog = true
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (state.activeReminders.isEmpty()) "+ Set Reminder" else "+ Add Another",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryAccent
+                                        )
+                                    }
+                                }
+
+                                if (state.activeReminders.isEmpty()) {
+                                    Text(
+                                        text = "Set 100% offline alerts for Driving License, PUC, Insurance, or Passport renewals (notifies 7d, 3d & on expiry).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    state.activeReminders.forEach { reminder ->
+                                        val daysLeft = ((reminder.expiryTimestamp - System.currentTimeMillis()) / (24L * 60L * 60L * 1000L)).toInt()
+                                        val statusColor = when {
+                                            daysLeft <= 3 -> StatusError
+                                            daysLeft <= 15 -> Color(0xFFF59E0B)
+                                            else -> StatusSuccess
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(statusColor.copy(alpha = 0.1f))
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${reminder.reminderType.replace("_", " ")} • ${Formatters.formatFullDate(reminder.expiryTimestamp)}",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = when {
+                                                        daysLeft < 0 -> "Expired ${-daysLeft} day(s) ago"
+                                                        daysLeft == 0 -> "Expires today"
+                                                        else -> "Expires in $daysLeft day(s)"
+                                                    },
+                                                    fontSize = 11.sp,
+                                                    color = statusColor,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { viewModel.cancelExpiryReminder(context, reminder.id) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Cancel reminder",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // DANGER ZONE (Delete)
                     item {
                         OutlinedButton(
@@ -747,6 +865,29 @@ fun DocumentDetailScreen(
                     }
                 )
             }
+
+            if (showExpiryDialog) {
+                ExpiryReminderDialog(
+                    documentTitle = doc.displayName,
+                    onDismissRequest = { showExpiryDialog = false },
+                    onScheduleReminder = { type, ts ->
+                        viewModel.scheduleExpiryReminder(context, type, ts)
+                    }
+                )
+            }
+
+            if (showExpiryGuestDialog) {
+                com.zenvora.app.presentation.auth.QuickLoginDialog(
+                    title = "Unlock Expiry Reminders",
+                    subtitle = "Sign in free with Google or Phone to schedule automated offline renewal reminders for your important documents.",
+                    featureIcon = Icons.Default.Alarm,
+                    onSignInClick = {
+                        showExpiryGuestDialog = false
+                        onNavigateToSignIn()
+                    },
+                    onDismissRequest = { showExpiryGuestDialog = false }
+                )
+            }
         }
     }
 }
@@ -810,6 +951,7 @@ private fun ImageViewerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color.Black.copy(alpha = 0.65f))
+                    .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .align(Alignment.TopCenter),
                 verticalAlignment = Alignment.CenterVertically

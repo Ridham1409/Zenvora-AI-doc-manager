@@ -27,9 +27,7 @@ object ZenvoraTheme {
         get() = LocalZenvoraColors.current
 }
 
-// ==========================================
 // DARK COLOR SCHEME (DESIGN.md)
-// ==========================================
 internal val DarkColorScheme = darkColorScheme(
     primary = PrimaryAccent,                 // #2D5FD8
     onPrimary = Color.White,
@@ -68,9 +66,7 @@ internal val DarkColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6)
 )
 
-// ==========================================
 // LIGHT COLOR SCHEME (DESIGN.md)
-// ==========================================
 internal val LightColorScheme = lightColorScheme(
     primary = PrimaryAccent,                 // #2D5FD8 (Royal Blue)
     onPrimary = Color.White,

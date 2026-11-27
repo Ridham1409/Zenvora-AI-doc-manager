@@ -6,14 +6,18 @@ import com.zenvora.app.core.notification.NotificationCenter
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +54,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BusinessCenter
 import androidx.compose.material.icons.filled.Check
@@ -58,6 +65,8 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.History
@@ -68,6 +77,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
@@ -87,9 +97,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import com.zenvora.app.data.ai.SavedChecklist
 import com.zenvora.app.data.ai.SavedChecklistItem
 import com.zenvora.app.core.monetization.AdMobInterstitialManager
@@ -126,6 +139,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zenvora.app.core.ai.AiCreditManager
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
+import com.zenvora.app.core.designsystem.component.bouncyClick
+import com.zenvora.app.data.local.db.entity.DocumentReminderEntity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.zenvora.app.core.designsystem.component.ZenvoraBrandLogo
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.component.ZenvoraElevationLevel
@@ -145,6 +163,7 @@ import com.zenvora.app.core.util.PdfThumbnailHelper
 import com.zenvora.app.data.local.db.entity.DocumentEntity
 import com.zenvora.app.core.monetization.ZenvoraAdBanner
 import com.zenvora.app.presentation.ai.ZenAiChatSheet
+import com.zenvora.app.presentation.auth.QuickLoginDialog
 import com.zenvora.app.presentation.ai.ZenAiFloatingButton
 import com.zenvora.app.presentation.scan.CompleteScannerSheet
 import java.util.Calendar
@@ -187,19 +206,27 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onOpenChecklists: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
     onOpenRecycleBin: () -> Unit = {},
     onOpenHiddenVault: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
+    isGuestMode: Boolean = false,
+    onNavigateToSignIn: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
     val savedChecklists by viewModel.savedChecklists.collectAsState()
+    val pinnedReminders by viewModel.pinnedReminders.collectAsState()
+    val dismissedUnfiledIds by viewModel.dismissedUnfiledDocIds.collectAsState()
     val context = LocalContext.current
     val colors = ZenvoraTheme.colors
     val isDark = colors.isDark
 
     var showZenAiSheet by remember { mutableStateOf(false) }
+    var showQuickLoginDialog by remember { mutableStateOf(false) }
+    var quickLoginTitle by remember { mutableStateOf("Login to Unlock") }
+    var quickLoginSubtitle by remember { mutableStateOf("Create a free account in seconds to unlock full features.") }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showDefaultPdfDialog by remember { mutableStateOf(com.zenvora.app.core.telemetry.UserTelemetryManager.shouldShowDailyDefaultPdfPrompt(context)) }
     val unreadNotifsCount by NotificationCenter.unreadCount.collectAsState()
@@ -241,8 +268,16 @@ fun HomeScreen(
     var documentToRename by remember { mutableStateOf<DocumentEntity?>(null) }
     var renameText by remember { mutableStateOf("") }
 
-    val pendingChecklists = remember(savedChecklists) {
-        savedChecklists.filter { !it.isDismissedFromHome && it.items.any { item -> !item.isPresent } }
+    val pinnedChecklists = remember(savedChecklists) {
+        savedChecklists.filter { it.isPinnedToHome }
+    }
+    val visibleUnfiledDocs = remember(state.unfiledDocuments, dismissedUnfiledIds) {
+        state.unfiledDocuments.filterNot { dismissedUnfiledIds.contains(it.id) }
+    }
+
+    BackHandler(enabled = isSearchActive || state.searchQuery.isNotBlank()) {
+        isSearchActive = false
+        viewModel.onSearchQueryChanged("")
     }
     val folderCoverPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -387,8 +422,16 @@ fun HomeScreen(
                                 .combinedClickable(
                                     onClick = { /* normal tap */ },
                                     onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onOpenHiddenVault()
+                                        if (com.zenvora.app.core.util.HapticPreferenceManager.globalHapticEnabled) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                        if (isGuestMode) {
+                                            quickLoginTitle = "Unlock Secret Vault"
+                                            quickLoginSubtitle = "The Secret Vault encrypts your private files with biometric lock. Sign in free to protect your confidential files."
+                                            showQuickLoginDialog = true
+                                        } else {
+                                            onOpenHiddenVault()
+                                        }
                                     }
                                 )
                         ) {
@@ -529,6 +572,72 @@ fun HomeScreen(
                     }
                 }
 
+                // Guest Mode Soft Banner
+                if (isGuestMode) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .clickable { onNavigateToSignIn() },
+                        shape = RoundedCornerShape(16.dp),
+                        color = PrimaryAccent.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, PrimaryAccent.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(PrimaryAccent.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "Guest Mode Active",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = "Tap to sign in & unlock Xpeartz AI, Vault & Compressor",
+                                        fontSize = 11.5.sp,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20))
+                                    .background(PrimaryAccent)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "Sign In",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // SEARCH BAR (Fixed directly under top bar buttons when active or query present)
                 if (isSearchActive || state.searchQuery.isNotBlank()) {
                     Box(
@@ -628,7 +737,15 @@ fun HomeScreen(
                                                      DocumentActionHelper.saveToStorage(context, doc.uriString, doc.displayName, doc.mimeType)
                                                  }
                                              },
-                                             onResize = { docToResize = doc },
+                                             onResize = {
+                                                 if (isGuestMode) {
+                                                     quickLoginTitle = "Unlock Document Compressor"
+                                                     quickLoginSubtitle = "Precision target-KB compression requires a free account."
+                                                     showQuickLoginDialog = true
+                                                 } else {
+                                                     docToResize = doc
+                                                 }
+                                             },
                                              onMoveToFolder = { documentToMove = doc },
                                              onRename = {
                                                  documentToRename = doc
@@ -659,90 +776,296 @@ fun HomeScreen(
 
                 // Default PDF prompt handled via modal popup DefaultPdfViewerDialog below
 
-                // 1. YOUR CHECKLISTS (Placed at the very TOP as requested)
-                if (pendingChecklists.isNotEmpty()) {
+                // 1. COLLAPSIBLE UNIFIED HOME CHECKLISTS & REMINDERS HUB (Locked for Guest Mode)
+                val visiblePinnedChecklists = if (isGuestMode) emptyList() else pinnedChecklists
+                val visiblePinnedReminders = if (isGuestMode) emptyList() else pinnedReminders
+                val hasPinnedChecklists = visiblePinnedChecklists.isNotEmpty()
+                val hasPinnedReminders = visiblePinnedReminders.isNotEmpty()
+                if (hasPinnedChecklists || hasPinnedReminders) {
                     item {
+                        var selectedTrackTab by rememberSaveable { mutableIntStateOf(0) }
+                        var isHubExpanded by rememberSaveable { mutableStateOf(false) }
+                        val effectiveTab = when {
+                            hasPinnedChecklists && hasPinnedReminders -> selectedTrackTab
+                            hasPinnedChecklists -> 0
+                            else -> 1
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            if (hasPinnedChecklists && hasPinnedReminders) {
+                                // Both Pinned Checklists & Pinned Reminders exist -> Collapsible Toggle Header
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "Your Checklists",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 18.sp
-                                        ),
-                                        color = colors.textPrimary
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(ShapePill)
-                                            .background(PrimaryAccent.copy(alpha = 0.12f))
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isDark) Color(0x33FFFFFF) else Color(0xFFEAF1FC),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isDark) Color(0x38FFFFFF) else Color(0x283B82F6)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(3.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            listOf(
+                                                "Checklists (${visiblePinnedChecklists.size})" to Icons.Default.Checklist,
+                                                "Reminders (${visiblePinnedReminders.size})" to Icons.Default.Alarm
+                                            ).forEachIndexed { idx, (label, icon) ->
+                                                val isSelected = isHubExpanded && effectiveTab == idx
+                                                Surface(
+                                                    shape = RoundedCornerShape(11.dp),
+                                                    color = if (isSelected) PrimaryAccent else Color.Transparent,
+                                                    modifier = Modifier.bouncyClick(scaleDown = 0.96f) {
+                                                        if (isHubExpanded && selectedTrackTab == idx) {
+                                                            isHubExpanded = false
+                                                        } else {
+                                                            selectedTrackTab = idx
+                                                            isHubExpanded = true
+                                                        }
+                                                    }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = icon,
+                                                            contentDescription = null,
+                                                            tint = if (isSelected) Color.White else colors.textSecondary,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                        Text(
+                                                            text = label,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (isSelected) Color.White else colors.textSecondary
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .bouncyClick { isHubExpanded = !isHubExpanded },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isHubExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                    contentDescription = if (isHubExpanded) "Collapse" else "Expand",
+                                                    tint = colors.textSecondary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    TextButton(
+                                        onClick = {
+                                            if (effectiveTab == 0) onOpenChecklists() else onOpenReminders()
+                                        }
                                     ) {
                                         Text(
-                                            text = "${pendingChecklists.size}",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.sp
-                                            ),
+                                            text = "View All",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                             color = PrimaryAccent
                                         )
                                     }
                                 }
-
-                                TextButton(onClick = onOpenChecklists) {
-                                    Text(
-                                        text = "View All",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = PrimaryAccent
-                                    )
+                            } else if (hasPinnedChecklists) {
+                                // Only Pinned Checklists exist -> Single Collapsible Header
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .bouncyClick(scaleDown = 0.98f) { isHubExpanded = !isHubExpanded }
+                                        .padding(vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Checklist,
+                                            contentDescription = null,
+                                            tint = PrimaryAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "Pinned Checklists",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 17.sp
+                                            ),
+                                            color = colors.textPrimary
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(ShapePill)
+                                                .background(PrimaryAccent.copy(alpha = 0.14f))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "${visiblePinnedChecklists.size}",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                ),
+                                                color = PrimaryAccent
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = if (isHubExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    TextButton(onClick = onOpenChecklists) {
+                                        Text(
+                                            text = "View All",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = PrimaryAccent
+                                        )
+                                    }
+                                }
+                            } else {
+                                // Only Pinned Reminders exist -> Single Collapsible Header
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .bouncyClick(scaleDown = 0.98f) { isHubExpanded = !isHubExpanded }
+                                        .padding(vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Alarm,
+                                            contentDescription = null,
+                                            tint = PrimaryAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "Pinned Reminders",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 17.sp
+                                            ),
+                                            color = colors.textPrimary
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(ShapePill)
+                                                .background(PrimaryAccent.copy(alpha = 0.14f))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "${visiblePinnedReminders.size}",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                ),
+                                                color = PrimaryAccent
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = if (isHubExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    TextButton(onClick = onOpenReminders) {
+                                        Text(
+                                            text = "View All",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = PrimaryAccent
+                                        )
+                                    }
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            AnimatedVisibility(visible = isHubExpanded) {
+                                Column(modifier = Modifier.padding(top = 8.dp)) {
+                                    AnimatedContent(
+                                        targetState = effectiveTab,
+                                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                        label = "homeTrackSwitch"
+                                    ) { tab ->
+                                        if (tab == 0) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                visiblePinnedChecklists.forEach { checklist ->
+                                                    SwipeToUnpinContainer(
+                                                        onUnpin = { viewModel.dismissChecklistFromHome(checklist.id) }
+                                                    ) {
+                                                        SavedChecklistHomeCard(
+                                                            checklist = checklist,
+                                                            onToggleExpand = {
+                                                                viewModel.setChecklistExpanded(checklist.id, !checklist.isExpanded)
+                                                            },
+                                                            onDelete = {
+                                                                viewModel.dismissChecklistFromHome(checklist.id)
+                                                            },
+                                                            onToggleItem = { itemIndex ->
+                                                                val wasAllCheckedBefore = checklist.items.isNotEmpty() && checklist.items.all { it.isPresent }
+                                                                viewModel.toggleChecklistItem(checklist.id, itemIndex)
 
-                            pendingChecklists.forEach { checklist ->
-                                SavedChecklistHomeCard(
-                                    checklist = checklist,
-                                    onDelete = {
-                                        viewModel.dismissChecklistFromHome(checklist.id)
-                                        Toast.makeText(context, "Moved to My Checklists in drawer menu", Toast.LENGTH_SHORT).show()
-                                    },
-                                    onToggleItem = { itemIndex ->
-                                        val wasAllCheckedBefore = checklist.items.isNotEmpty() && checklist.items.all { it.isPresent }
-                                        viewModel.toggleChecklistItem(checklist.id, itemIndex)
+                                                                val activity = context as? Activity
+                                                                AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "checklist_item_toggled")
 
-                                        val activity = context as? Activity
-                                        AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "checklist_item_toggled")
+                                                                val willBeComplete = !wasAllCheckedBefore && checklist.items.mapIndexed { idx, itm ->
+                                                                    if (idx == itemIndex) !itm.isPresent else itm.isPresent
+                                                                }.all { it }
 
-                                        val willBeComplete = !wasAllCheckedBefore && checklist.items.mapIndexed { idx, itm ->
-                                            if (idx == itemIndex) !itm.isPresent else itm.isPresent
-                                        }.all { it }
-
-                                        if (willBeComplete) {
-                                            showConfettiCelebration = true
-                                            Toast.makeText(context, "🎉 Checklist completed! Saved in My Checklists", Toast.LENGTH_SHORT).show()
-                                            scope.launch {
-                                                kotlinx.coroutines.delay(1800)
-                                                viewModel.dismissChecklistFromHome(checklist.id)
+                                                                if (willBeComplete) {
+                                                                    showConfettiCelebration = true
+                                                                }
+                                                            },
+                                                            onNavigateToDetail = onNavigateToDetail,
+                                                            onOpenPdfViewer = onOpenPdfViewer
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                visiblePinnedReminders.take(5).forEach { rem ->
+                                                    SwipeToUnpinContainer(
+                                                        onUnpin = { viewModel.unpinReminderFromHome(rem.id) }
+                                                    ) {
+                                                        HomeReminderCompactCard(
+                                                            reminder = rem,
+                                                            onClick = {
+                                                                if (!rem.documentId.isNullOrBlank()) {
+                                                                    onNavigateToDetail(rem.documentId)
+                                                                } else {
+                                                                    onOpenReminders()
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
-                                    },
-                                    onNavigateToDetail = onNavigateToDetail,
-                                    onOpenPdfViewer = onOpenPdfViewer
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -1020,15 +1343,15 @@ fun HomeScreen(
                     }
                 }
 
-                // 6. UNFILED DOCUMENTS SECTION (Conditional: shown when unfiled exist or temporarily on completion)
-                if (state.unfiledDocuments.isNotEmpty() || state.showAllOrganizedBanner) {
+                // 6. UNFILED DOCUMENTS SECTION (Conditional: shown when non-unpinned unfiled exist or temporarily on completion)
+                if (visibleUnfiledDocs.isNotEmpty() || state.showAllOrganizedBanner) {
                     item {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
-                            if (state.unfiledDocuments.isNotEmpty()) {
+                            if (visibleUnfiledDocs.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1053,7 +1376,7 @@ fun HomeScreen(
                                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                text = "${state.unfiledDocuments.size}",
+                                                text = "${visibleUnfiledDocs.size}",
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 11.sp
@@ -1077,50 +1400,62 @@ fun HomeScreen(
                                 Spacer(modifier = Modifier.height(10.dp))
 
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    state.unfiledDocuments.take(5).forEach { doc ->
-                                        RecentDocumentRow(
-                                            document = doc,
-                                            onClick = {
-                                                onNavigateToDetail(doc.id)
-                                            },
-                                            onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
-                                            onPreviewPdf = {
-                                                if (onOpenPdfViewer != null) onOpenPdfViewer(doc.id) else onNavigateToDetail(doc.id)
-                                            },
-                                            onShare = { docToShareFormat = doc },
-                                            onConvert = { docToConvert = doc },
-                                            onSendEmail = {
-                                                DocumentActionHelper.sendEmail(context, doc.uriString, doc.mimeType, doc.displayName)
-                                            },
-                                            onPrint = {
-                                                DocumentActionHelper.printDocument(context, doc.uriString, doc.displayName)
-                                            },
-                                            onSaveToGallery = {
-                                                scope.launch {
-                                                    DocumentActionHelper.saveToGallery(context, doc.uriString, doc.displayName)
+                                    visibleUnfiledDocs.take(5).forEach { doc ->
+                                        SwipeToUnpinContainer(
+                                            onUnpin = { viewModel.unpinUnfiledDocFromHome(doc.id) }
+                                        ) {
+                                            RecentDocumentRow(
+                                                document = doc,
+                                                onClick = {
+                                                    onNavigateToDetail(doc.id)
+                                                },
+                                                onToggleFavorite = { viewModel.toggleFavorite(doc.id, doc.isFavorite) },
+                                                onPreviewPdf = {
+                                                    if (onOpenPdfViewer != null) onOpenPdfViewer(doc.id) else onNavigateToDetail(doc.id)
+                                                },
+                                                onShare = { docToShareFormat = doc },
+                                                onConvert = { docToConvert = doc },
+                                                onSendEmail = {
+                                                    DocumentActionHelper.sendEmail(context, doc.uriString, doc.mimeType, doc.displayName)
+                                                },
+                                                onPrint = {
+                                                    DocumentActionHelper.printDocument(context, doc.uriString, doc.displayName)
+                                                },
+                                                onSaveToGallery = {
+                                                    scope.launch {
+                                                        DocumentActionHelper.saveToGallery(context, doc.uriString, doc.displayName)
+                                                    }
+                                                },
+                                                onSaveToStorage = {
+                                                    scope.launch {
+                                                        DocumentActionHelper.saveToStorage(context, doc.uriString, doc.displayName, doc.mimeType)
+                                                    }
+                                                },
+                                                onResize = {
+                                                    if (isGuestMode) {
+                                                        quickLoginTitle = "Unlock Document Compressor"
+                                                        quickLoginSubtitle = "Precision target-KB compression requires a free account."
+                                                        showQuickLoginDialog = true
+                                                    } else {
+                                                        docToResize = doc
+                                                    }
+                                                },
+                                                onMoveToFolder = { documentToMove = doc },
+                                                onRename = {
+                                                    documentToRename = doc
+                                                    renameText = doc.displayName
+                                                },
+                                                onEdit = { onNavigateToDetail(doc.id) },
+                                                onHide = {
+                                                    viewModel.hideDocument(doc)
+                                                    Toast.makeText(context, "Hidden in Private Vault", Toast.LENGTH_SHORT).show()
+                                                },
+                                                onDelete = {
+                                                    viewModel.moveToRecycleBin(doc)
+                                                    Toast.makeText(context, "Moved to Recycle Bin", Toast.LENGTH_SHORT).show()
                                                 }
-                                            },
-                                            onSaveToStorage = {
-                                                scope.launch {
-                                                    DocumentActionHelper.saveToStorage(context, doc.uriString, doc.displayName, doc.mimeType)
-                                                }
-                                            },
-                                            onResize = { docToResize = doc },
-                                            onMoveToFolder = { documentToMove = doc },
-                                            onRename = {
-                                                documentToRename = doc
-                                                renameText = doc.displayName
-                                            },
-                                            onEdit = { onNavigateToDetail(doc.id) },
-                                            onHide = {
-                                                viewModel.hideDocument(doc)
-                                                Toast.makeText(context, "Hidden in Private Vault", Toast.LENGTH_SHORT).show()
-                                            },
-                                            onDelete = {
-                                                viewModel.moveToRecycleBin(doc)
-                                                Toast.makeText(context, "Moved to Recycle Bin", Toast.LENGTH_SHORT).show()
-                                            }
-                                        )
+                                            )
+                                        }
                                     }
                                 }
                             } else if (state.showAllOrganizedBanner) {
@@ -1585,6 +1920,18 @@ fun HomeScreen(
                         }
                     }
                 }
+            )
+        }
+
+        if (showQuickLoginDialog) {
+            QuickLoginDialog(
+                title = quickLoginTitle,
+                subtitle = quickLoginSubtitle,
+                onSignInClick = {
+                    showQuickLoginDialog = false
+                    onNavigateToSignIn()
+                },
+                onDismissRequest = { showQuickLoginDialog = false }
             )
         }
 
@@ -2493,10 +2840,11 @@ fun SavedChecklistHomeCard(
     onOpenPdfViewer: (String) -> Unit,
     onNavigateToDetail: (String) -> Unit,
     onDelete: () -> Unit,
+    onToggleExpand: () -> Unit = {},
     onToggleItem: (Int) -> Unit = {}
 ) {
     val colors = ZenvoraTheme.colors
-    var expanded by rememberSaveable(checklist.id) { mutableStateOf(false) }
+    val expanded = checklist.isExpanded
     val totalCount = checklist.items.size
     val attachedCount = checklist.items.count { it.isPresent }
     val progress = if (totalCount > 0) attachedCount.toFloat() / totalCount else 0f
@@ -2521,7 +2869,7 @@ fun SavedChecklistHomeCard(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { expanded = !expanded }
+                        .bouncyClick(scaleDown = 0.98f, onClick = onToggleExpand)
                         .padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2652,6 +3000,142 @@ fun SavedChecklistHomeCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToUnpinContainer(
+    onUnpin: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onUnpin()
+                true
+            } else {
+                false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFFEF4444).copy(alpha = 0.16f))
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Unpin",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFEF4444)
+                    )
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = "Swipe to unpin",
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        },
+        content = { content() }
+    )
+}
+
+@Composable
+private fun HomeReminderCompactCard(
+    reminder: DocumentReminderEntity,
+    onClick: () -> Unit
+) {
+    val colors = ZenvoraTheme.colors
+    val daysRemaining = ((reminder.expiryTimestamp - System.currentTimeMillis()) / (1000L * 60 * 60 * 24)).toInt()
+    val urgencyColor = when {
+        daysRemaining < 0 -> Color(0xFFEF4444)
+        daysRemaining <= 7 -> Color(0xFFF59E0B)
+        daysRemaining <= 30 -> Color(0xFF3B82F6)
+        else -> Color(0xFF10B981)
+    }
+    val urgencyLabel = when {
+        daysRemaining < 0 -> "Expired ${-daysRemaining}d ago"
+        daysRemaining == 0 -> "Expires today"
+        daysRemaining == 1 -> "Tomorrow"
+        else -> "In $daysRemaining days"
+    }
+    val dateStr = remember(reminder.expiryTimestamp) {
+        SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(reminder.expiryTimestamp))
+    }
+
+    ZenvoraCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        onClick = onClick,
+        level = ZenvoraElevationLevel.LEVEL_1
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(urgencyColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = null,
+                    tint = urgencyColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = reminder.documentTitle,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${reminder.reminderType} • Expires $dateStr",
+                    fontSize = 11.5.sp,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = urgencyColor.copy(alpha = 0.14f)
+            ) {
+                Text(
+                    text = urgencyLabel,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = urgencyColor,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
     }

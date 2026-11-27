@@ -2,15 +2,22 @@ package com.zenvora.app.presentation.tour
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -39,8 +46,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
@@ -70,22 +79,27 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenvora.app.core.designsystem.component.bouncyClick
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 
 enum class TourStep(val index: Int) {
     HOME_DASHBOARD(1),
-    ASK_WITH_AI(2),
-    HIDE_VAULT(3)
+    CHECKLISTS(2),
+    SMART_REMINDERS(3),
+    ASK_WITH_AI(4),
+    HIDE_VAULT(5)
 }
 
 /**
  * First-time interactive onboarding tour overlay for Zenvora.
  * Highlights:
- * 1. Home Screen (overview, smart categories, and folders)
- * 2. Ask with AI (offline document intelligence assistant)
- * 3. Hide Vault (long press Zenvora logo to open hidden vault)
+ * 1. Smart Document Hub
+ * 2. Smart Document Checklists (official portal guides & library matching)
+ * 3. Smart Expiry Reminders (AI date scan & milestone alerts)
+ * 4. Ask with AI (Xpeartz Assistant)
+ * 5. Secret Hide Vault (long press Zenvora logo)
  */
 @Composable
 fun OnboardingTourOverlay(
@@ -102,7 +116,9 @@ fun OnboardingTourOverlay(
         if (currentStep != TourStep.HOME_DASHBOARD) {
             currentStep = when (currentStep) {
                 TourStep.HIDE_VAULT -> TourStep.ASK_WITH_AI
-                TourStep.ASK_WITH_AI -> TourStep.HOME_DASHBOARD
+                TourStep.ASK_WITH_AI -> TourStep.SMART_REMINDERS
+                TourStep.SMART_REMINDERS -> TourStep.CHECKLISTS
+                TourStep.CHECKLISTS -> TourStep.HOME_DASHBOARD
                 TourStep.HOME_DASHBOARD -> TourStep.HOME_DASHBOARD
             }
         } else {
@@ -148,19 +164,33 @@ fun OnboardingTourOverlay(
         val statusBarTopPx = with(density) { statusBarTop.toPx() }
         val navBarBottomPx = with(density) { navBarBottom.toPx() }
 
-        // Compute Spotlight coordinates dynamically per step
-        val (targetCenter, targetRadiusPx, spotlightColor) = when (currentStep) {
+        // Compute Spotlight coordinates dynamically per step with spring motion transitions
+        val (desiredCenter, desiredRadiusPx, desiredColor) = when (currentStep) {
             TourStep.HOME_DASHBOARD -> {
                 Triple(
-                    Offset(screenWidthPx * 0.5f, screenHeightPx * 0.32f),
-                    with(density) { 92.dp.toPx() },
+                    Offset(screenWidthPx * 0.5f, screenHeightPx * 0.34f),
+                    with(density) { 94.dp.toPx() },
                     PrimaryAccent
+                )
+            }
+            TourStep.CHECKLISTS -> {
+                Triple(
+                    Offset(with(density) { 38.dp.toPx() }, statusBarTopPx + with(density) { 28.dp.toPx() }),
+                    with(density) { 36.dp.toPx() },
+                    Color(0xFF10B981) // Emerald green
+                )
+            }
+            TourStep.SMART_REMINDERS -> {
+                Triple(
+                    Offset(screenWidthPx - with(density) { 88.dp.toPx() }, statusBarTopPx + with(density) { 28.dp.toPx() }),
+                    with(density) { 36.dp.toPx() },
+                    Color(0xFFF59E0B) // Warm Amber
                 )
             }
             TourStep.ASK_WITH_AI -> {
                 Triple(
                     Offset(screenWidthPx * 0.70f, screenHeightPx - navBarBottomPx - with(density) { 34.dp.toPx() }),
-                    with(density) { 38.dp.toPx() },
+                    with(density) { 40.dp.toPx() },
                     Color(0xFF8B5CF6) // AI Violet
                 )
             }
@@ -168,10 +198,26 @@ fun OnboardingTourOverlay(
                 Triple(
                     Offset(with(density) { 136.dp.toPx() }, statusBarTopPx + with(density) { 28.dp.toPx() }),
                     with(density) { 54.dp.toPx() },
-                    Color(0xFF38BDF8) // Cyan / Blue glow
+                    Color(0xFF38BDF8) // Cyan glow
                 )
             }
         }
+
+        val targetCenter by animateOffsetAsState(
+            targetValue = desiredCenter,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+            label = "spotlightCenter"
+        )
+        val targetRadiusPx by animateFloatAsState(
+            targetValue = desiredRadiusPx,
+            animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+            label = "spotlightRadius"
+        )
+        val spotlightColor by animateColorAsState(
+            targetValue = desiredColor,
+            animationSpec = tween(durationMillis = 360),
+            label = "spotlightColor"
+        )
 
         // 1. Semi-transparent Scrim with Cutout Spotlight and Pulsating Rings
         Canvas(
@@ -223,15 +269,19 @@ fun OnboardingTourOverlay(
 
         // 2. Interactive Frosted Glass Explanatory Card
         val cardAlignment = when (currentStep) {
-            TourStep.HOME_DASHBOARD -> Alignment.BottomCenter
-            TourStep.ASK_WITH_AI -> Alignment.TopCenter
+            TourStep.HOME_DASHBOARD,
+            TourStep.CHECKLISTS,
+            TourStep.SMART_REMINDERS,
             TourStep.HIDE_VAULT -> Alignment.BottomCenter
+            TourStep.ASK_WITH_AI -> Alignment.TopCenter
         }
 
         val cardPaddingModifier = when (currentStep) {
-            TourStep.HOME_DASHBOARD -> Modifier.padding(bottom = navBarBottom + 100.dp, start = 20.dp, end = 20.dp)
-            TourStep.ASK_WITH_AI -> Modifier.padding(top = statusBarTop + 60.dp, start = 20.dp, end = 20.dp)
-            TourStep.HIDE_VAULT -> Modifier.padding(bottom = navBarBottom + 120.dp, start = 20.dp, end = 20.dp)
+            TourStep.HOME_DASHBOARD,
+            TourStep.CHECKLISTS,
+            TourStep.SMART_REMINDERS,
+            TourStep.HIDE_VAULT -> Modifier.padding(bottom = navBarBottom + 104.dp, start = 20.dp, end = 20.dp)
+            TourStep.ASK_WITH_AI -> Modifier.padding(top = statusBarTop + 64.dp, start = 20.dp, end = 20.dp)
         }
 
         Box(
@@ -243,8 +293,18 @@ fun OnboardingTourOverlay(
             AnimatedContent(
                 targetState = currentStep,
                 transitionSpec = {
-                    (fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 4 })
-                        .togetherWith(fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 4 })
+                    (fadeIn(tween(320)) +
+                        scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+                        ) +
+                        slideInVertically(
+                            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+                        ) { it / 5 })
+                        .togetherWith(
+                            fadeOut(tween(180)) +
+                                slideOutVertically(tween(180)) { -it / 6 }
+                        )
                 },
                 label = "tourCardTransition"
             ) { step ->
@@ -253,7 +313,9 @@ fun OnboardingTourOverlay(
                     isDark = isDark,
                     onNext = {
                         when (step) {
-                            TourStep.HOME_DASHBOARD -> currentStep = TourStep.ASK_WITH_AI
+                            TourStep.HOME_DASHBOARD -> currentStep = TourStep.CHECKLISTS
+                            TourStep.CHECKLISTS -> currentStep = TourStep.SMART_REMINDERS
+                            TourStep.SMART_REMINDERS -> currentStep = TourStep.ASK_WITH_AI
                             TourStep.ASK_WITH_AI -> currentStep = TourStep.HIDE_VAULT
                             TourStep.HIDE_VAULT -> onCompleteTour()
                         }
@@ -261,7 +323,9 @@ fun OnboardingTourOverlay(
                     onBack = {
                         when (step) {
                             TourStep.HIDE_VAULT -> currentStep = TourStep.ASK_WITH_AI
-                            TourStep.ASK_WITH_AI -> currentStep = TourStep.HOME_DASHBOARD
+                            TourStep.ASK_WITH_AI -> currentStep = TourStep.SMART_REMINDERS
+                            TourStep.SMART_REMINDERS -> currentStep = TourStep.CHECKLISTS
+                            TourStep.CHECKLISTS -> currentStep = TourStep.HOME_DASHBOARD
                             TourStep.HOME_DASHBOARD -> { /* first step */ }
                         }
                     },
@@ -280,28 +344,49 @@ private fun TourCardContent(
     onBack: () -> Unit,
     onSkip: () -> Unit
 ) {
-    val (stepBadge, stepTitle, stepDescription, stepIcon) = when (step) {
+    val (stepBadge, stepTitle, stepDescription, shortcutCue, stepIcon) = when (step) {
         TourStep.HOME_DASHBOARD -> {
             TourStepData(
-                badge = "1 OF 3 · HOME DASHBOARD",
-                title = "Smart Document Hub",
-                description = "Quickly view your documents, auto-categorized records (IDs, Finance, Medical), and custom folders with complete on-device privacy.",
+                badge = "1 OF 5 · TAP + TO ADD",
+                title = "Scan. Auto-Sort. Offline.",
+                description = "Your IDs, bills & PDFs stay 100% private on your phone.",
+                shortcutCue = "📁 Folders  •  🏷️ Smart Categories",
                 icon = Icons.Default.Dashboard
+            )
+        }
+        TourStep.CHECKLISTS -> {
+            TourStepData(
+                badge = "2 OF 5 · MENU › CHECKLISTS",
+                title = "Ready for Any Application",
+                description = "Build docs list for Passport, Licence & Visa — see missing files fast.",
+                shortcutCue = "☰ Menu › Checklists › Scan My Docs",
+                icon = Icons.Default.Checklist
+            )
+        }
+        TourStep.SMART_REMINDERS -> {
+            TourStepData(
+                badge = "3 OF 5 · EXPIRY RADAR",
+                title = "Zero Missed Renewals",
+                description = "AI detects expiry dates & alerts you before PUC or Insurance lapses.",
+                shortcutCue = "⏰ Auto Date Scan  •  Pin to Home",
+                icon = Icons.Default.Alarm
             )
         }
         TourStep.ASK_WITH_AI -> {
             TourStepData(
-                badge = "2 OF 3 · ASK WITH AI",
-                title = "Ask with AI (Xpeartz)",
-                description = "Tap this button anytime to ask intelligent questions about your bills, receipts, or contracts. Extract text, search content, and summarize instantly.",
+                badge = "4 OF 5 · XPEARTZ AI",
+                title = "Ask Anything Inside Docs",
+                description = "Summarize PDFs or pull numbers in seconds without opening files.",
+                shortcutCue = "✨ Tap Xpeartz AI Bottom Tab",
                 icon = Icons.Default.AutoAwesome
             )
         }
         TourStep.HIDE_VAULT -> {
             TourStepData(
-                badge = "3 OF 3 · SECRET HIDE VAULT",
-                title = "Secret Hide Vault",
-                description = "Press and hold the Zenvora logo at the top for 1 second to enter your password-protected Hide Vault for ultra-private documents.",
+                badge = "5 OF 5 · SECRET GESTURE",
+                title = "Long-Press Logo = Secret Vault",
+                description = "Hold the Zenvora logo for 1 second to lock away ultra-private docs.",
+                shortcutCue = "🔒 Hold Zenvora Logo at Top",
                 icon = Icons.Default.Lock
             )
         }
@@ -399,14 +484,19 @@ private fun TourCardContent(
                     }
                 }
 
-                // Dot progress indicator
+                // Dot progress indicator with spring width
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     TourStep.entries.forEach { s ->
                         val isActive = s == step
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (isActive) 20.dp else 6.dp,
+                            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                            label = "tourDotWidth"
+                        )
                         Box(
                             modifier = Modifier
                                 .height(6.dp)
-                                .width(if (isActive) 18.dp else 6.dp)
+                                .width(dotWidth)
                                 .clip(RoundedCornerShape(50))
                                 .background(
                                     if (isActive) PrimaryAccent else Color.Gray.copy(alpha = 0.35f)
@@ -435,10 +525,32 @@ private fun TourCardContent(
                 text = stepDescription,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 13.5.sp,
-                    lineHeight = 20.sp
+                    lineHeight = 19.sp
                 ),
-                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+                color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
             )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Visual Memory Cue Pill
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(PrimaryAccent.copy(alpha = if (isDark) 0.18f else 0.10f))
+                    .border(
+                        width = 1.dp,
+                        color = PrimaryAccent.copy(alpha = if (isDark) 0.35f else 0.22f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = shortcutCue,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isDark) Color(0xFF93C5FD) else PrimaryAccent
+                )
+            }
 
             Spacer(modifier = Modifier.height(18.dp))
 
@@ -475,7 +587,8 @@ private fun TourCardContent(
                     onClick = onNext,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    modifier = Modifier.bouncyClick(scaleDown = 0.94f, onClick = onNext)
                 ) {
                     Text(
                         text = if (isLastStep) "Get Started" else "Next",
@@ -500,5 +613,6 @@ private data class TourStepData(
     val badge: String,
     val title: String,
     val description: String,
+    val shortcutCue: String,
     val icon: ImageVector
 )

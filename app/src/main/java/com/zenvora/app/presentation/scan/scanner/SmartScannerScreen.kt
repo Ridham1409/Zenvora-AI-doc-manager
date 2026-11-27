@@ -446,10 +446,35 @@ fun SmartScannerScreen(
                                 }
 
                                 val finalBitmap = if (isSafeToCrop) {
-                                    // Corners are normalized 0..1 in upright 4:3 sensor space.
+                                    // Map normalized corners from ImageAnalysis coordinate space to ImageCapture bitmap space
+                                    // in case camera hardware falls back to a different aspect ratio between streams.
+                                    val captureCorners = if (snapshotBoundary.frameWidth > 0 && snapshotBoundary.frameHeight > 0) {
+                                        val analysisW = snapshotBoundary.frameWidth.toFloat()
+                                        val analysisH = snapshotBoundary.frameHeight.toFloat()
+                                        val captureW = orientedBitmap.width.toFloat()
+                                        val captureH = orientedBitmap.height.toFloat()
+                                        if (kotlin.math.abs((analysisW / analysisH) - (captureW / captureH)) > 0.02f) {
+                                            ScannerCoordinateMapper.mapImageCornersToPreview(
+                                                corners = snapshotBoundary.corners,
+                                                viewWidth = captureW,
+                                                viewHeight = captureH,
+                                                imageWidth = analysisW,
+                                                imageHeight = analysisH,
+                                                isFitCenter = false
+                                            )
+                                        } else {
+                                            snapshotBoundary.corners
+                                        }
+                                    } else {
+                                        snapshotBoundary.corners
+                                    }
+
                                     // Expand corners slightly (1.5%) from centroid to avoid clipping printed margins.
-                                    val polyCenter = snapshotBoundary.center
-                                    val expandedCorners = snapshotBoundary.corners.map { pt ->
+                                    val polyCenter = Offset(
+                                        captureCorners.sumOf { it.x.toDouble() }.toFloat() / 4f,
+                                        captureCorners.sumOf { it.y.toDouble() }.toFloat() / 4f
+                                    )
+                                    val expandedCorners = captureCorners.map { pt ->
                                         val dx = pt.x - polyCenter.x
                                         val dy = pt.y - polyCenter.y
                                         Offset(
@@ -477,6 +502,10 @@ fun SmartScannerScreen(
                                     (finalBitmap.height * thumbScale).toInt().coerceAtLeast(1),
                                     true
                                 )
+
+                                if (finalBitmap != orientedBitmap && !orientedBitmap.isRecycled) {
+                                    orientedBitmap.recycle()
+                                }
 
                                 withContext(Dispatchers.Main) {
                                     ScanSessionRepository.addPage(

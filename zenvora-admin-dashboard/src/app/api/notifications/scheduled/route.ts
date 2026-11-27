@@ -245,11 +245,14 @@ export async function PUT(request: NextRequest) {
         let failCount = 0;
 
         const sendPromises = recipients.map(async (r) => {
+          const cleanImageUrl = typeof d.imageUrl === "string" && d.imageUrl.startsWith("https://") ? d.imageUrl : undefined;
+          const resolvedBannerStyle = d.bannerStyle || (cleanImageUrl ? "banner" : "standard");
           const message: admin.messaging.Message = {
             token: r.fcmToken,
             notification: {
               title: d.title,
               body: d.body,
+              ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
             },
             data: {
               title: d.title,
@@ -257,6 +260,7 @@ export async function PUT(request: NextRequest) {
               actionType: d.actionType || "general",
               ...(d.buttonText ? { buttonText: d.buttonText } : {}),
               ...(d.targetUrl ? { targetUrl: d.targetUrl, actionUrl: d.targetUrl } : {}),
+              ...(cleanImageUrl ? { imageUrl: cleanImageUrl, bannerStyle: resolvedBannerStyle } : {}),
               timestamp: Date.now().toString(),
             },
             android: {
@@ -265,6 +269,7 @@ export async function PUT(request: NextRequest) {
                 channelId: "zenvora_notifications_channel",
                 sound: "default",
                 priority: "max",
+                ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
               },
             },
           };
@@ -282,6 +287,8 @@ export async function PUT(request: NextRequest) {
                 type: d.actionType || "general",
                 buttonText: d.buttonText || null,
                 targetUrl: d.targetUrl || null,
+                imageUrl: cleanImageUrl || null,
+                bannerStyle: resolvedBannerStyle,
                 timestamp: Date.now(),
                 isRead: false,
               })

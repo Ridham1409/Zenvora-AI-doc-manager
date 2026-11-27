@@ -47,7 +47,7 @@ object AdMobInterstitialManager {
      */
     @Synchronized
     fun canShowInterstitial(contextTag: String? = null, force: Boolean = false): Boolean {
-        if (!AdMobConfig.isAdsEnabled) return false
+        if (!AdMobConfig.isInterstitialAdsAllowed) return false
         if (force) return true
 
         if (contextTag != null && !AdPlacementPolicy.isAdAllowed(contextTag)) {
@@ -79,7 +79,7 @@ object AdMobInterstitialManager {
      * Preloads an interstitial ad into memory via the 3-tier waterfall.
      */
     fun preloadAd(context: Context) {
-        if (!AdMobConfig.isAdsEnabled) return
+        if (!AdMobConfig.isInterstitialAdsAllowed) return
         if (interstitialAd != null || isLoading) return
 
         val tiers = AdMobConfig.getInterstitialWaterfallUnitIds()
@@ -143,7 +143,7 @@ object AdMobInterstitialManager {
         force: Boolean = false,
         onDismissed: () -> Unit = {}
     ) {
-        if (!AdMobConfig.isAdsEnabled || activity == null) {
+        if (!AdMobConfig.isInterstitialAdsAllowed || activity == null) {
             onDismissed()
             return
         }
@@ -206,7 +206,7 @@ object AdMobInterstitialManager {
         force: Boolean = false,
         onDismissed: () -> Unit = {}
     ) {
-        if (!AdMobConfig.isAdsEnabled || activity == null) {
+        if (!AdMobConfig.isInterstitialAdsAllowed || activity == null) {
             onDismissed()
             return
         }

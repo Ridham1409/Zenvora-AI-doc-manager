@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Internal cache directory (thumbnails, temporary previews) -->
+    <!-- Strictly scoped FileProvider paths: never expose root filesDir (hidden_vault.json, vault_documents, ai_chat_sessions) -->
     <cache-path name="cache" path="." />
-    <!-- Internal files directory -->
-    <files-path name="files" path="." />
-    <!-- External root storage (Documents/Zenvora) -->
-    <external-path name="external" path="." />
-    <!-- External app-specific files directory -->
-    <external-files-path name="external_files" path="." />
+    <files-path name="documents" path="documents/" />
+    <files-path name="scans" path="scans/" />
+    <files-path name="outputs" path="outputs/" />
+    <files-path name="restored_docs" path="restored_docs/" />
+    <external-files-path name="external_documents" path="documents/" />
 </paths>

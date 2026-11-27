@@ -543,10 +543,7 @@ fun SettingsScreen(
                                             viewModel.setThemeMode(if (systemInDark) AppThemeMode.DARK else AppThemeMode.LIGHT)
                                         }
                                     },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = PrimaryAccent
-                                    )
+                                    colors = com.zenvora.app.core.designsystem.component.zenvoraSwitchColors()
                                 )
                                 Text(
                                     text = "System",
@@ -620,12 +617,7 @@ fun SettingsScreen(
                                     onCheckedChange = { checked ->
                                         viewModel.setThemeMode(if (checked) AppThemeMode.DARK else AppThemeMode.LIGHT)
                                     },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = PrimaryAccent,
-                                        disabledCheckedTrackColor = PrimaryAccent.copy(alpha = 0.3f),
-                                        disabledUncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                    )
+                                    colors = com.zenvora.app.core.designsystem.component.zenvoraSwitchColors()
                                 )
                                 Text(
                                     text = "Dark",
@@ -637,6 +629,17 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                        // Toggle 3: Haptic Feedback / Vibrations
+                        SettingsSwitchRow(
+                            icon = Icons.Default.Fingerprint,
+                            title = "Haptic Feedback (Touch Vibration)",
+                            subtitle = "Tactile spring response on button taps & cards",
+                            checked = state.hapticEnabled,
+                            onCheckedChange = { viewModel.toggleHapticFeedback() }
+                        )
                     }
                 }
             }
@@ -967,8 +970,14 @@ fun SettingsScreen(
                         SettingsLinkRow(
                             icon = Icons.Default.AutoAwesome,
                             title = "App Feature Tour",
-                            subtitle = "Revisit Home, AI Assistant, and Secret Vault",
+                            subtitle = "Revisit Home, Checklists, Reminders, AI & Secret Vault",
                             onClick = onStartTour
+                        )
+                        SettingsLinkRow(
+                            icon = Icons.Default.Policy,
+                            title = "Checklist & AI Disclaimer",
+                            subtitle = "Indicative guidance only — verify on official portals",
+                            onClick = { showAboutDialog = true }
                         )
                     }
                 }
@@ -1919,10 +1928,7 @@ private fun SettingsSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = PrimaryAccent
-            )
+            colors = com.zenvora.app.core.designsystem.component.zenvoraSwitchColors()
         )
     }
 }

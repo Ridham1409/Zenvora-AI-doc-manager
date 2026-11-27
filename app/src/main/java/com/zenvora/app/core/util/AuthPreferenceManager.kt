@@ -22,6 +22,9 @@ class AuthPreferenceManager @Inject constructor(
     private val _isSignedIn = MutableStateFlow(prefs.getBoolean(KEY_SIGNED_IN, false))
     val isSignedIn: StateFlow<Boolean> = _isSignedIn.asStateFlow()
 
+    private val _isGuestMode = MutableStateFlow(prefs.getBoolean(KEY_GUEST_MODE, false))
+    val isGuestMode: StateFlow<Boolean> = _isGuestMode.asStateFlow()
+
     private val _isPinSet = MutableStateFlow(prefs.getBoolean(KEY_PIN_SET, false))
     val isPinSet: StateFlow<Boolean> = _isPinSet.asStateFlow()
 
@@ -67,8 +70,19 @@ class AuthPreferenceManager @Inject constructor(
     }
 
     fun setSignedIn(signedIn: Boolean) {
-        prefs.edit().putBoolean(KEY_SIGNED_IN, signedIn).apply()
+        prefs.edit()
+            .putBoolean(KEY_SIGNED_IN, signedIn)
+            .apply()
         _isSignedIn.value = signedIn
+        if (signedIn) {
+            prefs.edit().putBoolean(KEY_GUEST_MODE, false).apply()
+            _isGuestMode.value = false
+        }
+    }
+
+    fun setGuestMode(guest: Boolean) {
+        prefs.edit().putBoolean(KEY_GUEST_MODE, guest).apply()
+        _isGuestMode.value = guest
     }
 
     fun setAppLockEnabled(enabled: Boolean) {
@@ -135,18 +149,33 @@ class AuthPreferenceManager @Inject constructor(
     fun clearAuth() {
         prefs.edit()
             .remove(KEY_SIGNED_IN)
+            .remove(KEY_GUEST_MODE)
             .remove(KEY_PIN_SET)
             .remove(KEY_APP_PIN)
             .remove(KEY_APP_LOCK_ENABLED)
             .apply()
         _isSignedIn.value = false
+        _isGuestMode.value = false
         _isPinSet.value = false
         _isAppLockEnabled.value = true
+    }
+
+    fun saveLastGoogleEmail(email: String?) {
+        Companion.saveLastGoogleEmail(context, email)
+    }
+
+    fun getLastGoogleEmail(): String? {
+        return Companion.getLastGoogleEmail(context)
+    }
+
+    fun getMaskedGoogleEmail(): String? {
+        return Companion.getMaskedGoogleEmail(context)
     }
 
     companion object {
         private const val KEY_ONBOARDING_DONE = "key_onboarding_done"
         private const val KEY_SIGNED_IN = "key_signed_in"
+        private const val KEY_GUEST_MODE = "key_guest_mode"
         private const val KEY_PIN_SET = "key_pin_set"
         private const val KEY_APP_PIN = "key_app_pin"
         private const val KEY_VAULT_PIN = "key_vault_pin"
@@ -157,5 +186,37 @@ class AuthPreferenceManager @Inject constructor(
         private const val KEY_CUSTOM_PHOTO = "key_custom_photo"
         private const val KEY_USER_PHONE = "key_user_phone"
         private const val KEY_USER_DOB = "key_user_dob"
+        private const val KEY_LAST_GOOGLE_EMAIL = "key_last_google_email"
+
+        fun saveLastGoogleEmail(context: Context, email: String?) {
+            val clean = email?.trim()
+            if (clean.isNullOrBlank()) return
+            context.applicationContext
+                .getSharedPreferences("zenvora_auth_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LAST_GOOGLE_EMAIL, clean)
+                .apply()
+        }
+
+        fun getLastGoogleEmail(context: Context): String? {
+            return context.applicationContext
+                .getSharedPreferences("zenvora_auth_prefs", Context.MODE_PRIVATE)
+                .getString(KEY_LAST_GOOGLE_EMAIL, null)
+                ?.takeIf { it.isNotBlank() }
+        }
+
+        fun getMaskedGoogleEmail(context: Context): String? {
+            val raw = getLastGoogleEmail(context) ?: return null
+            val atIdx = raw.indexOf('@')
+            if (atIdx <= 0) return raw
+            val local = raw.substring(0, atIdx)
+            val domain = raw.substring(atIdx)
+            return if (local.length <= 2) {
+                "${local.first()}***$domain"
+            } else {
+                val starCount = (local.length - 2).coerceIn(3, 6)
+                "${local.first()}${"*".repeat(starCount)}${local.last()}$domain"
+            }
+        }
     }
 }

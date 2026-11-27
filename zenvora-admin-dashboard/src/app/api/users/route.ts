@@ -57,6 +57,17 @@ export interface UserTelemetryItem {
   isAppUninstalled?: boolean;
   isGuest?: boolean;
   authProvider?: string;
+  activeRemindersCount?: number;
+  activeReminders?: Array<{
+    reminderId: string;
+    documentId?: string;
+    documentTitle: string;
+    reminderType: string;
+    expiryTimestamp: number;
+    expiryDateFormatted: string;
+    isPinnedToHome?: boolean;
+    createdAt?: number;
+  }>;
 }
 
 function parseFirestoreValue(field: any): any {
@@ -154,6 +165,8 @@ export async function GET(req: NextRequest) {
           isAppUninstalled: Boolean(data.isAppUninstalled || false),
           isGuest: Boolean(data.isGuest || data.authProvider === "guest"),
           authProvider: data.authProvider || undefined,
+          activeRemindersCount: Number(data.activeRemindersCount || (Array.isArray(data.activeReminders) ? data.activeReminders.length : 0)),
+          activeReminders: Array.isArray(data.activeReminders) ? data.activeReminders : [],
         };
 
         users.push(userItem);

@@ -172,12 +172,37 @@ object DocumentScanProcessor {
         val rightHeight = hypot((brY - trY).toDouble(), (brX - trX).toDouble()).toFloat()
 
         val maxAllowedDim = maxOf(source.width, source.height, 4096)
+        val avgWidth = (topWidth + bottomWidth) / 2f
+        val avgHeight = (leftHeight + rightHeight) / 2f
+
         var destWidth = max(topWidth, bottomWidth).toInt().coerceIn(100, maxAllowedDim)
         var destHeight = max(leftHeight, rightHeight).toInt().coerceIn(100, maxAllowedDim)
 
-        // Apply aspect ratio constraint if specified
-        targetAspectRatio?.let { ratio ->
-            destHeight = (destWidth / ratio).toInt().coerceIn(100, maxAllowedDim)
+        if (targetAspectRatio != null) {
+            destHeight = (destWidth / targetAspectRatio).toInt().coerceIn(100, maxAllowedDim)
+        } else {
+            // Recover true un-foreshortened physical aspect ratio when perspective keystone tilt is present
+            val hasPerspectiveTilt = (kotlin.math.abs(topWidth - bottomWidth) / max(topWidth, bottomWidth).coerceAtLeast(1f) > 0.06f) ||
+                    (kotlin.math.abs(leftHeight - rightHeight) / max(leftHeight, rightHeight).coerceAtLeast(1f) > 0.06f)
+
+            val recoveredRatio: Float = if (hasPerspectiveTilt) {
+                estimateProjectiveAspectRatio(
+                    tlX = tlX, tlY = tlY,
+                    trX = trX, trY = trY,
+                    brX = brX, brY = brY,
+                    blX = blX, blY = blY,
+                    imgWidth = w, imgHeight = h
+                ) ?: if (avgHeight > 1f) (avgWidth / avgHeight) else 1f
+            } else {
+                // Near-rectangular / axis-aligned manual crop: preserve exact cropped width/height ratio
+                if (avgHeight > 1f) (avgWidth / avgHeight) else 1f
+            }
+
+            val safeRatio = recoveredRatio.coerceIn(0.20f, 5.0f)
+            destHeight = (destWidth / safeRatio).toInt().coerceIn(100, maxAllowedDim)
+            if (destHeight == maxAllowedDim && safeRatio < 1f) {
+                destWidth = (destHeight * safeRatio).toInt().coerceIn(100, maxAllowedDim)
+            }
         }
 
         val srcPoints = floatArrayOf(
@@ -214,6 +239,67 @@ object DocumentScanProcessor {
     }
 
     private fun brR(x1: Float, x2: Float): Float = x2 - x1
+
+    /**
+     * Estimates the true un-foreshortened physical aspect ratio (width / height) of a projected
+     * rectangle using planar projective geometry (Zhang/White vanishing-point focal estimation).
+     * Prevents horizontal stretching or vertical squishing on tilted document captures.
+     */
+    private fun estimateProjectiveAspectRatio(
+        tlX: Float, tlY: Float,
+        trX: Float, trY: Float,
+        brX: Float, brY: Float,
+        blX: Float, blY: Float,
+        imgWidth: Float, imgHeight: Float
+    ): Float? {
+        return try {
+            val u0 = imgWidth / 2.0
+            val v0 = imgHeight / 2.0
+
+            val m1 = doubleArrayOf(tlX - u0, tlY - v0, 1.0)
+            val m2 = doubleArrayOf(trX - u0, trY - v0, 1.0)
+            val m3 = doubleArrayOf(blX - u0, blY - v0, 1.0)
+            val m4 = doubleArrayOf(brX - u0, brY - v0, 1.0)
+
+            fun cross(a: DoubleArray, b: DoubleArray): DoubleArray = doubleArrayOf(
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0]
+            )
+
+            fun dot(a: DoubleArray, b: DoubleArray): Double =
+                a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+            val c14 = cross(m1, m4)
+            val c24 = cross(m2, m4)
+            val c34 = cross(m3, m4)
+
+            val denomK2 = dot(c24, m3)
+            val denomK3 = dot(c34, m2)
+            if (kotlin.math.abs(denomK2) < 1e-6 || kotlin.math.abs(denomK3) < 1e-6) return null
+
+            val k2 = dot(c14, m3) / denomK2
+            val k3 = dot(c14, m2) / denomK3
+
+            val n2 = doubleArrayOf(k2 * m2[0] - m1[0], k2 * m2[1] - m1[1], k2 * m2[2] - m1[2])
+            val n3 = doubleArrayOf(k3 * m3[0] - m1[0], k3 * m3[1] - m1[1], k3 * m3[2] - m1[2])
+
+            val zz = n2[2] * n3[2]
+            if (kotlin.math.abs(zz) < 1e-6) return null
+
+            val fSq = -(n2[0] * n3[0] + n2[1] * n3[1]) / zz
+            if (fSq <= 100.0 || fSq.isNaN() || fSq.isInfinite()) return null
+
+            val wSq = n2[0] * n2[0] + n2[1] * n2[1] + fSq * n2[2] * n2[2]
+            val hSq = n3[0] * n3[0] + n3[1] * n3[1] + fSq * n3[2] * n3[2]
+            if (hSq <= 1e-6 || wSq <= 1e-6) return null
+
+            val ar = kotlin.math.sqrt(wSq / hSq).toFloat()
+            if (ar.isNaN() || ar.isInfinite() || ar !in 0.25f..4.0f) null else ar
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     /**
      * Applies freeform rectangular crop based on normalized coordinates (0.0f..1.0f).
@@ -458,10 +544,16 @@ object DocumentScanProcessor {
                     )
 
                     val isLandscape = processedBitmap.width > processedBitmap.height
-                    val targetWidth = if (isLandscape) 842 else 595
-                    val targetHeight = if (processedBitmap.width > 0) {
-                        (targetWidth * (processedBitmap.height.toFloat() / processedBitmap.width.toFloat())).toInt().coerceIn(100, 3000)
-                    } else if (isLandscape) 595 else 842
+                    var targetWidth = if (isLandscape) 842 else 595
+                    val ratio = if (processedBitmap.width > 0) {
+                        processedBitmap.height.toFloat() / processedBitmap.width.toFloat()
+                    } else if (isLandscape) (595f / 842f) else (842f / 595f)
+
+                    var targetHeight = (targetWidth * ratio).toInt().coerceAtLeast(100)
+                    if (targetHeight > 3000) {
+                        targetHeight = 3000
+                        targetWidth = (targetHeight / ratio).toInt().coerceAtLeast(100)
+                    }
 
                     val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(targetWidth, targetHeight, pageNumber++).create()
                     val page = pdfDocument.startPage(pageInfo)

@@ -491,10 +491,7 @@ fun SaveDocumentScreen(
                             Switch(
                                 checked = isFavorite,
                                 onCheckedChange = { isFavorite = it },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = PrimaryAccent
-                                )
+                                colors = com.zenvora.app.core.designsystem.component.zenvoraSwitchColors()
                             )
                         }
                     }

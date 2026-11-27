@@ -78,7 +78,9 @@ fun AddDocumentActionSheet(
     onImportUri: (Uri) -> Unit,
     onImportMultipleUris: (List<Uri>) -> Unit = { uris -> uris.forEach { onImportUri(it) } },
     onImportFolder: ((Uri) -> Unit)? = null,
-    onOpenScanner: (() -> Unit)? = null
+    onOpenScanner: (() -> Unit)? = null,
+    isGuestMode: Boolean = false,
+    onRequireLogin: ((title: String, subtitle: String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -561,7 +563,13 @@ fun AddDocumentActionSheet(
                         icon = Icons.Default.FolderOpen,
                         iconTint = Color(0xFF006684),
                         iconBg = Color(0xFF006684).copy(alpha = 0.12f),
-                        onClick = { browseFilesLauncher.launch(arrayOf("*/*")) }
+                        onClick = {
+                            if (isGuestMode) {
+                                onRequireLogin?.invoke("Unlock Browse All Files", "Access all system documents with a free account.")
+                            } else {
+                                browseFilesLauncher.launch(arrayOf("*/*"))
+                            }
+                        }
                     )
 
                     // 3. Import Entire Folder
@@ -571,7 +579,13 @@ fun AddDocumentActionSheet(
                         icon = Icons.Default.FolderOpen,
                         iconTint = Color(0xFFF59E0B),
                         iconBg = Color(0xFFF59E0B).copy(alpha = 0.12f),
-                        onClick = { folderPickerLauncher.launch(null) }
+                        onClick = {
+                            if (isGuestMode) {
+                                onRequireLogin?.invoke("Unlock Entire Folder Import", "Recursively importing folders requires a free account.")
+                            } else {
+                                folderPickerLauncher.launch(null)
+                            }
+                        }
                     )
 
                     // 4. Compress to Target Size (Government Portals)
@@ -581,7 +595,13 @@ fun AddDocumentActionSheet(
                         icon = Icons.Default.AspectRatio,
                         iconTint = Color(0xFF10B981),
                         iconBg = Color(0xFF10B981).copy(alpha = 0.12f),
-                        onClick = { resizeFilePickerLauncher.launch(arrayOf("application/pdf", "image/*")) }
+                        onClick = {
+                            if (isGuestMode) {
+                                onRequireLogin?.invoke("Unlock Document Compressor", "Precision target-KB compression requires a free account.")
+                            } else {
+                                resizeFilePickerLauncher.launch(arrayOf("application/pdf", "image/*"))
+                            }
+                        }
                     )
                 }
             }

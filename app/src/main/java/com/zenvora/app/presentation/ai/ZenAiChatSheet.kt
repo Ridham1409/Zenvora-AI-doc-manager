@@ -1,5 +1,6 @@
 package com.zenvora.app.presentation.ai
 
+import com.zenvora.app.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -63,6 +65,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.painterResource
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetState
@@ -79,6 +92,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -110,14 +124,21 @@ fun ZenAiChatSheet(
     onOpenDocument: (DocumentEntity) -> Unit,
     modifier: Modifier = Modifier,
     activeDocument: DocumentEntity? = null,
-    viewModel: ZenAiViewModel = hiltViewModel(),
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    viewModel: ZenAiViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
     val colors = ZenvoraTheme.colors
     val listState = rememberLazyListState()
     val keyboardController = LocalSoftwareKeyboardController.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val isOnline = remember(context) {
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val net = cm?.activeNetwork
+            val caps = cm?.getNetworkCapabilities(net)
+            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: Exception) { true }
+    }
 
     // Preload rewarded video ad so credit refill is instant
     LaunchedEffect(Unit) {
@@ -135,48 +156,42 @@ fun ZenAiChatSheet(
         }
     }
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = if (colors.isDark) Color(0xFF0F1523) else Color(0xFFF8FAFC),
-        dragHandle = null,
-        modifier = modifier
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f)
-                .imePadding()
+                .heightIn(max = maxSheetHeight)
                 .navigationBarsPadding()
+                .imePadding()
         ) {
             // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.weight(1f, fill = false),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(listOf(PrimaryAccent, SecondaryAccent))
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = "Zen AI",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_expert_ai_logo),
+                        contentDescription = "Zen AI",
+                        modifier = Modifier.size(28.dp)
+                    )
 
                     Column {
                         Row(
@@ -185,7 +200,7 @@ fun ZenAiChatSheet(
                         ) {
                             Text(
                                 text = "Zen AI",
-                                fontSize = 17.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary
                             )
@@ -218,19 +233,21 @@ fun ZenAiChatSheet(
                         Text(
                             text = if (activeDocument != null) "Scoping to: ${activeDocument.displayName}" else "Find & organize documents instantly",
                             fontSize = 11.sp,
-                            color = colors.textSecondary
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Credit Pill
+                    // Sleek Compact Credit Pill (e.g. "✨ 3")
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(
                                 if (state.remainingCredits > 0)
                                     PrimaryAccent.copy(alpha = 0.12f)
@@ -240,7 +257,7 @@ fun ZenAiChatSheet(
                             .border(
                                 1.dp,
                                 if (state.remainingCredits > 0) PrimaryAccent.copy(alpha = 0.4f) else Color(0xFFEF4444).copy(alpha = 0.5f),
-                                RoundedCornerShape(20.dp)
+                                RoundedCornerShape(16.dp)
                             )
                             .clickable { viewModel.openCreditDialog() }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -254,69 +271,121 @@ fun ZenAiChatSheet(
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = if (state.remainingCredits > 0) "${state.remainingCredits} left" else "0 left (Refill)",
+                            text = "${state.remainingCredits}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (state.remainingCredits > 0) PrimaryAccent else Color(0xFFEF4444)
                         )
                     }
-                    IconButton(
-                        onClick = viewModel::clearChat,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "Clear Chat",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
+
+                    if (state.messages.isNotEmpty()) {
+                        IconButton(
+                            onClick = viewModel::clearChat,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "Clear Chat",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
 
                     IconButton(
                         onClick = onDismissRequest,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
 
-            // Non-intrusive Zen AI Ad Banner (with contextTag)
-            ZenvoraAdBanner(
-                contextTag = "zen_ai_banner",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            if (!isOnline) {
+                Surface(
+                    color = Color(0xFF0E9F6E).copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, Color(0xFF0E9F6E).copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "🛡️ Offline Mode: On-Device Local OCR active. Your documents are processed privately with zero cloud dependency.",
+                        fontSize = 11.sp,
+                        color = Color(0xFF0E9F6E),
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
 
-            // Message Stream
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                itemsIndexed(state.messages, key = { index, message -> "${message.id}_$index" }) { _, message ->
-                    if (message.isUser) {
-                        UserMessageBubble(text = message.text)
-                    } else {
-                        BotMessageItem(
-                            message = message,
-                            onOpenDocument = onOpenDocument
+            // Message Stream or Compact Empty State
+            if (state.messages.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_expert_ai_logo),
+                            contentDescription = null,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = if (activeDocument != null) "Ask anything about this document" else "How can Zen AI help today?",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = if (activeDocument != null)
+                                "Ask for a quick summary, key dates, registration numbers, or specific terms."
+                            else
+                                "Search documents by content, find expiry dates, or organize your paperwork 100% privately.",
+                            fontSize = 12.sp,
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 16.sp
                         )
                     }
                 }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(state.messages, key = { index, message -> "${message.id}_$index" }) { _, message ->
+                        if (message.isUser) {
+                            UserMessageBubble(text = message.text)
+                        } else {
+                            BotMessageItem(
+                                message = message,
+                                onOpenDocument = onOpenDocument
+                            )
+                        }
+                    }
 
-                if (state.isProcessing) {
-                    item {
-                        ThinkingBubble(statusText = state.processingStatus ?: "Searching documents…")
+                    if (state.isProcessing) {
+                        item {
+                            ThinkingBubble(statusText = state.processingStatus ?: "Searching documents…")
+                        }
                     }
                 }
             }
@@ -376,7 +445,7 @@ fun ZenAiChatSheet(
                     onValueChange = viewModel::onInputChanged,
                     placeholder = {
                         Text(
-                            text = "Ask Xpeartz...",
+                            text = "Ask Zen AI...",
                             fontSize = 13.sp,
                             color = colors.textSecondary.copy(alpha = 0.7f)
                         )
@@ -425,13 +494,13 @@ fun ZenAiChatSheet(
 
             // Subtle AI Disclaimer
             Text(
-                text = "Xpeartz AI can make mistakes. Please verify important official requirements.",
+                text = "Zen AI can make mistakes. Please verify important official requirements.",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                 color = colors.textSecondary.copy(alpha = 0.55f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }
 

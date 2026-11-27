@@ -253,7 +253,8 @@ class PdfEditorViewModel @Inject constructor(
                         inSampleSize = sample
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     }
-                    BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+                    com.zenvora.app.core.util.ImageOrientationHelper.decodeOrientedBitmap(file, targetWidth)
+                        ?: BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
                 } catch (_: Exception) {
                     null
                 }

@@ -23,6 +23,8 @@ interface SendNotificationBody {
   body: string;
   buttonText?: string;
   targetUrl?: string;
+  imageUrl?: string;
+  bannerStyle?: "standard" | "banner" | "image";
   useUserNameTemplate?: boolean; // If true, replaces {{name}}, {{credits}}, {{tier}}
   actionType?: "general" | "reminder" | "security" | "update";
   scheduledFor?: number;
@@ -36,7 +38,9 @@ export async function POST(request: NextRequest) {
     }
 
     const data: SendNotificationBody = await request.json();
-    const { targetType, targetUserIds, title, body, buttonText, targetUrl, useUserNameTemplate, actionType, scheduledFor } = data;
+    const { targetType, targetUserIds, title, body, buttonText, targetUrl, imageUrl, bannerStyle, useUserNameTemplate, actionType, scheduledFor } = data;
+    const cleanImageUrl = imageUrl?.trim() && imageUrl.trim().startsWith("https://") ? imageUrl.trim() : undefined;
+    const resolvedBannerStyle = bannerStyle || (cleanImageUrl ? "banner" : "standard");
 
     if (!title || !body) {
       return NextResponse.json(
@@ -73,6 +77,8 @@ export async function POST(request: NextRequest) {
         body,
         buttonText: buttonText || null,
         targetUrl: targetUrl || null,
+        imageUrl: cleanImageUrl || null,
+        bannerStyle: resolvedBannerStyle,
         targetType,
         targetUserIds: Array.isArray(targetUserIds) ? targetUserIds : [],
         actionType: actionType || "general",
@@ -219,12 +225,17 @@ export async function POST(request: NextRequest) {
         dataPayload.targetUrl = targetUrl;
         dataPayload.actionUrl = targetUrl;
       }
+      if (cleanImageUrl) {
+        dataPayload.imageUrl = cleanImageUrl;
+        dataPayload.bannerStyle = resolvedBannerStyle;
+      }
 
       const message: admin.messaging.Message = {
         token: recipient.fcmToken,
         notification: {
           title: personalizedTitle,
           body: personalizedBody,
+          ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
         },
         data: dataPayload,
         android: {
@@ -234,6 +245,7 @@ export async function POST(request: NextRequest) {
             sound: "default",
             priority: "max",
             defaultVibrateTimings: true,
+            ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
           },
         },
       };
@@ -252,6 +264,8 @@ export async function POST(request: NextRequest) {
             type: actionType || "general",
             buttonText: buttonText || null,
             targetUrl: targetUrl || null,
+            imageUrl: cleanImageUrl || null,
+            bannerStyle: resolvedBannerStyle,
             timestamp: Date.now(),
             isRead: false,
           })
@@ -278,6 +292,8 @@ export async function POST(request: NextRequest) {
       body,
       buttonText: buttonText || null,
       targetUrl: targetUrl || null,
+      imageUrl: cleanImageUrl || null,
+      bannerStyle: resolvedBannerStyle,
       targetType,
       targetUserIds: recipients.map((r) => r.uid),
       actionType: actionType || "general",

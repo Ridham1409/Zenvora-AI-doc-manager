@@ -58,45 +58,75 @@ fun ZenvoraBackground(
             val height = size.height
 
             if (isDark) {
-                // DARK MODE: Velvety seamless cosmic nebula diffusion.
-                // Uses full-bleed linear washes across the entire canvas with zero circular boundaries or banding artifacts.
+                // DARK MODE: Deep Obsidian Canvas with Luminous Sapphire, Violet & Cyan Nebulas
+                // High-luminance ambient ribbons make Liquid Glass cards visibly refract depth & edge light
 
-                // 1. Top-Right Royal Sapphire Atmospheric Wash
-                drawRect(
-                    brush = Brush.linearGradient(
+                // 1. Top-Right Radiant Sapphire Aurora Glow
+                drawCircle(
+                    brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x2B1D4ED8), // Soft diffused deep royal
-                            Color(0x121E3A8A),
+                            Color(0x733B82F6), // Vivid electric sapphire glow behind top bar
+                            Color(0x3D1D4ED8),
                             Color.Transparent
                         ),
-                        start = Offset(width * 1.0f, 0f),
-                        end = Offset(width * 0.1f, height * 0.45f)
+                        center = Offset(width * 0.88f, height * 0.14f),
+                        radius = width * 0.95f
                     )
                 )
 
-                // 2. Center-Left Indigo / Violet Soft Aurora Wash
-                drawRect(
+                // 2. Center-Left Violet & Indigo Liquid Silk Wave
+                val darkRibbon1 = Path().apply {
+                    moveTo(-width * 0.1f, height * 0.24f)
+                    cubicTo(
+                        width * 0.42f, height * 0.38f,
+                        width * 0.78f, height * 0.50f,
+                        width * 1.1f, height * 0.66f
+                    )
+                    lineTo(width * 1.1f, height * 0.82f)
+                    cubicTo(
+                        width * 0.72f, height * 0.66f,
+                        width * 0.30f, height * 0.52f,
+                        -width * 0.1f, height * 0.38f
+                    )
+                    close()
+                }
+                drawPath(
+                    path = darkRibbon1,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color(0x1C4338CA), // Subtle atmospheric indigo
-                            Color(0x0C312E81),
+                            Color(0x598B5CF6), // Rich violet aura refracting through cards
+                            Color(0x454F46E5),
+                            Color(0x28312E81),
                             Color.Transparent
                         ),
-                        start = Offset(0f, height * 0.35f),
-                        end = Offset(width * 0.9f, height * 0.75f)
+                        start = Offset(0f, height * 0.28f),
+                        end = Offset(width, height * 0.76f)
                     )
                 )
 
-                // 3. Bottom-Right Deep Ocean Wash
-                drawRect(
-                    brush = Brush.linearGradient(
+                // 3. Mid-Left Teal / Cyan Refraction Bloom
+                drawCircle(
+                    brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x221E40AF),
-                            Color(0x0B0E7490),
+                            Color(0x4D06B6D4),
+                            Color(0x240284C7),
                             Color.Transparent
                         ),
-                        start = Offset(width, height * 0.85f),
-                        end = Offset(0f, height * 0.50f)
+                        center = Offset(width * 0.10f, height * 0.52f),
+                        radius = width * 0.75f
+                    )
+                )
+
+                // 4. Bottom-Right Deep Azure Atmospheric Glow behind Bottom Dock
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x660EA5E9),
+                            Color(0x2E0369A1),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.86f, height * 0.84f),
+                        radius = width * 0.92f
                     )
                 )
             } else {

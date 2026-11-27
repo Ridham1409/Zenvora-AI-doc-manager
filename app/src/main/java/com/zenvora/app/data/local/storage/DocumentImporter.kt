@@ -140,12 +140,10 @@ class DocumentImporter @Inject constructor(
         val originalUriString = uri.toString()
         val isContentScheme = uri.scheme == "content"
 
-        // Step 1: Request persistable read permission if content URI
         if (isContentScheme) {
             storageManager.takePersistableReadPermission(uri)
         }
 
-        // Step 2: Create atomic, verified durable local copy in app-managed documents storage
         val durableCopy = storageManager.createDurableLocalCopy(uri, documentId, displayName)
         val localCopyPath: String?
         val persistentUri: Uri
@@ -230,6 +228,7 @@ class DocumentImporter @Inject constructor(
 
         try {
             documentDao.insertDocument(entity)
+            com.zenvora.app.core.reminder.DocumentExpiryAutoDetector.detectAndScheduleIfFound(context, entity)
             com.zenvora.app.core.telemetry.UserTelemetryManager.recordDocumentAdded(entity.displayName, entity.categoryId)
             com.zenvora.app.core.telemetry.UserTelemetryManager.logUserAction(
                 "DOCUMENT_IMPORTED",

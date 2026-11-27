@@ -125,6 +125,22 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
   const [expandedReminderId, setExpandedReminderId] = useState<string | null>(null);
   const [isLoadingReminders, setIsLoadingReminders] = useState(false);
 
+  // Synced User Checklists state
+  const [checklists, setChecklists] = useState<
+    Array<{
+      id: string;
+      title: string;
+      purpose: string;
+      totalItems: number;
+      readyCount: number;
+      missingItems: string[];
+      isPinnedToHome: boolean;
+      createdAt?: number;
+      updatedAt?: number;
+    }>
+  >([]);
+  const [isLoadingChecklists, setIsLoadingChecklists] = useState(false);
+
   useEffect(() => {
     if (user && isOpen) {
       setCredits(user.aiCreditsRemaining ?? 1);
@@ -132,24 +148,37 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
       setStatusMessage(null);
       setNotifSuccess(null);
 
-      // Fetch synced document expiry reminders
+      // Fetch synced document expiry reminders & checklists
       setIsLoadingReminders(true);
+      setIsLoadingChecklists(true);
       getIdToken()
-        .then((token) =>
-          fetch(`/api/users/reminders?uid=${encodeURIComponent(user.uid)}`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          })
-        )
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success && Array.isArray(data.data?.reminders)) {
-            setReminders(data.data.reminders);
-          } else {
-            setReminders([]);
-          }
-        })
-        .catch(() => setReminders([]))
-        .finally(() => setIsLoadingReminders(false));
+        .then((token) => {
+          const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+          return Promise.all([
+            fetch(`/api/users/reminders?uid=${encodeURIComponent(user.uid)}`, { headers })
+              .then((res) => res.json())
+              .then((data) => {
+                if (data.success && Array.isArray(data.data?.reminders)) {
+                  setReminders(data.data.reminders);
+                } else {
+                  setReminders([]);
+                }
+              })
+              .catch(() => setReminders([]))
+              .finally(() => setIsLoadingReminders(false)),
+            fetch(`/api/users/checklists?uid=${encodeURIComponent(user.uid)}`, { headers })
+              .then((res) => res.json())
+              .then((data) => {
+                if (data.success && Array.isArray(data.data?.checklists)) {
+                  setChecklists(data.data.checklists);
+                } else {
+                  setChecklists([]);
+                }
+              })
+              .catch(() => setChecklists([]))
+              .finally(() => setIsLoadingChecklists(false)),
+          ]);
+        });
     }
   }, [user, isOpen]);
 
@@ -787,6 +816,85 @@ export function UserDetailsModal({ user, isOpen, onClose, onUserUpdated }: UserD
                 </button>
               </div>
             </form>
+          </div>
+
+          {/* Section: Active User Document Checklists */}
+          <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <CheckSquare className="w-4 h-4 text-cyan-400" />
+                User Checklists & Pending Goals ({checklists.length})
+              </span>
+              {isLoadingChecklists && <span className="text-[11px] text-slate-500">Syncing...</span>}
+            </h3>
+
+            {checklists.length === 0 && !isLoadingChecklists ? (
+              <div className="text-xs text-slate-500 py-2">
+                No checklists synced for this user yet.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {checklists.map((chk) => {
+                  const isDone = chk.totalItems > 0 && chk.readyCount >= chk.totalItems;
+                  return (
+                    <div
+                      key={chk.id}
+                      className="rounded-lg bg-slate-950/80 border border-slate-800/80 p-3 text-xs space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white truncate">{chk.title}</div>
+                          <div className="text-[11px] text-slate-400">
+                            {chk.readyCount} of {chk.totalItems} docs ready
+                            {chk.createdAt ? ` • Created ${formatExactDate(chk.createdAt)}` : ""}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              isDone
+                                ? "bg-emerald-950/70 text-emerald-300 border-emerald-800"
+                                : "bg-amber-950/70 text-amber-300 border-amber-800"
+                            }`}
+                          >
+                            {isDone ? "Completed" : `${chk.missingItems.length} Pending`}
+                          </span>
+                          {!isDone && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotifTitle(`Complete Your ${chk.title} Docs`);
+                                setNotifBody(
+                                  `Hey {{name}}, add your remaining ${chk.missingItems.length} document(s) in Zenvora so your ${chk.title} checklist is 100% ready!`
+                                );
+                                setNotifButton("Open Checklists");
+                                setNotifUrl("zenvora://checklists");
+                                setStatusMessage(`Prefilled reminder for "${chk.title}" above — hit Send to User!`);
+                              }}
+                              className="px-2 py-1 rounded bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-800/70 text-[10px] font-semibold"
+                            >
+                              Nudge User
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {chk.missingItems.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {chk.missingItems.slice(0, 6).map((m, idx) => (
+                            <span
+                              key={idx}
+                              className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-800 text-[10px]"
+                            >
+                              Missing: {m}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Section: Active Document Expiry Reminders */}

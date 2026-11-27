@@ -32,6 +32,7 @@ import {
   Zap,
   ArrowUpRight,
   Crown,
+  X,
 } from "lucide-react";
 import { useAuth } from "../lib/auth/auth-context";
 import {
@@ -139,8 +140,17 @@ export default function ExecutiveCommandCenter() {
   const [notifBody, setNotifBody] = useState("");
   const [notifButton, setNotifButton] = useState("");
   const [notifUrl, setNotifUrl] = useState("");
+  const [notifImage, setNotifImage] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [sendFeedback, setSendFeedback] = useState<string | null>(null);
+
+  // Home Partner Deal Modal state
+  const [homePartnerModalItem, setHomePartnerModalItem] = useState<any>(null);
+  const [dealTitle, setDealTitle] = useState("");
+  const [dealBody, setDealBody] = useState("");
+  const [dealButton, setDealButton] = useState("");
+  const [dealUrl, setDealUrl] = useState("");
+  const [isSendingDeal, setIsSendingDeal] = useState(false);
 
   const refreshData = async (force = true) => {
     if (users.length === 0) setLoading(true);
@@ -219,6 +229,12 @@ export default function ExecutiveCommandCenter() {
       setNotifBody("Your Zen AI query balance is low. Complete quests in the app to earn up to +11 free credits!");
       setNotifButton("Open Zenvora");
       setNotifUrl("zenvora://home");
+    } else if (preset === "acko_insurance" as any) {
+      setTargetAudience("all");
+      setNotifTitle("🚗 Car Insurance Expiring? Save 85% on ACKO!");
+      setNotifBody("Hey {{name}}, don't pay high renewal fees. Renew your vehicle insurance online in 2 mins with zero paperwork!");
+      setNotifButton("Renew on ACKO");
+      setNotifUrl("https://www.acko.com/");
     }
   };
 
@@ -237,6 +253,8 @@ export default function ExecutiveCommandCenter() {
           body: notifBody,
           buttonText: notifButton || undefined,
           targetUrl: notifUrl || undefined,
+          imageUrl: notifImage || undefined,
+          bannerStyle: Boolean(notifImage),
           useUserNameTemplate: true,
         }),
       });
@@ -251,6 +269,134 @@ export default function ExecutiveCommandCenter() {
       alert("Network error: " + err.message);
     } finally {
       setIsSending(false);
+    }
+  };
+
+  // Aggregated Upcoming Document Expirations for Home Panel
+  const allUpcomingExpiries = useMemo(() => {
+    const list: Array<{
+      uid: string;
+      userName: string;
+      userEmail: string;
+      userPhone: string;
+      documentTitle: string;
+      reminderType: string;
+      expiryDateFormatted: string;
+      expiryTimestamp: number;
+      daysRemaining: number;
+    }> = [];
+
+    const now = Date.now();
+    users.forEach((u) => {
+      const reminders = u.activeReminders;
+      if (reminders && Array.isArray(reminders)) {
+        reminders.forEach((r) => {
+          const expTs = Number(r.expiryTimestamp || 0);
+          if (expTs > 0) {
+            const days = Math.ceil((expTs - now) / (1000 * 60 * 60 * 24));
+            list.push({
+              uid: u.uid,
+              userName: u.name || "Anonymous User",
+              userEmail: u.email || "",
+              userPhone: u.phoneNumber || "",
+              documentTitle: r.documentTitle || "Untitled Document",
+              reminderType: r.reminderType || "CUSTOM",
+              expiryDateFormatted: r.expiryDateFormatted || new Date(expTs).toLocaleDateString(),
+              expiryTimestamp: expTs,
+              daysRemaining: days,
+            });
+          }
+        });
+      }
+    });
+
+    return list.sort((a, b) => a.expiryTimestamp - b.expiryTimestamp);
+  }, [users]);
+
+  // 1-Click Home Nudge
+  const handleHomeNudge = async (r: any) => {
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/notifications/send", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          title: `⚠️ Document Expiry Alert — ${r.documentTitle}`,
+          body: `Hi ${r.userName}, your "${r.documentTitle}" expires on ${r.expiryDateFormatted}. Please renew it to stay compliant!`,
+          targetType: "specific",
+          targetUserIds: [r.uid],
+          buttonText: "View Document",
+          targetUrl: "zenvora://home",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        alert(`✅ Nudge sent to ${r.userName}!`);
+      } else {
+        alert("Failed to send nudge: " + (data.error || "Unknown error"));
+      }
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    }
+  };
+
+  const openHomePartnerDeal = (r: any) => {
+    setHomePartnerModalItem(r);
+    const cat = (r.reminderType + " " + r.documentTitle).toLowerCase();
+    if (cat.includes("insurance") || cat.includes("car") || cat.includes("bike")) {
+      setDealTitle("🚗 Car Insurance Expiring? Save up to 85% with ACKO!");
+      setDealBody(`Hi ${r.userName}, renew your vehicle policy online in 2 mins with zero paperwork on ACKO. Instant digital issuance!`);
+      setDealButton("Renew with ACKO");
+      setDealUrl("https://www.acko.com/");
+    } else if (cat.includes("license") || cat.includes("licence")) {
+      setDealTitle("🪪 Driving License Expiry Alert — Parivahan Portal");
+      setDealBody(`Hi ${r.userName}, your Driving License validity is ending soon. Complete renewal online via Parivahan Sarathi.`);
+      setDealButton("Open Parivahan");
+      setDealUrl("https://parivahan.gov.in/");
+    } else {
+      setDealTitle(`⚠️ Document Expiry Alert — ${r.documentTitle}`);
+      setDealBody(`Hi ${r.userName}, your document expires on ${r.expiryDateFormatted}. Renew it today to avoid penalties!`);
+      setDealButton("Open Zenvora");
+      setDealUrl("zenvora://home");
+    }
+  };
+
+  const handleSendHomeDeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!homePartnerModalItem) return;
+    setIsSendingDeal(true);
+    try {
+      const token = await getIdToken();
+      const res = await fetch("/api/notifications/send", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          title: dealTitle,
+          body: dealBody,
+          targetType: "specific",
+          targetUserIds: [homePartnerModalItem.uid],
+          buttonText: dealButton,
+          targetUrl: dealUrl,
+          bannerStyle: true,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        alert(`🎉 Partner deal sent to ${homePartnerModalItem.userName}!`);
+        setHomePartnerModalItem(null);
+      } else {
+        alert("Failed to send deal: " + (data.error || "Unknown error"));
+      }
+    } catch (err: any) {
+      alert("Error: " + err.message);
+    } finally {
+      setIsSendingDeal(false);
     }
   };
 
@@ -494,6 +640,83 @@ export default function ExecutiveCommandCenter() {
               {(summary?.expiringSubscribers || 0) > 0 ? `${summary?.expiringSubscribers} expiring soon` : "0 expiring soon"}
             </div>
           </Card>
+        </div>
+
+        {/* 1.5 LIVE DOCUMENT EXPIRATIONS & PARTNER MONETIZATION OPPORTUNITIES */}
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-amber-400" />
+                  Upcoming User Document Expirations ({allUpcomingExpiries.length})
+                </h2>
+              </div>
+              <p className="text-xs text-slate-400">
+                Track expiring insurance, licenses, and official documents. Send instant renewal reminders or offer partner deals (ACKO, Parivahan).
+              </p>
+            </div>
+            <Link href="/reminders" className="text-xs text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1">
+              <span>Open Expiries Hub</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          {allUpcomingExpiries.length === 0 ? (
+            <div className="p-6 rounded-2xl bg-slate-900/40 border border-slate-800 text-center space-y-1">
+              <Bell className="w-6 h-6 text-slate-600 mx-auto" />
+              <p className="text-xs text-slate-400 font-semibold">No pending document expiries right now</p>
+              <p className="text-[11px] text-slate-500">When users add reminders in Zenvora, they will automatically appear here with 1-click renewal actions.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {allUpcomingExpiries.slice(0, 6).map((r) => {
+                const isCar = (r.reminderType + " " + r.documentTitle).toLowerCase().includes("insurance") || (r.reminderType + " " + r.documentTitle).toLowerCase().includes("car") || (r.reminderType + " " + r.documentTitle).toLowerCase().includes("bike");
+                const daysLabel = r.daysRemaining < 0 ? `Expired ${Math.abs(r.daysRemaining)}d ago` : r.daysRemaining === 0 ? "Expires TODAY" : `${r.daysRemaining}d left`;
+                const badgeColor = r.daysRemaining < 0 ? "bg-rose-950 text-rose-300 border-rose-800" : r.daysRemaining <= 7 ? "bg-amber-950 text-amber-300 border-amber-700 font-black animate-pulse" : "bg-slate-900 text-slate-300 border-slate-700";
+
+                return (
+                  <div key={r.uid + r.documentTitle} className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between space-y-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-white truncate max-w-[180px]">{r.documentTitle}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeColor}`}>
+                          {daysLabel}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+                        <span>User: <strong className="text-slate-200">{r.userName}</strong></span>
+                        <span className="font-mono text-[10px] text-slate-400">{r.expiryDateFormatted}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-900">
+                      <button
+                        onClick={() => openHomePartnerDeal(r)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                          isCar
+                            ? "bg-blue-600 hover:bg-blue-500 text-white shadow"
+                            : "bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-600/40"
+                        }`}
+                      >
+                        <Gift className="w-3 h-3" />
+                        <span>{isCar ? "Offer ACKO" : "Partner Deal"}</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleHomeNudge(r)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Send className="w-3 h-3" />
+                        <span>Nudge</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 2. FREE AI CREDITS QUEST CONVERSION FUNNEL (CORE USER REQUEST) */}
@@ -762,7 +985,7 @@ export default function ExecutiveCommandCenter() {
             </div>
 
             <form onSubmit={handleSendBroadcast} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="text-xs text-slate-400 font-medium">Target Audience Group</label>
                   <select
@@ -787,6 +1010,17 @@ export default function ExecutiveCommandCenter() {
                     value={notifButton}
                     onChange={(e) => setNotifButton(e.target.value)}
                     className="w-full mt-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-400 font-medium">Banner Image URL (Optional)</label>
+                  <input
+                    type="url"
+                    placeholder="https://.../banner.png"
+                    value={notifImage}
+                    onChange={(e) => setNotifImage(e.target.value)}
+                    className="w-full mt-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs placeholder-slate-600 focus:outline-none focus:border-cyan-500 font-mono text-[11px]"
                   />
                 </div>
               </div>
@@ -863,6 +1097,19 @@ export default function ExecutiveCommandCenter() {
                     {notifBody || "This is how your notification looks on user devices even when phone is locked or app is closed."}
                   </p>
                 </div>
+
+                {notifImage && (
+                  <div className="rounded-xl overflow-hidden border border-slate-700/60 max-h-36">
+                    <img
+                      src={notifImage}
+                      alt="Push Banner"
+                      className="w-full h-auto object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.display = 'none';
+                      }}
+                    />
+                  </div>
+                )}
 
                 {notifButton && (
                   <div className="pt-1 flex justify-end">
@@ -991,6 +1238,108 @@ export default function ExecutiveCommandCenter() {
         onClose={() => setSelectedUser(null)}
         onUserUpdated={() => refreshData(true)}
       />
+
+      {/* Home Expiry Partner Offer Composer Modal */}
+      {homePartnerModalItem && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white">
+                  <Gift className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-black text-white">Send Partner Renewal Offer</h2>
+                  <p className="text-[11px] text-slate-400">
+                    Target: <strong className="text-slate-200">{homePartnerModalItem.userName}</strong> ({homePartnerModalItem.documentTitle})
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setHomePartnerModalItem(null)} className="text-slate-400 hover:text-white p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendHomeDeal} className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-300 block mb-1">Notification Title:</label>
+                <input
+                  type="text"
+                  value={dealTitle}
+                  onChange={(e) => setDealTitle(e.target.value)}
+                  required
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-300 block mb-1">Message Body:</label>
+                <textarea
+                  rows={3}
+                  value={dealBody}
+                  onChange={(e) => setDealBody(e.target.value)}
+                  required
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">CTA Button Text:</label>
+                  <input
+                    type="text"
+                    value={dealButton}
+                    onChange={(e) => setDealButton(e.target.value)}
+                    required
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">Target Deep-Link / URL:</label>
+                  <input
+                    type="text"
+                    value={dealUrl}
+                    onChange={(e) => setDealUrl(e.target.value)}
+                    required
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono text-[11px]"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Preview:
+                </span>
+                <div className="text-xs font-bold text-white">{dealTitle}</div>
+                <div className="text-[11px] text-slate-300">{dealBody}</div>
+                <div className="pt-1">
+                  <span className="inline-block px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-bold">
+                    {dealButton}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setHomePartnerModalItem(null)}
+                  className="px-4 py-2 rounded-xl text-slate-400 hover:text-white text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <Button
+                  type="submit"
+                  disabled={isSendingDeal}
+                  className="bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-semibold text-xs flex items-center gap-1.5"
+                >
+                  <Send className={`w-3.5 h-3.5 ${isSendingDeal ? "animate-spin" : ""}`} />
+                  <span>{isSendingDeal ? "Sending Offer..." : "Send Partner Offer"}</span>
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 }

@@ -21,9 +21,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import com.zenvora.app.core.designsystem.component.ZenvoraGradientButton
+import com.zenvora.app.core.designsystem.component.bouncyClick
+import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -42,6 +47,9 @@ import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import com.zenvora.app.core.util.CountryCodeHelper
+import com.zenvora.app.core.util.CountryItem
+import com.zenvora.app.core.util.CountryPickerDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -116,6 +124,7 @@ import com.zenvora.app.presentation.auth.AuthViewModel
 @Composable
 fun SignInScreen(
     onSignInSuccess: () -> Unit,
+    onContinueAsGuest: () -> Unit = {},
     onNavigateToPhoneAuth: (() -> Unit)? = null,
     enablePhoneAuth: Boolean = false,
     modifier: Modifier = Modifier,
@@ -133,18 +142,19 @@ fun SignInScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
-    // Mobile Number state (Mandatory for Google Sign-In)
-    var mobileNumber by remember { mutableStateOf(UserTelemetryManager.getUserPhoneNumber(context).removePrefix("+91 ").trim()) }
-    var mobileNumberError by remember { mutableStateOf<String?>(null) }
+    // Country Picker state
+    var selectedCountry by remember { mutableStateOf(CountryCodeHelper.defaultCountry) }
+    var showCountryPicker by remember { mutableStateOf(false) }
 
-    // Date of Birth state (Mandatory for birthday perks & registration)
-    var birthDate by remember { mutableStateOf(UserTelemetryManager.getUserBirthDate(context)) }
-    var birthDateError by remember { mutableStateOf<String?>(null) }
+    // Mobile Number state (for Google Sign-In profile syncing)
+    var mobileNumber by remember { mutableStateOf("") }
+    var mobileNumberError by remember { mutableStateOf<String?>(null) }
 
     // BottomSheet state for Google Sign-In
     var showAuthBottomSheet by remember { mutableStateOf(false) }
 
     // Consent & Legal states
+    var showGuestWarningDialog by remember { mutableStateOf(false) }
     var isConsentAccepted by remember { mutableStateOf(false) }
     var consentErrorMessage by remember { mutableStateOf<String?>(null) }
     var showTermsDialog by remember { mutableStateOf(false) }
@@ -210,14 +220,12 @@ fun SignInScreen(
             val account = task.getResult(ApiException::class.java)
             val idToken = account?.idToken
             if (!idToken.isNullOrBlank()) {
+                com.zenvora.app.core.util.AuthPreferenceManager.saveLastGoogleEmail(context, account.email)
                 viewModel.signInWithGoogle(idToken) {
                     val cleanDigits = mobileNumber.filter { it.isDigit() }
-                    val fullPhone = if (cleanDigits.length == 10) "+91 $cleanDigits" else cleanDigits
+                    val fullPhone = if (cleanDigits.isNotBlank()) "${selectedCountry.code} $cleanDigits" else ""
                     if (fullPhone.isNotBlank()) {
                         UserTelemetryManager.saveUserPhoneNumber(context, fullPhone)
-                    }
-                    if (birthDate.isNotBlank()) {
-                        UserTelemetryManager.saveUserBirthDate(context, birthDate)
                     }
                     showAuthBottomSheet = false
                     onSignInSuccess()
@@ -272,14 +280,24 @@ fun SignInScreen(
         }
     }
 
-    // Gradient background matching code.html: from secondary-fixed (#BEE9FF) to surface (#FAF8FF)
-    val backgroundBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFFBEE9FF).copy(alpha = 0.35f),
-            Color(0xFFF2F3FF).copy(alpha = 0.50f),
-            MaterialTheme.colorScheme.background
+    val isDark = ZenvoraTheme.colors.isDark
+    val backgroundBrush = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF0C1426),
+                Color(0xFF0A101E),
+                MaterialTheme.colorScheme.background
+            )
         )
-    )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFFBEE9FF).copy(alpha = 0.35f),
+                Color(0xFFF2F3FF).copy(alpha = 0.50f),
+                MaterialTheme.colorScheme.background
+            )
+        )
+    }
 
     Box(
         modifier = modifier
@@ -290,29 +308,58 @@ fun SignInScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // ==========================================
+            // Top Bar with Skip / Continue as Guest
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .bouncyClick(scaleDown = 0.93f) { showGuestWarningDialog = true }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Skip / Guest",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryAccent
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.ArrowForward,
+                        contentDescription = "Skip to Home",
+                        tint = PrimaryAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
             // TOP & BRAND HERO SECTION
-            // ==========================================
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp)
+                    .padding(top = 4.dp)
             ) {
-                // Glowing Brand Icon Pod
+                // Compact Glowing Brand Icon Pod
                 Box(
-                    modifier = Modifier.size(160.dp),
+                    modifier = Modifier.size(100.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     // Outer diffuse aura
                     Box(
                         modifier = Modifier
-                            .size(160.dp)
+                            .size(100.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
@@ -327,15 +374,15 @@ fun SignInScreen(
                     // Mid aura
                     Box(
                         modifier = Modifier
-                            .size(136.dp)
+                            .size(84.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFDAE2FF).copy(alpha = 0.55f))
                     )
                     // Core circular container
                     Box(
                         modifier = Modifier
-                            .size(118.dp)
-                            .shadow(8.dp, CircleShape, spotColor = Color(0xFF0045BC).copy(alpha = 0.15f))
+                            .size(70.dp)
+                            .shadow(6.dp, CircleShape, spotColor = Color(0xFF0045BC).copy(alpha = 0.15f))
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface)
                             .border(1.5.dp, Color(0xFFDAE2FF), CircleShape),
@@ -344,46 +391,44 @@ fun SignInScreen(
                         Image(
                             painter = painterResource(id = R.drawable.zenvora_symbol),
                             contentDescription = "Zenvora Logo",
-                            modifier = Modifier.size(76.dp)
+                            modifier = Modifier.size(44.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Typography Header
                 Text(
                     text = "Welcome to Zenvora",
-                    fontSize = 26.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     letterSpacing = (-0.5).sp,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
                     text = "Sign in to get started. Your documents always stay on your phone.",
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    lineHeight = 20.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp)
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // ==========================================
             // INTERACTIVE SIGN IN STACK
-            // ==========================================
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Mandatory Mobile Number Field
+                // Mobile Number Field
                 Column(
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -399,16 +444,16 @@ fun SignInScreen(
                         value = mobileNumber,
                         onValueChange = { input ->
                             val digitsOnly = input.filter { it.isDigit() }
-                            if (digitsOnly.length <= 10) {
+                            if (digitsOnly.length <= selectedCountry.maxLength) {
                                 mobileNumber = digitsOnly
-                                if (mobileNumberError != null && digitsOnly.length == 10) {
+                                if (mobileNumberError != null && digitsOnly.length >= selectedCountry.minLength) {
                                     mobileNumberError = null
                                 }
                             }
                         },
                         placeholder = {
                             Text(
-                                text = "Enter 10-digit mobile number",
+                                text = selectedCountry.placeholder,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 fontSize = 14.sp
                             )
@@ -416,13 +461,23 @@ fun SignInScreen(
                         leadingIcon = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(start = 12.dp, end = 6.dp)
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showCountryPicker = true }
+                                    .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
                             ) {
                                 Text(
-                                    text = "🇮🇳 +91",
+                                    text = "${selectedCountry.flag} ${selectedCountry.code}",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "Select Country",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Box(
@@ -478,105 +533,6 @@ fun SignInScreen(
                     ) {
                         Text(
                             text = mobileNumberError ?: "",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(start = 8.dp, top = 4.dp)
-                        )
-                    }
-                }
-
-                // Mandatory Date of Birth Field (for birthday perks & AI gifts)
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Date of Birth *",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                width = 1.dp,
-                                color = if (birthDateError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .clickable {
-                                focusManager.clearFocus()
-                                val calendar = Calendar.getInstance()
-                                val datePickerDialog = android.app.DatePickerDialog(
-                                    context,
-                                    { _, year, month, dayOfMonth ->
-                                        val formattedDay = dayOfMonth.toString().padStart(2, '0')
-                                        val formattedMonth = (month + 1).toString().padStart(2, '0')
-                                        birthDate = "$formattedDay/$formattedMonth/$year"
-                                        birthDateError = null
-                                    },
-                                    calendar.get(Calendar.YEAR) - 20,
-                                    calendar.get(Calendar.MONTH),
-                                    calendar.get(Calendar.DAY_OF_MONTH)
-                                )
-                                val maxCal = Calendar.getInstance()
-                                maxCal.add(Calendar.YEAR, -5)
-                                datePickerDialog.datePicker.maxDate = maxCal.timeInMillis
-                                val minCal = Calendar.getInstance()
-                                minCal.add(Calendar.YEAR, -110)
-                                datePickerDialog.datePicker.minDate = minCal.timeInMillis
-                                datePickerDialog.show()
-                            }
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Cake,
-                                contentDescription = null,
-                                tint = PrimaryAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = if (birthDate.isNotBlank()) birthDate else "Select Date of Birth (DD/MM/YYYY)",
-                                fontSize = 14.sp,
-                                fontWeight = if (birthDate.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (birthDate.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = "Open Calendar",
-                                tint = PrimaryAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "🎂 Receive special gifts & free AI credits on your birthday!",
-                        fontSize = 11.5.sp,
-                        color = PrimaryAccent.copy(alpha = 0.85f),
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 6.dp, top = 4.dp)
-                    )
-
-                    AnimatedVisibility(
-                        visible = birthDateError != null,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Text(
-                            text = birthDateError ?: "",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.error,
@@ -660,70 +616,54 @@ fun SignInScreen(
                     }
                 }
 
-                // Primary Sign In / Sign Up Action Button
+                // Primary Sign In / Sign Up Action Button (Bouncy + Haptic)
+                ZenvoraGradientButton(
+                    text = "Sign In / Sign Up",
+                    trailingIcon = Icons.Default.ArrowForward,
+                    enabled = !uiState.isLoading,
+                    loading = uiState.isLoading,
+                    height = 56.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val cleanDigits = mobileNumber.filter { it.isDigit() }
+                        if (cleanDigits.length < selectedCountry.minLength) {
+                            mobileNumberError = "Please enter a valid mobile number (${selectedCountry.minLength}–${selectedCountry.maxLength} digits)."
+                            return@ZenvoraGradientButton
+                        }
+                        mobileNumberError = null
+
+                        if (!isConsentAccepted) {
+                            consentErrorMessage = "Please agree to the Terms of Use and Privacy Policy."
+                            return@ZenvoraGradientButton
+                        }
+                        consentErrorMessage = null
+
+                        showAuthBottomSheet = true
+                    }
+                )
+
+                // Skip / Continue as Guest Secondary Button
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
-                        .shadow(4.dp, RoundedCornerShape(20.dp), spotColor = Color(0xFF0045BC).copy(alpha = 0.25f))
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(PrimaryAccent, SecondaryAccent)
-                            )
-                        )
-                        .clickable(enabled = !uiState.isLoading) {
-                            val cleanDigits = mobileNumber.filter { it.isDigit() }
-                            if (cleanDigits.length < 10) {
-                                mobileNumberError = "Please enter your 10-digit mobile number."
-                                return@clickable
-                            }
-                            mobileNumberError = null
-
-                            if (birthDate.isBlank()) {
-                                birthDateError = "Please select your date of birth to continue."
-                                return@clickable
-                            }
-                            birthDateError = null
-
-                            if (!isConsentAccepted) {
-                                consentErrorMessage = "Please agree to the Terms of Use and Privacy Policy."
-                                return@clickable
-                            }
-                            consentErrorMessage = null
-
-                            showAuthBottomSheet = true
-                        }
-                        .padding(horizontal = 20.dp),
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .bouncyClick(scaleDown = 0.96f) { showGuestWarningDialog = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "Sign In / Sign Up",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Default.ArrowForward,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Text(
+                        text = "Skip & Continue as Guest",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // ==========================================
             // BOTTOM LEGAL & PRIVACY ANCHOR SECTION
-            // ==========================================
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1020,40 +960,23 @@ fun SignInScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.PhoneAndroid,
-                                    contentDescription = null,
-                                    tint = PrimaryAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "+91 $mobileNumber",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Cake,
-                                    contentDescription = null,
-                                    tint = Color(0xFFF59E0B),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = birthDate,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.PhoneAndroid,
+                                contentDescription = null,
+                                tint = PrimaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${selectedCountry.flag} ${selectedCountry.code} $mobileNumber",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
 
@@ -1159,6 +1082,54 @@ fun SignInScreen(
                     }
                 }
             }
+        }
+
+        // Country Picker Dialog
+        if (showCountryPicker) {
+            CountryPickerDialog(
+                selectedCountry = selectedCountry,
+                onCountrySelected = { country ->
+                    selectedCountry = country
+                    showCountryPicker = false
+                },
+                onDismissRequest = { showCountryPicker = false }
+            )
+        }
+
+        // Guest Onboarding Warning Dialog
+        if (showGuestWarningDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showGuestWarningDialog = false },
+                title = {
+                    Text(
+                        text = "Continue as Guest?",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "You can freely scan and view documents on this device.\n\nNote: Advanced features like Xpeartz AI, Secret Vault, Target-KB Compressor, and Expiry Reminders require a free account.",
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showGuestWarningDialog = false
+                            onContinueAsGuest()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent)
+                    ) {
+                        Text("Continue as Guest")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showGuestWarningDialog = false }) {
+                        Text("Sign In Free")
+                    }
+                }
+            )
         }
     }
 }

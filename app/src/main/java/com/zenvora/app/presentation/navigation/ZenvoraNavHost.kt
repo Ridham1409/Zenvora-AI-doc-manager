@@ -22,6 +22,7 @@ import com.zenvora.app.presentation.detail.DocumentDetailScreen
 import com.zenvora.app.presentation.documents.DocumentsScreen
 import com.zenvora.app.presentation.home.HomeScreen
 import com.zenvora.app.presentation.notification.NotificationsScreen
+import com.zenvora.app.presentation.reminders.RemindersScreen
 import com.zenvora.app.presentation.home.PrivateVaultScreen
 import com.zenvora.app.data.local.storage.HiddenVaultManager
 import com.zenvora.app.presentation.pdfviewer.PdfViewerScreen
@@ -37,6 +38,12 @@ import com.zenvora.app.presentation.editor.PdfEditorScreen
 import com.zenvora.app.data.scan.ScanPreferences
 import com.zenvora.app.data.scan.DocumentScanManager
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import com.zenvora.app.presentation.auth.QuickLoginDialog
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -76,7 +83,7 @@ fun ZenvoraNavHost(
     val initialDestination = remember {
         when {
             !authManager.isOnboardingDone.value -> Screen.Onboarding.route
-            !authManager.isSignedIn.value -> Screen.SignIn.route
+            !authManager.isSignedIn.value && !authManager.isGuestMode.value -> Screen.SignIn.route
             authManager.isAppLockEnabled.value && authManager.isPinSet.value -> Screen.Unlock.route
             else -> Screen.Home.route
         }
@@ -222,7 +229,7 @@ fun ZenvoraNavHost(
                 onSplashFinished = {
                     val destination = when {
                         !authManager.isOnboardingDone.value -> Screen.Onboarding.route
-                        !authManager.isSignedIn.value -> Screen.SignIn.route
+                        !authManager.isSignedIn.value && !authManager.isGuestMode.value -> Screen.SignIn.route
                         authManager.isAppLockEnabled.value && authManager.isPinSet.value -> Screen.Unlock.route
                         else -> Screen.Home.route
                     }
@@ -258,35 +265,75 @@ fun ZenvoraNavHost(
                 },
                 onOpenDrawer = onOpenDrawer,
                 onOpenChecklists = onOpenChecklists,
+                onOpenReminders = {
+                    navController.navigate(Screen.Reminders.route)
+                },
                 onOpenRecycleBin = onOpenRecycleBin,
                 onOpenHiddenVault = onOpenHiddenVault,
                 onNavigateToNotifications = {
                     navController.navigate(Screen.Notifications.route)
+                },
+                isGuestMode = authPreferenceManager?.isGuestMode?.value == true,
+                onNavigateToSignIn = {
+                    navController.navigate(Screen.SignIn.route)
                 }
             )
         }
 
         composable(Screen.Notifications.route) {
             NotificationsScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onOpenReminders = {
+                    val isGuest = authManager.isGuestMode.value || com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                    if (!isGuest) {
+                        navController.navigate(Screen.Reminders.route)
+                    }
+                },
+                onOpenChecklists = {
+                    val isGuest = authManager.isGuestMode.value || com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                    if (!isGuest) {
+                        navController.navigate(Screen.Checklists.route)
+                    }
+                }
             )
         }
 
         composable(Screen.ZenAi.route) {
-            ZenAiScreen(
-                onNavigateToDetail = { docId ->
-                    navController.navigate(Screen.PdfPageGallery.createRoute(docId))
-                },
-                onOpenPdfViewer = { docId ->
-                    navController.navigate(Screen.PdfViewer.createRoute(docId))
-                },
-                onLaunchScanner = {
-                    navController.navigate(Screen.SmartScanner.route)
-                },
-                onNavigateBack = {
-                    navController.popBackStack()
+            val isGuest = authManager.isGuestMode.value || com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+            if (isGuest) {
+                var showGuestLogin by remember { mutableStateOf(true) }
+                if (showGuestLogin) {
+                    QuickLoginDialog(
+                        title = "Unlock Xpeartz AI",
+                        subtitle = "Sign in free with Google or Phone to analyze documents, extract text, and ask instant questions.",
+                        featureIcon = Icons.Default.AutoAwesome,
+                        onSignInClick = {
+                            showGuestLogin = false
+                            navController.popBackStack()
+                            navController.navigate(Screen.SignIn.route)
+                        },
+                        onDismissRequest = {
+                            showGuestLogin = false
+                            navController.popBackStack()
+                        }
+                    )
                 }
-            )
+            } else {
+                ZenAiScreen(
+                    onNavigateToDetail = { docId ->
+                        navController.navigate(Screen.PdfPageGallery.createRoute(docId))
+                    },
+                    onOpenPdfViewer = { docId ->
+                        navController.navigate(Screen.PdfViewer.createRoute(docId))
+                    },
+                    onLaunchScanner = {
+                        navController.navigate(Screen.SmartScanner.route)
+                    },
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    }
+                )
+            }
         }
 
         composable(Screen.Search.route) {
@@ -384,6 +431,9 @@ fun ZenvoraNavHost(
                 },
                 onOpenPdfEditor = { docId ->
                     navController.navigate(Screen.PdfEditor.createRoute(docId, 0))
+                },
+                onNavigateToSignIn = {
+                    navController.navigate(Screen.SignIn.route)
                 }
             )
         }
@@ -405,6 +455,9 @@ fun ZenvoraNavHost(
                 },
                 onOpenPdfEditor = { docId, pageIndex ->
                     navController.navigate(Screen.PdfEditor.createRoute(docId, pageIndex))
+                },
+                onNavigateToSignIn = {
+                    navController.navigate(Screen.SignIn.route)
                 }
             )
         }
@@ -499,6 +552,13 @@ fun ZenvoraNavHost(
                         popUpTo(Screen.SignIn.route) { inclusive = true }
                     }
                 },
+                onContinueAsGuest = {
+                    authManager.setGuestMode(true)
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.ensureGuestSessionSynced(context)
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.SignIn.route) { inclusive = true }
+                    }
+                },
                 onNavigateToPhoneAuth = {
                     navController.navigate(Screen.EnterMobileNumber.route)
                 },
@@ -511,6 +571,13 @@ fun ZenvoraNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onSendOtp = { phoneNumber ->
                     navController.navigate(Screen.OtpVerification.createRoute(phoneNumber))
+                },
+                onContinueAsGuest = {
+                    authManager.setGuestMode(true)
+                    com.zenvora.app.core.telemetry.UserTelemetryManager.ensureGuestSessionSynced(context)
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.SignIn.route) { inclusive = true }
+                    }
                 }
             )
         }
@@ -571,6 +638,11 @@ fun ZenvoraNavHost(
                     }
                 },
                 onVerifyPin = { authManager.verifyPin(it) },
+                onResetPinWithGoogle = {
+                    navController.navigate(Screen.SetPassword.route) {
+                        popUpTo(Screen.Unlock.route) { inclusive = true }
+                    }
+                },
                 onForgotPassword = {
                     navController.navigate(Screen.SignIn.route)
                 },
@@ -602,6 +674,72 @@ fun ZenvoraNavHost(
                         popUpTo(Screen.ScanPermission.route) { inclusive = true }
                     }
                 }
+            )
+        }
+
+        composable(Screen.Reminders.route) {
+            val isGuest = authManager.isGuestMode.value || com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+            if (isGuest) {
+                var showGuestLogin by remember { mutableStateOf(true) }
+                if (showGuestLogin) {
+                    QuickLoginDialog(
+                        title = "Unlock Smart Reminders",
+                        subtitle = "Sign in free with Google or Phone to set document expiry reminders and AI renewal scans.",
+                        featureIcon = Icons.Default.AutoAwesome,
+                        onSignInClick = {
+                            showGuestLogin = false
+                            navController.popBackStack()
+                            navController.navigate(Screen.SignIn.route)
+                        },
+                        onDismissRequest = {
+                            showGuestLogin = false
+                            navController.popBackStack()
+                        }
+                    )
+                }
+            } else {
+                RemindersScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenDocument = { docId ->
+                        navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                    }
+                )
+            }
+        }
+
+        composable(Screen.Checklists.route) {
+            val isGuest = authManager.isGuestMode.value || com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+            if (isGuest) {
+                var showGuestLogin by remember { mutableStateOf(true) }
+                if (showGuestLogin) {
+                    QuickLoginDialog(
+                        title = "Unlock My Checklists",
+                        subtitle = "Sign in free with Google or Phone to create checklists and detect missing documents.",
+                        featureIcon = Icons.Default.AutoAwesome,
+                        onSignInClick = {
+                            showGuestLogin = false
+                            navController.popBackStack()
+                            navController.navigate(Screen.SignIn.route)
+                        },
+                        onDismissRequest = {
+                            showGuestLogin = false
+                            navController.popBackStack()
+                        }
+                    )
+                }
+            } else {
+                com.zenvora.app.presentation.checklists.ChecklistsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenDocument = { docId ->
+                        navController.navigate(Screen.DocumentDetail.createRoute(docId))
+                    }
+                )
+            }
+        }
+
+        composable(Screen.RecycleBin.route) {
+            com.zenvora.app.presentation.recyclebin.RecycleBinScreen(
+                onNavigateBack = { navController.popBackStack() }
             )
         }
     }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpCenter
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
@@ -66,7 +67,12 @@ import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.component.ZenvoraElevationLevel
 import com.zenvora.app.core.designsystem.component.ZenvoraLogoVariant
 import com.zenvora.app.core.designsystem.component.ZenvoraUserAvatar
+import com.zenvora.app.core.designsystem.component.LocalHazeState
+import com.zenvora.app.core.designsystem.component.bouncyClick
+import com.zenvora.app.core.designsystem.component.zenvoraFrostedGlass
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
+import com.zenvora.app.core.designsystem.theme.SecondaryAccent
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import com.zenvora.app.core.designsystem.theme.ZenvoraTheme
 import com.zenvora.app.core.monetization.AdMobInterstitialManager
 import com.zenvora.app.core.util.ReviewPromptManager
@@ -97,6 +103,7 @@ fun HomeNavigationDrawerContent(
     onNavigateHome: () -> Unit,
     onNavigateFolders: () -> Unit,
     onNavigateChecklists: () -> Unit,
+    onNavigateReminders: () -> Unit = {},
     onImportDocuments: () -> Unit,
     onScanDocument: () -> Unit,
     onAskAi: () -> Unit,
@@ -113,17 +120,17 @@ fun HomeNavigationDrawerContent(
     val drawerGlassBrush = if (isDark) {
         Brush.verticalGradient(
             listOf(
-                Color(0xFA0B111E), // ~98% opaque dark obsidian
-                Color(0xF50D1526), // ~96% opaque deep indigo navy
-                Color(0xF80A0E1A)  // ~97% solid base
+                Color(0xC20B111E), // ~76% obsidian letting Haze blur shine cleanly
+                Color(0xB80D1526),
+                Color(0xC40A0E1A)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color(0xFAF8FAFC), // ~98% opaque crisp frost white
-                Color(0xF5EFF6FF), // ~96% opaque luminous ice periwinkle
-                Color(0xF8F1F5F9)  // ~97% smooth opaque slate
+                Color(0xCEF8FAFC), // ~81% crisp frost white letting Haze blur shine cleanly
+                Color(0xC4EFF6FF),
+                Color(0xCCF1F5F9)
             )
         )
     }
@@ -139,6 +146,7 @@ fun HomeNavigationDrawerContent(
                 spotColor = Color(0x1F1D4ED8)
             )
             .clip(drawerShape)
+            .zenvoraFrostedGlass(hazeState = LocalHazeState.current, isDark = isDark, blurRadiusDp = 28f)
             .background(drawerGlassBrush)
             .then(
                 if (isDark) {
@@ -246,27 +254,17 @@ fun HomeNavigationDrawerContent(
                 }
             )
 
-            // 4. Import Documents
+            // 3b. My Reminders
             DrawerMenuItem(
-                icon = Icons.Default.UploadFile,
-                title = "Import Documents",
+                icon = Icons.Default.Alarm,
+                title = "My Reminders",
                 onClick = {
                     onCloseDrawer()
-                    onImportDocuments()
+                    onNavigateReminders()
                 }
             )
 
-            // 5. Scan Document
-            DrawerMenuItem(
-                icon = Icons.Default.DocumentScanner,
-                title = "Scan Document",
-                onClick = {
-                    onCloseDrawer()
-                    onScanDocument()
-                }
-            )
-
-            // 6. Ask with AI (Official Xpeartz Logo)
+            // 4. Ask with AI (Official Xpeartz Logo)
             DrawerMenuItem(
                 painter = painterResource(id = R.drawable.xpeartz_symbol),
                 title = "Ask with AI",
@@ -354,13 +352,48 @@ fun HomeNavigationDrawerContent(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Footer branding
-            Text(
-                text = "Zenvora v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                color = colors.textSecondary.copy(alpha = 0.6f),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-            )
+            // Footer branding & official Xpeartz Technologies attribution
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Zenvora v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = colors.textSecondary.copy(alpha = 0.6f)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
+                        .clickable {
+                            WebLinkHelper.openXpeartzWebsite(context)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.xpeartz_symbol),
+                        contentDescription = "Xpeartz Technologies",
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "Made by Xpeartz Technologies",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SecondaryAccent
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = SecondaryAccent.copy(alpha = 0.8f),
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -397,7 +430,7 @@ private fun DrawerMenuItem(
                     Modifier
                 }
             )
-            .clickable(onClick = onClick)
+            .bouncyClick(scaleDown = 0.96f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -460,12 +493,7 @@ fun shareApp(context: Context) {
  * Opens the official Zenvora Google Play Store listing directly, falling back to browser if app unavailable.
  */
 fun rateApp(context: Context) {
-    val activity = AdMobInterstitialManager.findActivity(context)
-    if (activity != null) {
-        ReviewPromptManager.launchReviewFlow(activity)
-    } else {
-        ReviewPromptManager.openPlayStore(context)
-    }
+    ReviewPromptManager.openPlayStore(context)
 }
 
 /**

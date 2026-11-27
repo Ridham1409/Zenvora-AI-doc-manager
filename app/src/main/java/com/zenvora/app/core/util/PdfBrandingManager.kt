@@ -2,6 +2,8 @@ package com.zenvora.app.core.util
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.zenvora.app.R
 import android.graphics.Color
 import android.net.Uri
 import android.util.Log
@@ -100,62 +102,76 @@ object PdfBrandingManager {
                     return@withContext null
                 }
 
-                // Append minimal, elegant Zenvora branding footer on the last page
-                val lastPage = pdDoc.getPage(totalPages - 1)
-                val mediaBox = lastPage.mediaBox
-                val pageW = mediaBox.width
-                val pageH = mediaBox.height
-
-                // Draw clean branding text without any background box, with clickable Play Store link
-                val footerH = 20f
-                val footerY = 8f
-
-                val cs = PDPageContentStream(
-                    pdDoc,
-                    lastPage,
-                    PDPageContentStream.AppendMode.APPEND,
-                    true,
-                    true
-                )
-
+                // Minimalist Zenvora Logo Badge with Clickable Play Store Link (+10% size)
+                val badgeH = 15.5f
+                val logoW = 15.5f
                 val fontBold = PDType1Font.HELVETICA_BOLD
-                val brandingText = BRANDING_TEXT
-                val fontSize = 9.0f
-
+                val brandingText = "Zenvora - AI Document Manager"
+                val fontSize = 9.5f
                 val textWidth = fontBold.getStringWidth(brandingText) / 1000f * fontSize
-                val startX = (pageW - textWidth) / 2f
-                val textY = footerY + 5f
 
-                try {
-                    // Reset graphics state for clean crisp text (no background box)
-                    val textGState = PDExtendedGraphicsState().apply {
-                        nonStrokingAlphaConstant = 1.0f
+                val logoBmp = try {
+                    BitmapFactory.decodeResource(context.resources, R.drawable.zenvora_symbol)
+                } catch (_: Exception) { null }
+
+                val totalBadgeW = if (logoBmp != null) logoW + 5f + textWidth else textWidth
+
+                // Stamp branding footer across all pages so it is immediately visible in external viewers
+                for (pageIndex in 0 until totalPages) {
+                    val page = pdDoc.getPage(pageIndex)
+                    val box = page.cropBox ?: page.mediaBox
+                    val pageW = box.width
+                    val lowerLeftX = box.lowerLeftX
+                    val lowerLeftY = box.lowerLeftY
+
+                    val footerY = lowerLeftY + 16f
+                    val startX = lowerLeftX + (pageW - totalBadgeW) / 2f
+
+                    val cs = PDPageContentStream(
+                        pdDoc,
+                        page,
+                        PDPageContentStream.AppendMode.APPEND,
+                        true,
+                        true
+                    )
+
+                    try {
+                        val textGState = PDExtendedGraphicsState().apply {
+                            nonStrokingAlphaConstant = 1.0f
+                        }
+                        cs.setGraphicsStateParameters(textGState)
+
+                        if (logoBmp != null) {
+                            val pdLogo = LosslessFactory.createFromImage(pdDoc, logoBmp)
+                            cs.drawImage(pdLogo, startX, footerY, logoW, badgeH)
+                        }
+
+                        val textX = if (logoBmp != null) startX + logoW + 5f else startX
+                        cs.setNonStrokingColor(0.08f, 0.46f, 0.96f) // #1677FF
+                        cs.beginText()
+                        cs.setFont(fontBold, fontSize)
+                        cs.newLineAtOffset(textX, footerY + 3.5f)
+                        cs.showText(brandingText)
+                        cs.endText()
+                    } finally {
+                        try { cs.close() } catch (_: Exception) {}
                     }
-                    cs.setGraphicsStateParameters(textGState)
 
-                    // Draw "Scanned with Zenvora" in Royal Accent Blue (#1677FF)
-                    cs.setNonStrokingColor(0.08f, 0.46f, 0.96f)
-                    cs.beginText()
-                    cs.setFont(fontBold, fontSize)
-                    cs.newLineAtOffset(startX, textY)
-                    cs.showText(brandingText)
-                    cs.endText()
-                } finally {
-                    try { cs.close() } catch (_: Exception) {}
+                    // Add clickable hyperlink annotation covering the full logo + badge
+                    try {
+                        val linkRect = PDRectangle(startX - 6f, footerY - 2f, totalBadgeW + 12f, badgeH + 6f)
+                        val link = PDAnnotationLink().apply {
+                            rectangle = linkRect
+                            action = PDActionURI().apply { uri = BRANDING_LINK }
+                            borderStyle = PDBorderStyleDictionary().apply { width = 0f }
+                        }
+                        page.annotations.add(link)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to attach clickable link annotation: ${e.message}")
+                    }
                 }
 
-                // Add genuine clickable hyperlink annotation pointing directly to Google Play Store
-                try {
-                    val linkRect = PDRectangle(startX - 4f, textY - 2f, textWidth + 8f, fontSize + 4f)
-                    val link = PDAnnotationLink().apply {
-                        rectangle = linkRect
-                        action = PDActionURI().apply { uri = BRANDING_LINK }
-                        borderStyle = PDBorderStyleDictionary().apply { width = 0f }
-                    }
-                    lastPage.annotations.add(link)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to attach clickable link annotation: ${e.message}")
-                }
+                logoBmp?.recycle()
 
                 // Save branded copy
                 pdDoc.save(outputFile)

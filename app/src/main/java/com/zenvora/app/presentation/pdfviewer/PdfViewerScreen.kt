@@ -45,7 +45,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -82,7 +84,9 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import com.zenvora.app.R
 import com.zenvora.app.presentation.ai.ZenAiChatSheet
+import com.zenvora.app.presentation.auth.QuickLoginDialog
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.TextFields
@@ -250,6 +254,7 @@ fun PdfViewerScreen(
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showZenAiSheet by remember { mutableStateOf(false) }
+    var showQuickLoginDialog by remember { mutableStateOf(false) }
     // Automatic background on-device OCR: ensures document text is ready when opening Zen AI Chat
     LaunchedEffect(state.document?.id) {
         val doc = state.document
@@ -302,50 +307,56 @@ fun PdfViewerScreen(
                     },
                     actions = {
                         state.document?.let { doc ->
-                            // 1. Prominent "Ask AI" Google Drive / ChatGPT style Action Pill
-                            Surface(
-                                onClick = {
-                                    if (doc.extractedText.isNullOrBlank()) {
-                                        viewModel.extractOcr(context)
+                            // 1. Sleek "Xpeartz AI" Action Button (Clean transparent background with crisp logo)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val fbUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                                        val isGuest = fbUser == null || fbUser.isAnonymous
+                                        if (isGuest) {
+                                            showQuickLoginDialog = true
+                                        } else {
+                                            if (doc.extractedText.isNullOrBlank()) {
+                                                viewModel.extractOcr(context)
+                                            }
+                                            showZenAiSheet = true
+                                        }
                                     }
-                                    showZenAiSheet = true
-                                },
-                                shape = RoundedCornerShape(50),
-                                color = PrimaryAccent.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, PrimaryAccent.copy(alpha = 0.5f)),
-                                modifier = Modifier.padding(end = 4.dp)
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = "Ask with AI",
-                                        tint = PrimaryAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Ask AI",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PrimaryAccent
-                                    )
-                                }
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_expert_ai_logo),
+                                    contentDescription = "Zen AI",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Zen AI",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = PrimaryAccent
+                                )
                             }
 
-                            // 2. Edit PDF Button
-                            IconButton(onClick = {
-                                showToolsBar = !showToolsBar
-                                onOpenPdfEditor(doc.id)
-                            }) {
+                            // 2. Proportional Compact Edit PDF Button
+                            IconButton(
+                                onClick = {
+                                    showToolsBar = !showToolsBar
+                                    onOpenPdfEditor(doc.id)
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = "Edit PDF",
-                                    tint = if (showToolsBar) PrimaryAccent else MaterialTheme.colorScheme.onBackground
+                                    tint = if (showToolsBar) PrimaryAccent else MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
+
+                            Spacer(modifier = Modifier.width(4.dp))
 
                             // 3. Share Button
                             IconButton(
@@ -933,7 +944,14 @@ fun PdfViewerScreen(
                                 icon = Icons.Default.Draw,
                                 label = "Signature",
                                 enabled = hasPages,
-                                onClick = { showSignatureDialog = true }
+                                onClick = {
+                                    val fbUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                                    if (fbUser == null || fbUser.isAnonymous) {
+                                        showQuickLoginDialog = true
+                                    } else {
+                                        showSignatureDialog = true
+                                    }
+                                }
                             )
 
                             // 7. Stamp
@@ -941,7 +959,14 @@ fun PdfViewerScreen(
                                 icon = Icons.Default.Approval,
                                 label = "Stamp",
                                 enabled = hasPages,
-                                onClick = { showStampDialog = true }
+                                onClick = {
+                                    val fbUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                                    if (fbUser == null || fbUser.isAnonymous) {
+                                        showQuickLoginDialog = true
+                                    } else {
+                                        showStampDialog = true
+                                    }
+                                }
                             )
 
                             // 8. Watermark
@@ -1256,6 +1281,23 @@ fun PdfViewerScreen(
                     onDismissRequest = { showZenAiSheet = false },
                     onOpenDocument = { /* Already viewing */ },
                     activeDocument = state.document
+                )
+            }
+
+            if (showQuickLoginDialog) {
+                QuickLoginDialog(
+                    title = "Unlock Pro PDF & AI Tools",
+                    subtitle = "Sign in free with Google or Phone to use Zen AI, digital signatures, and stamps.",
+                    featureIcon = Icons.Default.AutoAwesome,
+                    onSignInClick = {
+                        showQuickLoginDialog = false
+                        val intent = android.content.Intent(context, com.zenvora.app.MainActivity::class.java).apply {
+                            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            putExtra("NAVIGATE_TO", "sign_in")
+                        }
+                        context.startActivity(intent)
+                    },
+                    onDismissRequest = { showQuickLoginDialog = false }
                 )
             }
 

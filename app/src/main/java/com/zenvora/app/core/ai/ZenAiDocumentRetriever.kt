@@ -145,7 +145,7 @@ class ZenAiDocumentRetriever @Inject constructor(
             "unsupported_domain_request" -> {
                 val domain = resolution.matchedDomain ?: "The requested"
                 val reply = "${domain.replaceFirstChar { it.uppercase() }} documents are not part of our supported categories. " +
-                        "Zen AI currently organizes documents into Identity, Education, Finance, Business, Certificates, and Other. " +
+                        "Xpeartz AI currently organizes documents into Identity, Education, Finance, Business, Certificates, and Other. " +
                         "You can search by text or filename instead."
                 return ZenAiRetrievalResult(
                     intent = resolution.intent,

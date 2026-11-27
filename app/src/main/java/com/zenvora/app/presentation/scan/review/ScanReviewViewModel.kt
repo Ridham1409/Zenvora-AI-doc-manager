@@ -195,10 +195,17 @@ class ScanReviewViewModel @Inject constructor(
         val idx = _uiState.value.activePageIndex
         val pages = _uiState.value.pages.toMutableList()
         if (idx in pages.indices) {
-            // Cropped bitmap becomes the new immutable base image
-            pages[idx].baseBitmap = croppedBitmap
-            pages[idx].cropPreset = ScanCropPreset.FREE_CROP
+            val targetPage = pages[idx]
+            // Cropped bitmap becomes the new immutable base image (rotation already baked in by InteractiveCropDialog)
+            targetPage.baseBitmap = croppedBitmap
+            targetPage.rotation = 0
+            targetPage.cropPreset = ScanCropPreset.FREE_CROP
             _uiState.value = _uiState.value.copy(pages = pages, showCropDialog = false)
+
+            // Persist cropped output cleanly to sourceFile so disk copy matches crop & aspect ratio
+            viewModelScope.launch(dispatchers.io) {
+                ImageOrientationHelper.saveBitmapNormalized(croppedBitmap, targetPage.sourceFile, quality = 95)
+            }
             processActivePage(idx)
         }
     }

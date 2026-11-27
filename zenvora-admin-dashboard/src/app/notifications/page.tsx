@@ -172,6 +172,8 @@ export default function NotificationsPage() {
   const [body, setBody] = useState("Hey {{name}}, don't forget to organize your latest receipts and documents today!");
   const [buttonText, setButtonText] = useState("⚡ Open Zenvora");
   const [targetUrl, setTargetUrl] = useState("zenvora://home");
+  const [imageUrl, setImageUrl] = useState("");
+  const [bannerStyle, setBannerStyle] = useState<"standard" | "banner" | "image">("banner");
   const [actionType, setActionType] = useState<"general" | "reminder" | "security" | "update">("reminder");
   const [useUserNameTemplate, setUseUserNameTemplate] = useState(true);
 
@@ -650,6 +652,8 @@ export default function NotificationsPage() {
         body: body.trim(),
         buttonText: buttonText.trim() || undefined,
         targetUrl: targetUrl.trim() || undefined,
+        imageUrl: imageUrl.trim() || undefined,
+        bannerStyle: imageUrl.trim() ? bannerStyle : "standard",
         useUserNameTemplate,
         actionType,
       };
@@ -1541,6 +1545,38 @@ export default function NotificationsPage() {
                     ))}
                   </div>
                 </div>
+
+                {/* Rich Image / Banner Campaign Media */}
+                <div className="pt-2 border-t border-slate-800/80 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <label className="text-xs text-slate-300 font-medium">
+                      Rich Image / Banner URL (Optional — HTTPS):
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      {(["standard", "banner", "image"] as const).map((style) => (
+                        <button
+                          key={style}
+                          type="button"
+                          onClick={() => setBannerStyle(style)}
+                          className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold capitalize transition-all ${
+                            bannerStyle === style
+                              ? "bg-cyan-950/70 border-cyan-500 text-cyan-300"
+                              : "bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200"
+                          }`}
+                        >
+                          {style === "banner" ? "🖼️ Wide Banner" : style === "image" ? "📸 Rich Image" : "Text Only"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    type="url"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    placeholder="https://example.com/promo-banner.jpg (displays as BigPicture in notification shade & in-app)"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-cyan-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono transition-colors"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1597,6 +1633,15 @@ export default function NotificationsPage() {
                       <p className="text-[11px] text-slate-300 mt-1 line-clamp-3 leading-relaxed">
                         {renderSimulatedText(body)}
                       </p>
+                      {imageUrl.trim() && bannerStyle !== "standard" && (
+                        <div className="mt-2 rounded-xl overflow-hidden border border-slate-700/70 bg-slate-950">
+                          <img
+                            src={imageUrl.trim()}
+                            alt="Notification banner preview"
+                            className={`w-full object-cover ${bannerStyle === "banner" ? "h-24" : "h-32"}`}
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {buttonText.trim() && (

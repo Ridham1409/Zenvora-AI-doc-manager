@@ -75,10 +75,11 @@ const DEFAULT_WELCOME_MSG: ChatMessage = {
 };
 
 const QUICK_PROMPTS = [
+  { label: "🚗 Expiring Car Insurance (Acko Deal)", text: "Check users whose car or bike insurance is expiring soon and draft an ACKO partner insurance discount push notification." },
+  { label: "🪪 Expiring Driving Licenses & Passports", text: "Identify users with upcoming Driving License or Passport expiries and prepare an official renewal alert." },
+  { label: "📄 Default PDF Quest Push (+2 Credits)", text: "Draft a high-converting notification for users who haven't set Zenvora as their default PDF viewer offering +2 AI credits." },
   { label: "💤 Re-engage Inactive Users (7d+)", text: "Draft an engaging English push notification for all users who have been inactive for 7+ days to bring them back." },
   { label: "✉️ Message User by Gmail", text: "I want to send a notification to a specific user. Check their details and prepare a message." },
-  { label: "📊 Daily Retention & User Summary", text: "Give me a full daily digest: how many users are active today, inactive drop-offs, and pro subscriber count." },
-  { label: "📄 Default PDF Quest Push (+2 Credits)", text: "Draft a high-converting notification for users who haven't set Zenvora as their default PDF viewer offering +2 AI credits." },
   { label: "👑 Pro Upgrade Offer (Launch VIP)", text: "Create an urgent English notification letting users know about the Founder VIP Pro tier before paid subscriptions go live." },
 ];
 
@@ -164,6 +165,40 @@ export function AdminAiCopilotModal() {
 
     const activeSubscribers = users.filter((u) => u.isPremium || u.subscriptionStatus === "active").length;
 
+    const expiringRemindersList: Array<{
+      uid: string;
+      userName: string;
+      documentTitle: string;
+      reminderType: string;
+      expiryDateFormatted: string;
+      daysRemaining: number;
+    }> = [];
+
+    users.forEach((u) => {
+      const reminders = (u as any).activeReminders;
+      if (reminders && Array.isArray(reminders)) {
+        reminders.forEach((r: any) => {
+          const expTs = Number(r.expiryTimestamp || 0);
+          if (expTs > 0) {
+            const daysRemaining = Math.ceil((expTs - now) / (1000 * 60 * 60 * 24));
+            expiringRemindersList.push({
+              uid: u.uid,
+              userName: u.name,
+              documentTitle: r.documentTitle || "Untitled Document",
+              reminderType: r.reminderType || "CUSTOM",
+              expiryDateFormatted: r.expiryDateFormatted || new Date(expTs).toLocaleDateString(),
+              daysRemaining,
+            });
+          }
+        });
+      }
+    });
+
+    expiringRemindersList.sort((a, b) => a.daysRemaining - b.daysRemaining);
+
+    const remindersExpiringWeek = expiringRemindersList.filter((r) => r.daysRemaining >= 0 && r.daysRemaining <= 7).length;
+    const remindersExpired = expiringRemindersList.filter((r) => r.daysRemaining < 0).length;
+
     return {
       totalUsers: users.length,
       activeToday,
@@ -180,6 +215,10 @@ export function AdminAiCopilotModal() {
       pendingReviewCount: pendingReview,
       activeSubscribers,
       totalSubscribers: activeSubscribers,
+      activeRemindersCount: expiringRemindersList.length,
+      remindersExpiringWeek,
+      remindersExpired,
+      expiringRemindersList: expiringRemindersList.slice(0, 30),
     };
   };
 

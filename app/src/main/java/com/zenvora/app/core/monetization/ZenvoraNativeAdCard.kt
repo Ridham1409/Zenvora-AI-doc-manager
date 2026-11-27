@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +43,8 @@ fun ZenvoraNativeAdCard(
     contextTag: String = "list_inline",
     modifier: Modifier = Modifier
 ) {
-    if (!AdPlacementPolicy.isAdAllowed(contextTag)) return
+    val policyRevision by AdMobConfig.adPolicyRevision.collectAsState()
+    if (!AdMobConfig.isNativeAdsAllowed || !AdPlacementPolicy.isAdAllowed(contextTag)) return
 
     var nativeAdState by remember { mutableStateOf<NativeAd?>(null) }
 

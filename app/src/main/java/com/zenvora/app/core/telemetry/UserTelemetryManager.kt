@@ -110,6 +110,12 @@ object UserTelemetryManager {
      * Records the most recently added document name, category, and timestamp.
      */
     fun recordDocumentAdded(title: String, category: String = "General") {
+        try {
+            appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ?.edit()
+                ?.putLong("key_last_local_doc_added_at", System.currentTimeMillis())
+                ?.apply()
+        } catch (_: Exception) {}
         scope.launch {
             try {
                 val uid = getTargetDocumentId() ?: return@launch
@@ -138,10 +144,42 @@ object UserTelemetryManager {
     }
 
     /**
+     * Ensures a Guest user gets an anonymous Firebase UID so their device model,
+     * install timestamp, and FCM push token appear in the Admin Dashboard.
+     */
+    fun ensureGuestSessionSynced(context: Context) {
+        val auth = FirebaseAuth.getInstance()
+        val currentUser = auth.currentUser
+        if (currentUser != null) {
+            syncUserSession(context)
+            return
+        }
+        auth.signInAnonymously()
+            .addOnSuccessListener {
+                syncUserSession(context)
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                    .addOnSuccessListener { token ->
+                        val uid = auth.currentUser?.uid ?: return@addOnSuccessListener
+                        if (!token.isNullOrBlank()) {
+                            FirebaseFirestore.getInstance()
+                                .collection(USERS_COLLECTION)
+                                .document(uid)
+                                .set(mapOf("fcmToken" to token, "tokenUpdatedAt" to System.currentTimeMillis()), SetOptions.merge())
+                        }
+                    }
+            }
+            .addOnFailureListener { e ->
+                Log.w(TAG, "Guest anonymous sign-in failed: ${e.message}")
+            }
+    }
+
+    /**
      * Synchronizes user identity, device model, and launch timestamps with Firestore.
      */
     fun syncUserSession(context: Context) {
         appContext = context.applicationContext
+        com.zenvora.app.core.monetization.AdMobConfig.loadCachedPolicy(context)
+        attachAdControlsListener(context)
         com.zenvora.app.core.ai.AiCreditManager.init(context)
         scope.launch {
             try {
@@ -161,9 +199,21 @@ object UserTelemetryManager {
                 val isDefaultPdf = isDefaultPdfReader(context)
                 val hasNotif = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+                val isAnonymousGuest = fbUser?.isAnonymous == true
+                if (!isAnonymousGuest && !fbUser?.email.isNullOrBlank()) {
+                    com.zenvora.app.core.util.AuthPreferenceManager.saveLastGoogleEmail(context, fbUser?.email)
+                }
+                val resolvedName = if (isAnonymousGuest) {
+                    "Guest (${Build.MODEL})"
+                } else {
+                    fbUser?.displayName ?: "User"
+                }
+
                 val userData = hashMapOf<String, Any>(
                     "uid" to uid,
-                    "name" to (fbUser?.displayName ?: "User"),
+                    "name" to resolvedName,
+                    "isGuest" to isAnonymousGuest,
+                    "authProvider" to (if (isAnonymousGuest) "guest" else (fbUser?.providerData?.lastOrNull()?.providerId ?: "phone")),
                     "email" to (fbUser?.email ?: ""),
                     "phoneNumber" to effectivePhone,
                     "photoUrl" to (fbUser?.photoUrl?.toString() ?: ""),
@@ -762,5 +812,236 @@ object UserTelemetryManager {
             return expiresAt > System.currentTimeMillis()
         }
         return false
+    }
+
+    /**
+     * Synchronizes document expiry reminder metadata (title, type, expiry date)
+     * to Firestore under users/{uid}/reminders/{reminderId} for Admin visibility.
+     * Strictly zero file contents, photos, or OCR text leave the device.
+     */
+    fun syncReminderMetadata(reminder: com.zenvora.app.data.local.db.entity.DocumentReminderEntity) {
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                val fbUser = FirebaseAuth.getInstance().currentUser
+                val sdf = java.text.SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH)
+                val formattedDate = sdf.format(java.util.Date(reminder.expiryTimestamp))
+                val checkpoints = com.zenvora.app.core.reminder.DocumentExpiryReminderScheduler
+                    .buildScheduledCheckpoints(reminder)
+                    .map { cp ->
+                        hashMapOf<String, Any>(
+                            "daysBefore" to cp.daysBefore,
+                            "scheduledAt" to cp.scheduledAt,
+                            "scheduledDateStr" to cp.scheduledDateStr,
+                            "title" to cp.title,
+                            "body" to cp.body,
+                            "status" to cp.status
+                        )
+                    }
+                val payload = hashMapOf<String, Any>(
+                    "id" to reminder.id,
+                    "userUid" to uid,
+                    "userName" to (fbUser?.displayName ?: "Zenvora User"),
+                    "userEmail" to (fbUser?.email ?: fbUser?.phoneNumber ?: ""),
+                    "documentId" to (reminder.documentId ?: ""),
+                    "documentTitle" to reminder.documentTitle,
+                    "reminderType" to reminder.reminderType,
+                    "expiryTimestamp" to reminder.expiryTimestamp,
+                    "expiryDateFormatted" to formattedDate,
+                    "scheduledMessages" to checkpoints,
+                    "isDismissed" to reminder.isDismissed,
+                    "createdAt" to reminder.createdAt,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+                FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(uid)
+                    .collection("reminders")
+                    .document(reminder.id)
+                    .set(payload, SetOptions.merge())
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to sync reminder metadata: ${e.message}")
+            }
+        }
+    }
+
+    @Volatile
+    private var adControlsListenerRegistered: Boolean = false
+
+    private fun attachAdControlsListener(context: Context) {
+        if (adControlsListenerRegistered) return
+        adControlsListenerRegistered = true
+        val appCtx = context.applicationContext
+        try {
+            FirebaseFirestore.getInstance()
+                .collection("system_status")
+                .document("ad_controls")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                    val adsEnabled = snapshot.getBoolean("adsEnabled") ?: true
+                    val adMode = snapshot.getString("adMode") ?: if (!adsEnabled) "disabled" else "all"
+                    val banner = snapshot.getBoolean("bannerEnabled") ?: true
+                    val interstitial = snapshot.getBoolean("interstitialEnabled") ?: true
+                    val rewarded = snapshot.getBoolean("rewardedEnabled") ?: true
+                    val appOpen = snapshot.getBoolean("appOpenEnabled") ?: true
+                    val nativeAd = snapshot.getBoolean("nativeEnabled") ?: true
+                    com.zenvora.app.core.monetization.AdMobConfig.applyRemotePolicy(
+                        context = appCtx,
+                        adsEnabled = adsEnabled,
+                        adMode = adMode,
+                        bannerEnabled = banner,
+                        interstitialEnabled = interstitial,
+                        rewardedEnabled = rewarded,
+                        appOpenEnabled = appOpen,
+                        nativeEnabled = nativeAd
+                    )
+                }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to attach global ad controls listener: ${e.message}")
+        }
+    }
+
+    fun getLastLocalDocAddedAt(context: Context): Long {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong("key_last_local_doc_added_at", 0L)
+    }
+
+    fun syncChecklistsMetadata(checklists: List<com.zenvora.app.data.ai.SavedChecklist>) {
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                val db = FirebaseFirestore.getInstance()
+                val userRef = db.collection(USERS_COLLECTION).document(uid)
+                val now = System.currentTimeMillis()
+                val incompleteTitles = checklists
+                    .filter { it.items.any { item -> !item.isPresent } }
+                    .map { it.title }
+                val completedCount = checklists.count { it.items.isNotEmpty() && it.items.all { item -> item.isPresent } }
+
+                userRef.set(
+                    mapOf(
+                        "checklistsCount" to checklists.size,
+                        "completedChecklistsCount" to completedCount,
+                        "incompleteChecklistsCount" to incompleteTitles.size,
+                        "activeChecklistTitles" to incompleteTitles,
+                        "updatedAt" to now
+                    ),
+                    SetOptions.merge()
+                )
+
+                val checklistsCol = userRef.collection("checklists")
+                for (chk in checklists) {
+                    val readyCount = chk.items.count { it.isPresent }
+                    val missingItems = chk.items.filter { !it.isPresent }.map { it.name }
+                    checklistsCol.document(chk.id).set(
+                        mapOf(
+                            "id" to chk.id,
+                            "title" to chk.title,
+                            "purpose" to chk.purpose,
+                            "totalItems" to chk.items.size,
+                            "readyCount" to readyCount,
+                            "missingItems" to missingItems,
+                            "isPinnedToHome" to chk.isPinnedToHome,
+                            "createdAt" to chk.createdAt,
+                            "updatedAt" to now
+                        ),
+                        SetOptions.merge()
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to sync checklists metadata: ${e.message}")
+            }
+        }
+    }
+
+    fun deleteChecklistMetadata(checklistId: String) {
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(uid)
+                    .collection("checklists")
+                    .document(checklistId)
+                    .delete()
+            } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Synchronizes all active expiry reminders to Firestore so Admin Dashboard
+     * has live visibility into user document expirations & partner renewal offers.
+     */
+    fun syncRemindersMetadata(reminders: List<com.zenvora.app.data.local.db.entity.DocumentReminderEntity>) {
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                val db = FirebaseFirestore.getInstance()
+                val userRef = db.collection(USERS_COLLECTION).document(uid)
+                val sdf = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
+
+                val activeList = reminders.filter { !it.isDismissed }.map { r ->
+                    mapOf(
+                        "reminderId" to r.id,
+                        "documentId" to (r.documentId ?: ""),
+                        "documentTitle" to r.documentTitle,
+                        "reminderType" to r.reminderType,
+                        "expiryTimestamp" to r.expiryTimestamp,
+                        "expiryDateFormatted" to sdf.format(java.util.Date(r.expiryTimestamp)),
+                        "isPinnedToHome" to r.isPinnedToHome,
+                        "createdAt" to r.createdAt
+                    )
+                }
+
+                userRef.set(
+                    mapOf(
+                        "activeRemindersCount" to activeList.size,
+                        "activeReminders" to activeList,
+                        "lastActiveAt" to System.currentTimeMillis()
+                    ),
+                    SetOptions.merge()
+                )
+
+                val remindersCol = userRef.collection("reminders")
+                for (r in reminders.filter { !it.isDismissed }) {
+                    remindersCol.document(r.id).set(
+                        mapOf(
+                            "id" to r.id,
+                            "documentId" to (r.documentId ?: ""),
+                            "documentTitle" to r.documentTitle,
+                            "reminderType" to r.reminderType,
+                            "expiryTimestamp" to r.expiryTimestamp,
+                            "expiryDateFormatted" to sdf.format(java.util.Date(r.expiryTimestamp)),
+                            "isPinnedToHome" to r.isPinnedToHome,
+                            "createdAt" to r.createdAt,
+                            "updatedAt" to System.currentTimeMillis()
+                        ),
+                        SetOptions.merge()
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to sync reminders metadata: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Deletes cancelled or removed expiry reminder metadata from Firestore.
+     */
+    fun deleteReminderMetadata(reminderId: String) {
+        scope.launch {
+            try {
+                val uid = getTargetDocumentId() ?: return@launch
+                FirebaseFirestore.getInstance()
+                    .collection(USERS_COLLECTION)
+                    .document(uid)
+                    .collection("reminders")
+                    .document(reminderId)
+                    .delete()
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to delete reminder metadata: ${e.message}")
+            }
+        }
     }
 }

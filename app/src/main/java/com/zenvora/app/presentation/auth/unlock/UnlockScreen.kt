@@ -1,7 +1,13 @@
 package com.zenvora.app.presentation.auth.unlock
 
+import com.zenvora.app.core.designsystem.component.bouncyClick
+import androidx.compose.ui.graphics.Brush
+import android.app.Activity
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,14 +25,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import com.zenvora.app.core.util.AuthPreferenceManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +83,7 @@ import androidx.compose.foundation.verticalScroll
 fun UnlockScreen(
     onUnlockSuccess: () -> Unit,
     onVerifyPin: (String) -> Boolean,
+    onResetPinWithGoogle: () -> Unit = {},
     onForgotPassword: () -> Unit = {},
     isBiometricEnabled: Boolean = true,
     targetPinLength: Int = 6,
@@ -75,6 +96,97 @@ fun UnlockScreen(
     var lockoutSeconds by remember { mutableIntStateOf(0) }
     var isError by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+
+    var showRecoveryGuide by remember { mutableStateOf(false) }
+    var isVerifyingGoogle by remember { mutableStateOf(false) }
+    var recoveryError by remember { mutableStateOf<String?>(null) }
+
+    val storedEmail = remember {
+        AuthPreferenceManager.getLastGoogleEmail(context)
+            ?: FirebaseAuth.getInstance().currentUser?.email?.takeIf { it.isNotBlank() }?.also {
+                AuthPreferenceManager.saveLastGoogleEmail(context, it)
+            }
+    }
+    val maskedEmail = remember(storedEmail) {
+        if (!storedEmail.isNullOrBlank()) {
+            AuthPreferenceManager.getMaskedGoogleEmail(context) ?: storedEmail
+        } else null
+    }
+
+    val serverClientId = remember {
+        val fromPkg = try {
+            val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+            if (resId != 0) context.getString(resId) else null
+        } catch (_: Exception) { null }
+        val fromApp = if (fromPkg.isNullOrBlank() || fromPkg.contains("demo") || fromPkg.contains("mock")) {
+            try {
+                val resId = context.resources.getIdentifier("default_web_client_id", "string", "com.zenvora.app")
+                if (resId != 0) context.getString(resId) else null
+            } catch (_: Exception) { null }
+        } else fromPkg
+        if (!fromApp.isNullOrBlank() && !fromApp.contains("demo") && !fromApp.contains("mock")) {
+            fromApp.trim()
+        } else {
+            "199365697765-bj5dp6upmagspver2v801r46seuqrq5u.apps.googleusercontent.com"
+        }
+    }
+
+    val googleSignInClient = remember(serverClientId) {
+        try {
+            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(serverClientId)
+                .requestEmail()
+                .build()
+            GoogleSignIn.getClient(context, gso)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    val googleRecoveryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_CANCELED && result.data == null) {
+            isVerifyingGoogle = false
+            return@rememberLauncherForActivityResult
+        }
+        try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(result.data).getResult(ApiException::class.java)
+            val pickedEmail = account?.email?.trim()
+            val idToken = account?.idToken
+            if (pickedEmail.isNullOrBlank() || idToken.isNullOrBlank()) {
+                isVerifyingGoogle = false
+                recoveryError = "Could not verify Google account. Please try again."
+                return@rememberLauncherForActivityResult
+            }
+
+            if (!storedEmail.isNullOrBlank() && !pickedEmail.equals(storedEmail, ignoreCase = true)) {
+                isVerifyingGoogle = false
+                googleSignInClient?.signOut()
+                recoveryError = "Wrong Google account selected ($pickedEmail). Please sign in with $maskedEmail."
+                return@rememberLauncherForActivityResult
+            }
+
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            FirebaseAuth.getInstance().signInWithCredential(credential)
+                .addOnSuccessListener {
+                    AuthPreferenceManager.saveLastGoogleEmail(context, pickedEmail)
+                    isVerifyingGoogle = false
+                    showRecoveryGuide = false
+                    recoveryError = null
+                    onResetPinWithGoogle()
+                }
+                .addOnFailureListener { e ->
+                    isVerifyingGoogle = false
+                    recoveryError = e.localizedMessage ?: "Google verification failed. Check internet connection."
+                }
+        } catch (e: ApiException) {
+            isVerifyingGoogle = false
+            if (e.statusCode != 12501) {
+                recoveryError = "Google verification failed (Code ${e.statusCode})."
+            }
+        }
+    }
 
     fun triggerBiometric() {
         if (lockoutSeconds > 0) return
@@ -240,6 +352,21 @@ fun UnlockScreen(
                     listOf("7", "8", "9")
                 )
 
+                val isDark = ZenvoraTheme.colors.isDark
+                val keyShape = CircleShape
+
+                val keyBodyBrush = if (isDark) {
+                    Brush.verticalGradient(listOf(Color(0x38334D7A), Color(0x201E3254)))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0x99FFFFFF), Color(0x59EFF6FF)))
+                }
+
+                val keyBorderBrush = if (isDark) {
+                    Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x10FFFFFF)))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0x5094A3B8)))
+                }
+
                 rows.forEach { row ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -250,16 +377,16 @@ fun UnlockScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(56.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), CircleShape)
-                                    .clickable(enabled = lockoutSeconds == 0) { handleDigit(digit) },
+                                    .height(58.dp)
+                                    .clip(keyShape)
+                                    .background(keyBodyBrush)
+                                    .border(1.2.dp, keyBorderBrush, keyShape)
+                                    .bouncyClick(scaleDown = 0.90f, enabled = lockoutSeconds == 0) { handleDigit(digit) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = digit,
-                                    fontSize = 22.sp,
+                                    fontSize = 24.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -278,9 +405,12 @@ fun UnlockScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = isBiometricEnabled && lockoutSeconds == 0) {
+                            .height(58.dp)
+                            .clip(keyShape)
+                            .bouncyClick(
+                                scaleDown = 0.90f,
+                                enabled = isBiometricEnabled && lockoutSeconds == 0
+                            ) {
                                 handleBiometricClick()
                             },
                         contentAlignment = Alignment.Center
@@ -297,16 +427,16 @@ fun UnlockScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), CircleShape)
-                            .clickable(enabled = lockoutSeconds == 0) { handleDigit("0") },
+                            .height(58.dp)
+                            .clip(keyShape)
+                            .background(keyBodyBrush)
+                            .border(1.2.dp, keyBorderBrush, keyShape)
+                            .bouncyClick(scaleDown = 0.90f, enabled = lockoutSeconds == 0) { handleDigit("0") },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "0",
-                            fontSize = 22.sp,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -316,9 +446,9 @@ fun UnlockScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = lockoutSeconds == 0) { handleBackspace() },
+                            .height(58.dp)
+                            .clip(keyShape)
+                            .bouncyClick(scaleDown = 0.90f, enabled = lockoutSeconds == 0) { handleBackspace() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -331,13 +461,16 @@ fun UnlockScreen(
                 }
             }
 
-            // Forgot Passcode Reset Action (Option B: Google / OTP Account Verification)
+            // Forgot Password Recovery Guide (No OTP/Email reset — Re-verify same Google account)
             TextButton(
-                onClick = onForgotPassword,
+                onClick = {
+                    recoveryError = null
+                    showRecoveryGuide = true
+                },
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 Text(
-                    text = "Forgot Passcode? Reset with Google / OTP",
+                    text = "Forgot Password / PIN?",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = PrimaryAccent
@@ -374,6 +507,151 @@ fun UnlockScreen(
                     }
                 }
             }
+        }
+
+        if (showRecoveryGuide) {
+            AlertDialog(
+                onDismissRequest = { if (!isVerifyingGoogle) showRecoveryGuide = false },
+                title = {
+                    Text(
+                        text = "Recover App Lock PIN",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Zenvora has no OTP or server-side password storage. Follow these steps to reset your PIN safely:",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        listOf(
+                            "1. Check the linked Gmail hint shown below.",
+                            "2. Tap Verify with Google and choose that exact Gmail account.",
+                            "3. Set a new App PIN right away — all your documents stay safe."
+                        ).forEach { stepText ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = PrimaryAccent,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(15.dp)
+                                )
+                                Text(
+                                    text = stepText,
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
+                        if (!maskedEmail.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = PrimaryAccent.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, PrimaryAccent.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MailOutline,
+                                        contentDescription = null,
+                                        tint = PrimaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Linked Gmail Hint",
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = maskedEmail,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryAccent
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "Tip: If you used Phone / another sign-in option previously, verify with the same account on the Sign-In screen.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (!recoveryError.isNullOrBlank()) {
+                            Text(
+                                text = recoveryError!!,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (storedEmail.isNullOrBlank()) {
+                                showRecoveryGuide = false
+                                onForgotPassword()
+                            } else {
+                                val client = googleSignInClient
+                                if (client == null) {
+                                    onForgotPassword()
+                                } else {
+                                    recoveryError = null
+                                    isVerifyingGoogle = true
+                                    client.signOut().addOnCompleteListener {
+                                        googleRecoveryLauncher.launch(client.signInIntent)
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isVerifyingGoogle,
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (isVerifyingGoogle) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Verifying...", color = Color.White, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text(
+                                text = if (storedEmail.isNullOrBlank()) "Go to Sign In" else "Verify with Google",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { if (!isVerifyingGoogle) showRecoveryGuide = false },
+                        enabled = !isVerifyingGoogle
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
     }
 }

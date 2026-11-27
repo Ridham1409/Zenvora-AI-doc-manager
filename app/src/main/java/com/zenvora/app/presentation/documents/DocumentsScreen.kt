@@ -141,6 +141,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zenvora.app.core.designsystem.component.DocumentThumbnailView
 import com.zenvora.app.core.designsystem.component.FolderThumbnailView
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.zenvora.app.core.designsystem.component.bouncyClick
 import com.zenvora.app.core.designsystem.component.FolderThumbnailHelper
 import com.zenvora.app.core.designsystem.component.EmptyState
 import com.zenvora.app.core.designsystem.component.ZenvoraBackground
@@ -229,8 +233,12 @@ fun DocumentsScreen(
         }
     }
 
+    var appliedInitialCategory by rememberSaveable { mutableStateOf(false) }
+    var appliedInitialFolder by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(initialCategoryId) {
-        if (initialCategoryId != null) {
+        if (initialCategoryId != null && !appliedInitialCategory) {
+            appliedInitialCategory = true
             viewModel.onSelectCategory(initialCategoryId)
             viewModel.selectFolder(null)
             viewModel.selectTab(DocumentTab.ALL)
@@ -238,12 +246,41 @@ fun DocumentsScreen(
     }
 
     LaunchedEffect(initialFolderId) {
-        if (initialFolderId != null) {
+        if (initialFolderId != null && !appliedInitialFolder) {
+            appliedInitialFolder = true
             viewModel.selectFolder(initialFolderId)
         }
     }
 
+    val haptic = LocalHapticFeedback.current
+    val handleHierarchicalBack = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        when {
+            state.selectedFolderId != null -> {
+                val parentId = state.currentFolder?.parentFolderId
+                if (parentId != null) {
+                    viewModel.selectFolder(parentId)
+                } else if (initialFolderId != null && state.selectedFolderId == initialFolderId && onNavigateBack != null) {
+                    onNavigateBack()
+                } else {
+                    val activity = context as? Activity
+                    AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_exit")
+                    viewModel.selectFolder(null)
+                }
+            }
+            state.selectedCategoryId != null -> {
+                if (initialCategoryId != null && state.selectedCategoryId == initialCategoryId && onNavigateBack != null) {
+                    onNavigateBack()
+                } else {
+                    viewModel.onSelectCategory(null)
+                }
+            }
+            else -> onNavigateBack?.invoke()
+        }
+    }
+
     BackHandler(enabled = state.isSelectionMode || state.isFolderSelectionMode) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (state.isSelectionMode) {
             viewModel.exitSelectionMode()
         }
@@ -261,10 +298,8 @@ fun DocumentsScreen(
         }
     }
 
-    BackHandler(enabled = state.selectedFolderId != null && !state.isSelectionMode && !state.isFolderSelectionMode) {
-        val activity = context as? Activity
-        AdMobInterstitialManager.showInterstitialAd(activity, contextTag = "folder_exit")
-        viewModel.selectFolder(null)
+    BackHandler(enabled = (state.selectedFolderId != null || state.selectedCategoryId != null) && !state.isSelectionMode && !state.isFolderSelectionMode) {
+        handleHierarchicalBack()
     }
 
 
@@ -445,10 +480,11 @@ fun DocumentsScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
                             IconButton(
-                                onClick = { onNavigateBack?.invoke() },
+                                onClick = { handleHierarchicalBack() },
                                 modifier = Modifier.size(38.dp)
                             ) {
                                 Icon(
@@ -459,11 +495,13 @@ fun DocumentsScreen(
                                 )
                             }
                             Text(
-                                text = "Documents",
+                                text = state.currentFolder?.name ?: "Documents",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 18.sp
+                                fontSize = 18.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -2181,6 +2219,22 @@ fun DocumentsScreen(
     }
 
     if (docToConvert != null) {
+        val fbUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        val isGuest = fbUser == null || fbUser.isAnonymous
+        if (isGuest) {
+            com.zenvora.app.presentation.auth.QuickLoginDialog(
+                title = "Unlock Document Converter",
+                subtitle = "Sign in free with Google or Phone to convert documents between PDF, JPG, and PNG.",
+                onSignInClick = {
+                    docToConvert = null
+                    context.startActivity(android.content.Intent(context, com.zenvora.app.MainActivity::class.java).apply {
+                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra("NAVIGATE_TO", "sign_in")
+                    })
+                },
+                onDismissRequest = { docToConvert = null }
+            )
+        } else {
         ConvertToDialog(
             document = docToConvert!!,
             onDismiss = { docToConvert = null },
@@ -2207,9 +2261,26 @@ fun DocumentsScreen(
                 }
             }
         )
+        }
     }
 
     if (docToResize != null) {
+            val fbUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+            val isGuest = fbUser == null || fbUser.isAnonymous
+            if (isGuest) {
+                com.zenvora.app.presentation.auth.QuickLoginDialog(
+                    title = "Unlock Target Compressor",
+                    subtitle = "Sign in free with Google or Phone to compress & resize documents to exact KB limits.",
+                    onSignInClick = {
+                        docToResize = null
+                        context.startActivity(android.content.Intent(context, com.zenvora.app.MainActivity::class.java).apply {
+                            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            putExtra("NAVIGATE_TO", "sign_in")
+                        })
+                    },
+                    onDismissRequest = { docToResize = null }
+                )
+            } else {
             val targetDoc = docToResize!!
             val resolvedFile = remember(targetDoc.id) {
                 DocumentActionHelper.resolveLocalFile(context, targetDoc.uriString, targetDoc.displayName)
@@ -2227,6 +2298,7 @@ fun DocumentsScreen(
             } else {
                 Toast.makeText(context, "Cannot read file for resizing", Toast.LENGTH_SHORT).show()
                 docToResize = null
+            }
             }
         }
     }

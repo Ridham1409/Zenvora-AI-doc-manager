@@ -406,7 +406,7 @@ fun PdfStampDialog(
                                 bitmap = bmp.asImageBitmap(),
                                 contentDescription = "Page Preview",
                                 modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.FillBounds
+                                contentScale = ContentScale.Fit
                             )
 
                             // Movable Stamp Overlay

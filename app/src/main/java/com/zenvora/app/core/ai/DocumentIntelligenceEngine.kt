@@ -330,10 +330,13 @@ class DocumentIntelligenceEngine @Inject constructor(
 
     private fun isExpiryContext(text: String): Boolean {
         val t = text.lowercase(Locale.ROOT)
-        return t.contains("valid till") || t.contains("valid upto") || t.contains("valid to") ||
-                t.contains("expiry") || t.contains("expires") || t.contains("validity") ||
-                t.contains("nt valid") || t.contains("tr valid") || t.contains("exp date") ||
-                t.contains("exp.") || t.contains("valid through")
+        return t.contains("valid till") || t.contains("valid upto") || t.contains("valid up to") ||
+                t.contains("valid to") || t.contains("valid until") || t.contains("valid thru") ||
+                t.contains("validity") || t.contains("expiry") || t.contains("expires") ||
+                t.contains("date of expiry") || t.contains("exp date") || t.contains("exp.") ||
+                t.contains("doe") || t.contains("nt valid") || t.contains("tr valid") ||
+                t.contains("valid through") || t.contains("due date") || t.contains("last date") ||
+                t.contains("renew by") || t.contains("renewal date")
     }
 
     private fun isIssueContext(text: String): Boolean {
@@ -375,6 +378,59 @@ class DocumentIntelligenceEngine @Inject constructor(
             lower.contains("marksheet") || lower.contains("certificate") -> "Marksheet / Certificate"
             lower.contains("insurance") || lower.contains("policy") -> "Insurance Policy"
             else -> null
+        }
+    }
+
+    companion object {
+        private val EXPIRY_DATE_FORMATS = listOf(
+            "dd/MM/yyyy", "dd-MM-yyyy", "dd/MM/yy", "dd-MM-yy",
+            "yyyy-MM-dd", "yyyy/MM/dd",
+            "dd MMM yyyy", "dd MMMM yyyy", "dd MMM yy",
+            "MM/yyyy", "MM-yyyy"
+        )
+
+        /**
+         * Parses an extracted date string into epoch milliseconds normalized to 9:00 AM local time.
+         * Returns null if unparseable or outside realistic document validity range (2020..2060).
+         */
+        fun parseExpiryDateToEpochMs(rawDate: String?): Long? {
+            val cleaned = rawDate?.trim()?.replace(Regex("\\s+"), " ") ?: return null
+            if (cleaned.isBlank()) return null
+
+            for (pattern in EXPIRY_DATE_FORMATS) {
+                try {
+                    val sdf = java.text.SimpleDateFormat(pattern, Locale.ENGLISH).apply {
+                        isLenient = false
+                    }
+                    val parsed = sdf.parse(cleaned) ?: continue
+                    val cal = java.util.Calendar.getInstance().apply {
+                        time = parsed
+                        val year = get(java.util.Calendar.YEAR)
+                        if (year < 100) set(java.util.Calendar.YEAR, 2000 + year)
+                        set(java.util.Calendar.HOUR_OF_DAY, 9)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }
+                    val year = cal.get(java.util.Calendar.YEAR)
+                    if (year in 2020..2060) {
+                        return cal.timeInMillis
+                    }
+                } catch (_: Exception) {}
+            }
+            return null
+        }
+
+        fun inferReminderType(docType: String?, displayName: String, ocrText: String): String {
+            val combined = "${docType.orEmpty()} $displayName $ocrText".lowercase(Locale.ROOT)
+            return when {
+                combined.contains("driving") || combined.contains("licence") || combined.contains("license") -> "DRIVING_LICENSE"
+                combined.contains("passport") -> "PASSPORT"
+                combined.contains("puc") || combined.contains("pollution") || combined.contains("emission") -> "PUC"
+                combined.contains("insurance") || combined.contains("policy") -> "INSURANCE"
+                combined.contains("visa") -> "VISA"
+                else -> "CUSTOM"
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.zenvora.app.core.ai
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.zenvora.app.core.ai.model.StructuredDocumentData
 import com.zenvora.app.core.ai.openrouter.OpenRouterClient
 import com.zenvora.app.core.ai.openrouter.OpenRouterConfig
@@ -35,13 +37,32 @@ data class QaAnswer(
 )
 
 @Singleton
-class DocumentQaEngine @Inject constructor(
+class DocumentQaEngine private constructor(
     private val documentDao: DocumentDao,
     private val intelligenceEngine: DocumentIntelligenceEngine,
     private val openRouterClient: OpenRouterClient,
     private val openRouterConfig: OpenRouterConfig,
-    private val dispatchers: DispatcherProvider
+    private val dispatchers: DispatcherProvider,
+    private val context: Context?,
+    @Suppress("UNUSED_PARAMETER") dummy: Unit = Unit
 ) {
+    @Inject
+    constructor(
+        documentDao: DocumentDao,
+        intelligenceEngine: DocumentIntelligenceEngine,
+        openRouterClient: OpenRouterClient,
+        openRouterConfig: OpenRouterConfig,
+        dispatchers: DispatcherProvider,
+        @ApplicationContext context: Context
+    ) : this(documentDao, intelligenceEngine, openRouterClient, openRouterConfig, dispatchers, context, Unit)
+
+    constructor(
+        documentDao: DocumentDao,
+        intelligenceEngine: DocumentIntelligenceEngine,
+        openRouterClient: OpenRouterClient,
+        openRouterConfig: OpenRouterConfig,
+        dispatchers: DispatcherProvider
+    ) : this(documentDao, intelligenceEngine, openRouterClient, openRouterConfig, dispatchers, null, Unit)
 
     /**
      * Answers a natural-language question grounded in the user's local documents.
@@ -405,6 +426,7 @@ class DocumentQaEngine @Inject constructor(
                 DetectedLanguage.ENGLISH -> "English"
             }
 
+            val csvReference = context?.let { IndiaDocumentKnowledgeBase.buildAiContextSnippet(it, query) }.orEmpty()
             val systemPrompt = """
                 You are Xpeartz (by Xpeartz Technologies), the intelligent AI document manager assistant for the Zenvora app.
                 Respond naturally, politely, and helpfully.
@@ -420,12 +442,12 @@ class DocumentQaEngine @Inject constructor(
                 
                 User Documents in Library (User: Ridham):
                 $docsSummary
-                
+                ${if (csvReference.isNotBlank()) "\n$csvReference\n" else ""}
                 Instructions:
                 1. If user greets or asks general questions (e.g. hello, hey, who are you), reply warmly as Xpeartz.
                 2. If user asks about their documents, licenses, bills, or expiry dates, provide direct answers using the documents listed above.
                 3. If user asks for "my" document or documents, strictly use Ridham's personal documents, NOT documents belonging to family members (Papa, Mummy, Sister) unless specifically requested.
-                4. If user asks what documents are needed for any application (driving licence, passport, pan card, etc.), provide a clear, concise checklist.
+                4. If user asks what documents are needed for any application (driving licence, passport, visa, GST, ITR, Udyam, FSSAI, JEE, NEET, UPSC, SSC, HSC, etc.), provide a clear, accurate checklist grounded in the official reference data above, ALWAYS showing accepted alternatives in brackets (e.g., Address Proof: Aadhaar / Electricity Bill / Rent Agreement).
                 5. If a document is NOT found in the library above, clearly state so without fabricating details.
             """.trimIndent()
 

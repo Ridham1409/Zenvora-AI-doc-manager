@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +39,8 @@ fun ZenvoraAdBanner(
     contextTag: String,
     modifier: Modifier = Modifier
 ) {
-    if (!AdPlacementPolicy.isAdAllowed(contextTag)) {
+    val policyRevision by AdMobConfig.adPolicyRevision.collectAsState()
+    if (!AdMobConfig.isBannerAdsAllowed || !AdPlacementPolicy.isAdAllowed(contextTag)) {
         return
     }
 

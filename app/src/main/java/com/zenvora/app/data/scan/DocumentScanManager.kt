@@ -155,7 +155,6 @@ class DocumentScanManager @Inject constructor(
             allScanned.addAll(scannedBatch)
             processedCount += scannedBatch.size
 
-            // Step 2: Layered classification and Room DB import
             val batchImported = mutableListOf<DocumentEntity>()
 
             for (scannedFile in scannedBatch) {
@@ -215,6 +214,13 @@ class DocumentScanManager @Inject constructor(
                     )
                     try {
                         documentDao.insertDocument(entity)
+                        if (!entity.extractedText.isNullOrBlank()) {
+                            com.zenvora.app.core.reminder.DocumentExpiryAutoDetector.detectAndScheduleIfFound(
+                                context = context,
+                                document = entity,
+                                showToast = false
+                            )
+                        }
                         com.zenvora.app.core.telemetry.UserTelemetryManager.recordDocumentAdded(entity.displayName, entity.categoryId)
                         batchImported.add(entity)
                     } catch (_: Exception) {}
@@ -277,7 +283,7 @@ class DocumentScanManager @Inject constructor(
         val newlyImported = mutableListOf<DocumentEntity>()
 
         for (file in candidatesForOcr) {
-            val (category, confidence) = ocrClassifier.classifyByContent(file.path)
+            val (category, confidence, extractedOcrText) = ocrClassifier.classifyAndExtractText(file.path)
             if (confidence >= CONFIDENCE_AUTO_IMPORT_THRESHOLD) {
                 val fileUri = Uri.fromFile(File(file.path)).toString()
                 val existing = documentDao.getDocumentByUri(fileUri)
@@ -301,12 +307,20 @@ class DocumentScanManager @Inject constructor(
                         isFavorite = false,
                         createdAt = if (file.lastModified > 0) file.lastModified else now,
                         modifiedAt = if (file.lastModified > 0) file.lastModified else now,
+                        extractedText = extractedOcrText.takeIf { it.isNotBlank() },
                         processingStatus = "COMPLETED",
                         isDerived = false,
                         confidenceScore = confidence / 100f
                     )
                     try {
                         documentDao.insertDocument(entity)
+                        if (!entity.extractedText.isNullOrBlank()) {
+                            com.zenvora.app.core.reminder.DocumentExpiryAutoDetector.detectAndScheduleIfFound(
+                                context = context,
+                                document = entity,
+                                showToast = false
+                            )
+                        }
                         newlyImported.add(entity)
                     } catch (_: Exception) {
                         remainingNeedsReview.add(file)

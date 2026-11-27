@@ -30,7 +30,7 @@ object AppOpenAdManager {
      * Preloads an App Open ad asynchronously via the 3-tier waterfall.
      */
     fun loadAd(context: Context) {
-        if (!AdMobConfig.isAdsEnabled) return
+        if (!AdMobConfig.isAppOpenAdsAllowed) return
         if (isLoadingAd || isAdAvailable()) return
 
         val tiers = AdMobConfig.getAppOpenWaterfallUnitIds()
@@ -80,7 +80,7 @@ object AppOpenAdManager {
      * Checks whether an App Open ad can be shown right now according to cooldown rules.
      */
     fun canShowAppOpenAd(): Boolean {
-        if (!AdMobConfig.isAdsEnabled) return false
+        if (!AdMobConfig.isAppOpenAdsAllowed) return false
         if (!isAdAvailable()) return false
         val now = System.currentTimeMillis()
         return (now - lastShownTimestamp >= COOLDOWN_MS)
@@ -90,7 +90,7 @@ object AppOpenAdManager {
      * Shows the App Open ad if available, otherwise continues smoothly.
      */
     fun showAdIfAvailable(activity: Activity, force: Boolean = false, onDismissed: () -> Unit = {}) {
-        if (!AdMobConfig.isAdsEnabled) {
+        if (!AdMobConfig.isAppOpenAdsAllowed) {
             onDismissed()
             return
         }

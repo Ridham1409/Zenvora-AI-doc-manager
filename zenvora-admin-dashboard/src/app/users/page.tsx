@@ -90,6 +90,8 @@ function formatDuration(seconds?: number): string {
 
 type FunnelFilter =
   | "all"
+  | "no_default_pdf"
+  | "expiring_docs"
   | "inactive_7d"
   | "guests"
   | "birthdays_today"
@@ -247,6 +249,16 @@ export default function UsersDirectoryPage() {
   const countGuests = useMemo(() => users.filter((u) => !u.isDeleted && (u.isGuest || u.authProvider === "guest")).length, [users]);
   const countReferrers = useMemo(() => users.filter((u) => (u.totalReferralsCount || 0) > 0).length, [users]);
   const countLowCredits = useMemo(() => users.filter((u) => (u.aiCreditsRemaining ?? 1) <= 0).length, [users]);
+  const countNoDefaultPdf = useMemo(() => users.filter((u) => !u.isDeleted && !u.isDefaultPdfViewer && !u.questDefaultPdfClaimed).length, [users]);
+  
+  const now = Date.now();
+  const thirtyDaysAhead = now + 30 * 24 * 3600 * 1000;
+  const countExpiringDocs = useMemo(() => {
+    return users.filter((u) => !u.isDeleted && Array.isArray(u.activeReminders) && u.activeReminders.some((r) => {
+      const exp = Number(r.expiryTimestamp || 0);
+      return exp > 0 && exp <= thirtyDaysAhead;
+    })).length;
+  }, [users, thirtyDaysAhead]);
 
   // Filtering
   const filteredUsers = useMemo(() => {
@@ -268,6 +280,13 @@ export default function UsersDirectoryPage() {
       }
 
       // Funnel Tab Filter
+      if (funnelFilter === "no_default_pdf") return !u.isDeleted && !u.isDefaultPdfViewer && !u.questDefaultPdfClaimed;
+      if (funnelFilter === "expiring_docs") {
+        return !u.isDeleted && Array.isArray(u.activeReminders) && u.activeReminders.some((r) => {
+          const exp = Number(r.expiryTimestamp || 0);
+          return exp > 0 && exp <= thirtyDaysAhead;
+        });
+      }
       if (funnelFilter === "inactive_7d") return !u.isDeleted && (u.lastActiveAt || 0) <= sevenDaysAgo;
       if (funnelFilter === "guests") return !u.isDeleted && Boolean(u.isGuest || u.authProvider === "guest");
       if (funnelFilter === "birthdays_today") return isBirthdayToday(u.birthDate);
@@ -319,10 +338,37 @@ export default function UsersDirectoryPage() {
   // Open Message Composer for specific user IDs
   const openMessageComposer = (targetIds: string[], defaultTitle = "", defaultBody = "") => {
     setComposerRecipients(targetIds);
-    setComposerTitle(defaultTitle || "Your documents are securely stored 🛡️");
-    setComposerBody(defaultBody || "Hey {{name}}, don't forget to organize your latest files and receipts in Zenvora today!");
-    setComposerButton("Open Zenvora");
-    setComposerUrl("zenvora://home");
+    let title = defaultTitle;
+    let body = defaultBody;
+    let button = "Open Zenvora";
+    let url = "zenvora://home";
+
+    if (!title) {
+      if (funnelFilter === "no_default_pdf") {
+        title = "⚡ Set Default PDF Viewer & Claim +2 Credits! 🎁";
+        body = "Hey {{name}}, make opening documents instant! Set Zenvora as your default PDF viewer and get +2 Free AI Credits.";
+        button = "Set Default PDF";
+        url = "zenvora://settings/default_pdf";
+      } else if (funnelFilter === "expiring_docs") {
+        title = "⚠️ Document Expiry Reminder!";
+        body = "Hey {{name}}, one of your important documents is expiring soon. Renew it now to avoid penalties!";
+        button = "View Document";
+        url = "zenvora://reminders";
+      } else if (funnelFilter === "inactive_7d") {
+        title = "We miss you on Zenvora! 📂";
+        body = "Hey {{name}}, keep your important files and ID proofs safe & ready offline. Tap here to open your vault!";
+        button = "Open Zenvora";
+        url = "zenvora://home";
+      } else {
+        title = "Your documents are securely stored 🛡️";
+        body = "Hey {{name}}, don't forget to organize your latest files and receipts in Zenvora today!";
+      }
+    }
+
+    setComposerTitle(title);
+    setComposerBody(body);
+    setComposerButton(button);
+    setComposerUrl(url);
     setIsScheduledMode(false);
     setScheduleDateTime("");
     setIsComposerOpen(true);
@@ -495,6 +541,32 @@ export default function UsersDirectoryPage() {
             <span>All Users ({users.length})</span>
           </button>
 
+          {/* No Default PDF tab (Upfront Priority) */}
+          <button
+            onClick={() => setFunnelFilter("no_default_pdf")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+              funnelFilter === "no_default_pdf"
+                ? "bg-cyan-500 text-slate-950 font-black shadow-md shadow-cyan-900/40"
+                : "bg-cyan-950/40 text-cyan-300 border border-cyan-500/50 hover:bg-cyan-900/40"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>📄 No Default PDF ({countNoDefaultPdf})</span>
+          </button>
+
+          {/* Expiring Docs (< 30d) tab */}
+          <button
+            onClick={() => setFunnelFilter("expiring_docs")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+              funnelFilter === "expiring_docs"
+                ? "bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-900/40"
+                : "bg-amber-950/40 text-amber-300 border border-amber-500/50 hover:bg-amber-900/40"
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>⏰ Expiring Docs ({countExpiringDocs})</span>
+          </button>
+
           {/* Inactive 7d+ tab */}
           <button
             onClick={() => setFunnelFilter("inactive_7d")}
@@ -565,7 +637,7 @@ export default function UsersDirectoryPage() {
 
         {/* Search, Sort, and Multi-Select Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/70 p-3 rounded-2xl border border-slate-800">
-          <div className="flex items-center gap-3 flex-1">
+          <div className="flex items-center gap-3 flex-1 flex-wrap">
             {/* Select All Checkbox */}
             <button
               onClick={toggleSelectAll}
@@ -578,6 +650,17 @@ export default function UsersDirectoryPage() {
               )}
               <span>{isAllSelected ? "Deselect All" : `Select All (${sortedUsers.length})`}</span>
             </button>
+
+            {/* Direct Message Selected Action Button */}
+            {selectedUserIds.size > 0 && (
+              <button
+                onClick={() => openMessageComposer(Array.from(selectedUserIds))}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold shadow-md shadow-cyan-950 transition-all cursor-pointer animate-fade-in"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Message Selected ({selectedUserIds.size})</span>
+              </button>
+            )}
 
             {/* Search Input */}
             <div className="relative flex-1 max-w-md">

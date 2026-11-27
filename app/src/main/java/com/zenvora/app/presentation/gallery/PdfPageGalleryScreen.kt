@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Approval
 import androidx.compose.material.icons.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.Check
@@ -120,6 +123,7 @@ fun PdfPageGalleryScreen(
     onNavigateBack: () -> Unit,
     onOpenFullViewer: (String) -> Unit,
     onOpenPdfEditor: (String, Int) -> Unit = { _, _ -> },
+    onNavigateToSignIn: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: PdfPageGalleryViewModel = hiltViewModel()
 ) {
@@ -143,6 +147,8 @@ fun PdfPageGalleryScreen(
     var showStampDialog by remember { mutableStateOf(false) }
     var showWatermarkDialog by remember { mutableStateOf(false) }
     var showResizeBottomSheet by remember { mutableStateOf(false) }
+    var showExpiryDialog by remember { mutableStateOf(false) }
+    var showExpiryGuestDialog by remember { mutableStateOf(false) }
 
     // Intercept back button when in single page preview or selection mode
     BackHandler {
@@ -372,6 +378,24 @@ fun PdfPageGalleryScreen(
                             Text(
                                 text = "Select",
                                 style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurface)
+                            )
+                        }
+
+                        // Set Offline Expiry Alert
+                        IconButton(
+                            onClick = {
+                                val isGuest = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null
+                                if (isGuest) {
+                                    showExpiryGuestDialog = true
+                                } else {
+                                    showExpiryDialog = true
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Alarm,
+                                contentDescription = "Set Expiry Reminder",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -739,6 +763,29 @@ fun PdfPageGalleryScreen(
             }
         }
 
+        if (showExpiryDialog) {
+            com.zenvora.app.presentation.detail.ExpiryReminderDialog(
+                documentTitle = state.document?.displayName ?: "Document",
+                onDismissRequest = { showExpiryDialog = false },
+                onScheduleReminder = { type, ts ->
+                    viewModel.scheduleExpiryReminder(context, type, ts)
+                }
+            )
+        }
+
+        if (showExpiryGuestDialog) {
+            com.zenvora.app.presentation.auth.QuickLoginDialog(
+                title = "Unlock Expiry Reminders",
+                subtitle = "Sign in free with Google or Phone to schedule automated offline renewal reminders for your important documents.",
+                featureIcon = Icons.Default.Alarm,
+                onSignInClick = {
+                    showExpiryGuestDialog = false
+                    onNavigateToSignIn()
+                },
+                onDismissRequest = { showExpiryGuestDialog = false }
+            )
+        }
+
         // 5. Image Editor Dialog (Unified with top-bar PdfEditorScreen)
 
         // 6. Export Progress Indicator Overlay
@@ -819,8 +866,8 @@ private fun PdfPageGridItem(
         isLoadingThumbnail = false
     }
 
-    // Preserve original aspect ratio of each page, clamped safely between 0.55 (tall portrait) and 1.8 (landscape)
-    val clampedRatio = page.aspectRatio.coerceIn(0.55f, 1.8f)
+    // Preserve original aspect ratio of each page across tall receipts, A4, and wide ID cards
+    val clampedRatio = page.aspectRatio.coerceIn(0.35f, 3.0f)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -995,6 +1042,8 @@ private fun FullScreenPagePreview(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Preview Top Bar (Theme-Aware)

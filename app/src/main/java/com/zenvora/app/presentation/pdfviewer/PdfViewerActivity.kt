@@ -70,34 +70,61 @@ class PdfViewerActivity : FragmentActivity() {
             return
         }
 
-        // Fast-copy external content URI directly into an app-private cache file
-        // This eliminates transient SAF permission expiration/revocation and guarantees instant zero-lock rendering
-        var initialDocId = incomingUri.toString()
-        try {
-            if (incomingUri.scheme == "content" || incomingUri.scheme == "file") {
-                val tempCacheFile = java.io.File(cacheDir, "ext_view_${System.currentTimeMillis()}.pdf")
-                contentResolver.openInputStream(incomingUri)?.use { input ->
-                    tempCacheFile.outputStream().use { output ->
-                        input.copyTo(output, bufferSize = 64 * 1024)
-                    }
-                }
-                if (tempCacheFile.exists() && tempCacheFile.length() >= 32L) {
-                    initialDocId = tempCacheFile.absolutePath
-                }
-            }
-        } catch (e: Exception) {
-            android.util.Log.e("PdfViewerActivity", "Failed to cache incoming URI stream", e)
+        if (!com.zenvora.app.core.security.UriSecurityValidator.isExternalDocumentUriSafe(this, incomingUri)) {
+            Toast.makeText(this, "Blocked unsafe document URI", Toast.LENGTH_SHORT).show()
+            finish()
+            return
         }
 
-        activeDocumentId = initialDocId
-        intent?.putExtra("documentId", initialDocId)
-
-        // Asynchronous background import into persistent library database
+        // High-Speed Local Caching Pipeline:
+        // WhatsApp content:// URIs suffer from concurrent stream contention if multiple components
+        // read simultaneously. We stream it ONCE into a fast local cache file on Dispatchers.IO,
+        // then immediately open the local copy in PdfViewerScreen.
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                documentImporter.importFromUriResult(this@PdfViewerActivity, incomingUri)
-            } catch (_: Exception) {
-                // Background import safe fallback
+                val tempCacheFile = java.io.File(cacheDir, "ext_view_${System.currentTimeMillis()}.pdf")
+                var copiedSuccessfully = false
+
+                if (incomingUri.scheme == "content" || incomingUri.scheme == "file") {
+                    contentResolver.openInputStream(incomingUri)?.use { input ->
+                        tempCacheFile.outputStream().use { output ->
+                            input.copyTo(output, bufferSize = 64 * 1024)
+                            copiedSuccessfully = true
+                        }
+                    }
+                } else {
+                    val srcFile = java.io.File(incomingUri.path ?: "")
+                    if (srcFile.exists()) {
+                        srcFile.copyTo(tempCacheFile, overwrite = true)
+                        copiedSuccessfully = true
+                    }
+                }
+
+                val targetPath = if (copiedSuccessfully && tempCacheFile.exists() && tempCacheFile.length() > 0) {
+                    tempCacheFile.absolutePath
+                } else {
+                    incomingUri.toString()
+                }
+
+                withContext(Dispatchers.Main) {
+                    activeDocumentId = targetPath
+                    intent?.putExtra("documentId", targetPath)
+                }
+
+                // Asynchronously record into persistent library database from the local cached file
+                if (copiedSuccessfully && tempCacheFile.exists()) {
+                    documentImporter.importFromUriResult(this@PdfViewerActivity, Uri.fromFile(tempCacheFile))
+                } else {
+                    documentImporter.importFromUriResult(this@PdfViewerActivity, incomingUri)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("PdfViewerActivity", "Background cache/import error", e)
+                withContext(Dispatchers.Main) {
+                    if (activeDocumentId == null) {
+                        activeDocumentId = incomingUri.toString()
+                        intent?.putExtra("documentId", incomingUri.toString())
+                    }
+                }
             }
         }
 

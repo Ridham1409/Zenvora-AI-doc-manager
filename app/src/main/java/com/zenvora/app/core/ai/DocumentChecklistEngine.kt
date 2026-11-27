@@ -82,12 +82,81 @@ class DocumentChecklistEngine @Inject constructor(
     }
 
     /**
-     * Generates a grounded checklist for a given application purpose and checks it against local documents.
+     * Generates a checklist strictly grounded in india_document_requirements.csv
+     * for a specific CSV service & scenario (with bracketed examples).
+     * Leaves checkboxes unchecked by default until the user explicitly analyzes their vault.
+     */
+    suspend fun generateServiceChecklist(
+        service: String,
+        scenario: String? = null
+    ): ChecklistProposal = withContext(dispatchers.default) {
+        val csvSpecs = IndiaDocumentKnowledgeBase.buildChecklistItemsForService(context, service, scenario)
+        val cleanTitle = if (!scenario.isNullOrBlank()) "$service — $scenario" else service
+        val checklistItems = if (csvSpecs.isNotEmpty()) {
+            csvSpecs.map { spec ->
+                ChecklistItem(
+                    name = spec.name,
+                    description = spec.description,
+                    requirementType = spec.requirementType,
+                    matchedDocument = null,
+                    isPresentInLibrary = false
+                )
+            }
+        } else {
+            generateChecklist(service).items
+        }
+        ChecklistProposal(
+            title = cleanTitle,
+            purpose = cleanTitle,
+            jurisdiction = "India (Indicative Reference Only)",
+            items = checklistItems,
+            suggestedFolderName = service,
+            matchingDocumentsToCopy = emptyList()
+        )
+    }
+
+    /**
+     * Generates a grounded checklist for a given application purpose.
+     * Queries IndiaDocumentKnowledgeBase (official CSV dataset) first, falling back to curated templates.
+     * Does NOT auto-check documents until the user runs "Analyze Which Documents I Have".
      */
     suspend fun generateChecklist(userQuery: String): ChecklistProposal = withContext(dispatchers.default) {
         val q = userQuery.lowercase(Locale.ROOT)
-        val rawAllDocs = documentDao.getAllDocumentsSync()
-        val allDocs = filterDocsByPerson(rawAllDocs, q)
+
+        // Priority 1: Exact Official CSV Knowledge Base match (with bracketed examples)
+        val csvMatch = IndiaDocumentKnowledgeBase.findMatchingService(context, userQuery)
+        if (csvMatch != null) {
+            val (service, scenario) = csvMatch
+            val csvSpecs = IndiaDocumentKnowledgeBase.buildChecklistItemsForService(context, service, scenario)
+            if (csvSpecs.isNotEmpty()) {
+                val displayTitle = if (!scenario.isNullOrBlank() && scenario != "All") "$service ($scenario)" else service
+                val queryTokens = q.split(Regex("\\s+"))
+                val hasGujarati = userQuery.any { it in '\u0A80'..'\u0AFF' } ||
+                    listOf("mara", "maru", "mate", "joie", "joiye", "che", "kagad", "kya", "dastavej", "aapo").any { queryTokens.contains(it) }
+                val aiText = if (hasGujarati) {
+                    "આ **$displayTitle** માટે સૂચક (indicative) દસ્તાવેજોની યાદી છે. નિયમો બદલાઈ શકે છે અને માત્ર આટલા જ દસ્તાવેજો જરૂરી છે એવો અમારો દાવો નથી — કૃપા કરીને સત્તાવાર પોર્ટલ પર ચકાસો:"
+                } else {
+                    "Here is an indicative reference checklist for **$displayTitle** (rules may change and Zenvora does not claim these are the only required documents — always verify on the official portal):"
+                }
+                return@withContext ChecklistProposal(
+                    title = displayTitle,
+                    purpose = displayTitle,
+                    jurisdiction = "India (Indicative Reference Only)",
+                    items = csvSpecs.map {
+                        ChecklistItem(
+                            name = it.name,
+                            description = it.description,
+                            requirementType = it.requirementType,
+                            matchedDocument = null,
+                            isPresentInLibrary = false
+                        )
+                    },
+                    suggestedFolderName = service,
+                    matchingDocumentsToCopy = emptyList(),
+                    customAiResponseText = aiText
+                )
+            }
+        }
 
         // 1. Determine Purpose with precision disambiguation (Aviation vs Driving, LLP vs General, etc.)
         val (purpose, folderName) = when {
@@ -176,7 +245,31 @@ class DocumentChecklistEngine @Inject constructor(
             q.contains("ayushman") || q.contains("pmjay") || q.contains("આયુષ્માન") ->
                 Pair("Ayushman Bharat PM-JAY Card", "Ayushman Bharat Documents")
 
-            else -> Pair("Application Document Checklist", "Application Documents")
+            // UPSC Civil Services Exam
+            Regex("\\bupsc\\b").containsMatchIn(q) || q.contains("civil services") || q.contains("ias") ->
+                Pair("UPSC Civil Services Exam", "UPSC Exam Documents")
+
+            // JEE Main / Advanced
+            Regex("\\bjee\\b").containsMatchIn(q) || q.contains("joint entrance") ->
+                Pair("JEE Main / Advanced Application", "JEE Application Documents")
+
+            // NEET UG Medical Entrance
+            Regex("\\bneet\\b").containsMatchIn(q) || q.contains("medical entrance") ->
+                Pair("NEET UG Application", "NEET Application Documents")
+
+            // HSC 12th Board Exam
+            Regex("\\bhsc\\b").containsMatchIn(q) || q.contains("12th") || q.contains("class 12") ->
+                Pair("HSC (12th Board) Documents", "HSC 12th Documents")
+
+            // SSC 10th Board Exam
+            Regex("\\bssc\\b").containsMatchIn(q) || q.contains("10th") || q.contains("class 10") ->
+                Pair("SSC (10th Board) Documents", "SSC 10th Documents")
+
+            // ITR / Income Tax Filing
+            Regex("\\bitr\\b").containsMatchIn(q) || q.contains("income tax return") || q.contains("tax filing") ->
+                Pair("Income Tax Return (ITR) Filing", "ITR Filing Documents")
+
+            else -> Pair(userQuery.trim().takeIf { it.isNotBlank() && it.length <= 50 } ?: "Application Document Checklist", "Application Documents")
         }
 
         // 2. Generate Standard Grounded Checklist Template
@@ -973,6 +1066,198 @@ class DocumentChecklistEngine @Inject constructor(
                 )
             )
 
+            "UPSC Civil Services Exam" -> listOf(
+                ChecklistTemplateItem(
+                    name = "Photo ID Proof (Aadhaar / PAN / Passport / Voter ID / Driving License)",
+                    description = "Must match OTR registration details exactly",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("aadhaar", "aadhar", "pan", "passport", "voter", "driving")
+                ),
+                ChecklistTemplateItem(
+                    name = "10th Class (SSC) Marksheet & Passing Certificate",
+                    description = "Official proof of Date of Birth for UPSC",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("10th", "ssc", "secondary", "matriculation", "birth certificate")
+                ),
+                ChecklistTemplateItem(
+                    name = "12th Class (HSC) Marksheet",
+                    description = "Higher Secondary academic record",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("12th", "hsc", "higher secondary")
+                ),
+                ChecklistTemplateItem(
+                    name = "Graduation Degree Certificate & Final Marksheet",
+                    description = "Bachelor's degree from recognized university",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("degree", "graduation", "bachelor", "convocation", "transcript")
+                ),
+                ChecklistTemplateItem(
+                    name = "Category / EWS / OBC-NCL / PwBD Certificate",
+                    description = "Issued in central govt format for reserved categories",
+                    requirementType = RequirementType.OPTIONAL,
+                    matchKeywords = listOf("caste", "ews", "obc", "sc", "st", "income", "disability")
+                ),
+                ChecklistTemplateItem(
+                    name = "Passport Size Photo & Scanned Signature",
+                    description = "Recent photo (JPG) + signature scan in white ink box",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("photo", "signature", "sign")
+                )
+            )
+
+            "JEE Main / Advanced Application" -> listOf(
+                ChecklistTemplateItem(
+                    name = "Aadhaar Card / Government Photo ID",
+                    description = "Identity verification for NTA exam centre",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("aadhaar", "aadhar", "passport", "pan", "voter")
+                ),
+                ChecklistTemplateItem(
+                    name = "10th Class (SSC) Marksheet / Passing Certificate",
+                    description = "Verifies candidate's name, DOB & parent names",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("10th", "ssc", "secondary", "marksheet")
+                ),
+                ChecklistTemplateItem(
+                    name = "12th Class (HSC) Marksheet / Admit Card",
+                    description = "PCM qualifying marksheet or appearing school ID",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("12th", "hsc", "higher secondary", "admit card")
+                ),
+                ChecklistTemplateItem(
+                    name = "Category / GEN-EWS / OBC-NCL / SC / ST Certificate",
+                    description = "Applicable only if claiming reservation",
+                    requirementType = RequirementType.OPTIONAL,
+                    matchKeywords = listOf("caste", "ews", "obc", "category", "income")
+                ),
+                ChecklistTemplateItem(
+                    name = "Passport Size Photograph & Signature Scan",
+                    description = "White background color photo + black-ink signature",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("photo", "signature", "sign")
+                )
+            )
+
+            "NEET UG Application" -> listOf(
+                ChecklistTemplateItem(
+                    name = "Aadhaar Card / Valid Govt ID Proof",
+                    description = "Identity proof used during NTA NEET registration",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("aadhaar", "aadhar", "passport", "voter", "pan")
+                ),
+                ChecklistTemplateItem(
+                    name = "10th Class Marksheet & Passing Certificate",
+                    description = "Date of Birth & name proof",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("10th", "ssc", "secondary", "marksheet")
+                ),
+                ChecklistTemplateItem(
+                    name = "12th Class (PCB) Marksheet / Code Document",
+                    description = "Physics, Chemistry, Biology marks record",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("12th", "hsc", "higher secondary", "biology")
+                ),
+                ChecklistTemplateItem(
+                    name = "Category / EWS / Domicile Certificate",
+                    description = "State quota domicile & category verification",
+                    requirementType = RequirementType.OPTIONAL,
+                    matchKeywords = listOf("domicile", "caste", "ews", "obc", "category")
+                ),
+                ChecklistTemplateItem(
+                    name = "Passport & Postcard (4x6) Photos + Thumb/Signature",
+                    description = "White background photos & left/right thumb impression",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("photo", "postcard", "signature", "thumb")
+                )
+            )
+
+            "HSC (12th Board) Documents" -> listOf(
+                ChecklistTemplateItem(
+                    name = "10th Class (SSC) Marksheet & Passing Certificate",
+                    description = "Verified previous board passing certificate",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("10th", "ssc", "marksheet")
+                ),
+                ChecklistTemplateItem(
+                    name = "11th Class Progress / Leaving / Transfer Certificate (LC/TC)",
+                    description = "Required for board form & college admission",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("leaving", "transfer", "lc", "tc", "bonafide", "11th")
+                ),
+                ChecklistTemplateItem(
+                    name = "Aadhaar Card of Student",
+                    description = "APAAR / ABC ID & board identity verification",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("aadhaar", "aadhar", "apaar")
+                ),
+                ChecklistTemplateItem(
+                    name = "Passport Size Photographs (3 copies)",
+                    description = "School uniform or formal light background photos",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("photo", "passport photo")
+                ),
+                ChecklistTemplateItem(
+                    name = "Caste / Non-Creamy Layer / Income Certificate",
+                    description = "For scholarship & fee waiver forms",
+                    requirementType = RequirementType.OPTIONAL,
+                    matchKeywords = listOf("caste", "income", "scholarship", "ews")
+                )
+            )
+
+            "SSC (10th Board) Documents" -> listOf(
+                ChecklistTemplateItem(
+                    name = "Birth Certificate",
+                    description = "Municipal/Gram Panchayat birth record for board register",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("birth", "janm")
+                ),
+                ChecklistTemplateItem(
+                    name = "Aadhaar Card of Student",
+                    description = "Mandatory for board exam hall ticket & UID verification",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("aadhaar", "aadhar")
+                ),
+                ChecklistTemplateItem(
+                    name = "Previous School Leaving / Bonafide Certificate",
+                    description = "9th class record / school registration proof",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("leaving", "bonafide", "tc", "9th", "school")
+                ),
+                ChecklistTemplateItem(
+                    name = "Passport Size Photographs (2-3 copies)",
+                    description = "Recent clear student photographs",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("photo", "passport photo")
+                )
+            )
+
+            "Income Tax Return (ITR) Filing" -> listOf(
+                ChecklistTemplateItem(
+                    name = "PAN Card & Aadhaar Card (Linked)",
+                    description = "Mandatory for e-filing & Aadhaar OTP e-verification",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("pan", "aadhaar", "aadhar")
+                ),
+                ChecklistTemplateItem(
+                    name = "Form 16 / Salary Slips",
+                    description = "Issued by employer showing TDS deducted",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("form 16", "salary", "payslip", "tds")
+                ),
+                ChecklistTemplateItem(
+                    name = "Bank Statements & Interest Certificates (AIS / Form 26AS)",
+                    description = "All savings/FD accounts for financial year",
+                    requirementType = RequirementType.MANDATORY,
+                    matchKeywords = listOf("bank statement", "26as", "ais", "tis", "passbook", "interest")
+                ),
+                ChecklistTemplateItem(
+                    name = "Tax Saving Investment Proofs (80C / 80D / Insurance / LIC)",
+                    description = "LIC premium, health insurance, PPF, ELSS receipts",
+                    requirementType = RequirementType.OPTIONAL,
+                    matchKeywords = listOf("insurance", "lic", "ppf", "80c", "80d", "elss", "investment")
+                )
+            )
+
             else -> listOf(
                 ChecklistTemplateItem(
                     name = "Official Application Form",
@@ -1007,7 +1292,7 @@ class DocumentChecklistEngine @Inject constructor(
             )
         }
 
-        // 3. Build clean checklist items (User-controlled interactive items)
+        // 3. Build clean checklist items (unchecked by default until user clicks Analyze)
         val checklistItems = baseItems.map { template ->
             ChecklistItem(
                 name = template.name,
@@ -1023,20 +1308,252 @@ class DocumentChecklistEngine @Inject constructor(
                 listOf("mara", "maru", "mate", "joie", "joiye", "che", "kagad", "kya", "dastavej", "aapo").any { queryTokens.contains(it) }
 
         val aiResponseText = if (hasGujarati) {
-            "આ રહ્યો તમારા **$purpose** માટે જરૂરી દસ્તાવેજોનો ચેકલિસ્ટ. તમે નીચે આપેલ ચેકલિસ્ટમાંથી દસ્તાવેજો ટીક કરીને તમારા હોમ પેજ પર સેવ કરી શકો છો:"
+            "આ **$purpose** માટે સૂચક (indicative) દસ્તાવેજોની યાદી છે. નિયમો બદલાઈ શકે છે અને માત્ર આટલા જ દસ્તાવેજો જરૂરી છે એવો અમારો દાવો નથી — સત્તાવાર પોર્ટલ પર ચકાસીને હોમ સ્ક્રીન પર સેવ/પિન કરી શકો છો:"
         } else {
-            "Here is the official document checklist for **$purpose**. You can check off your documents below and save it to your home screen:"
+            "Here is an indicative reference checklist for **$purpose**. Requirements can change by portal/authority and Zenvora does not claim these are the only required documents — please verify on the official portal:"
         }
 
         ChecklistProposal(
             title = purpose,
             purpose = purpose,
-            jurisdiction = "India (RTO / Official Standards)",
+            jurisdiction = "India (Indicative Reference Only)",
             items = checklistItems,
             suggestedFolderName = folderName,
-            matchingDocumentsToCopy = emptyList(),
+            matchingDocumentsToCopy = checklistItems.mapNotNull { it.matchedDocument }.distinctBy { it.id },
             customAiResponseText = aiResponseText
         )
+    }
+
+    /**
+     * Generates a custom checklist using Cloud AI (OpenRouter) grounded in
+     * india_document_requirements.csv when configured/online, falling back cleanly offline.
+     * Leaves items unchecked until user taps "Analyze Which Documents I Already Have".
+     */
+    suspend fun generateAiChecklist(purposeQuery: String): ChecklistProposal = withContext(dispatchers.default) {
+        val trimmed = purposeQuery.trim()
+        val baseline = generateChecklist(trimmed)
+
+        if (!openRouterConfig.isConfigured || trimmed.isBlank()) {
+            return@withContext baseline
+        }
+
+        try {
+            val csvSnippet = IndiaDocumentKnowledgeBase.buildAiContextSnippet(context, trimmed)
+            val systemPrompt = """
+                You are an official Indian documentation advisor inside Zenvora.
+                Given an application purpose, exam, or business registration goal, return an accurate checklist of required documents in JSON format:
+                {
+                  "title": "Short Clear Checklist Title",
+                  "items": [
+                    {
+                      "name": "Document Name",
+                      "description": "Practical condition or size spec",
+                      "requirementType": "MANDATORY" or "OPTIONAL"
+                    }
+                  ]
+                }
+                CRITICAL RULES:
+                1. Whenever an item uses a generic term like Address Proof, Age/DOB Proof, or Photo ID, ALWAYS add accepted examples in brackets, e.g. "Address Proof (Aadhaar / Electricity Bill / Water Bill / Rent Agreement / Bank Passbook)".
+                2. Strictly include accurate official Indian portal rules (e.g. Aadhaar is NOT valid as DOB proof for Indian Passport).
+                3. Keep 5 to 10 essential items. Return ONLY valid JSON.
+                ${if (csvSnippet.isNotBlank()) "\nVERIFIED REFERENCE DATA FROM OFFICIAL PORTALS:\n$csvSnippet" else ""}
+            """.trimIndent()
+
+            val result = openRouterClient.chatCompletion(
+                messages = listOf(
+                    OpenRouterMessage(role = "system", content = systemPrompt),
+                    OpenRouterMessage(role = "user", content = "Create document checklist for: $trimmed")
+                ),
+                temperature = 0.15,
+                jsonMode = true
+            )
+
+            if (result is OpenRouterResult.Success) {
+                val raw = result.data.content.trim()
+                val start = raw.indexOf('{')
+                val end = raw.lastIndexOf('}')
+                if (start >= 0 && end > start) {
+                    val json = JSONObject(raw.substring(start, end + 1))
+                    val aiTitle = json.optString("title").takeIf { it.isNotBlank() } ?: baseline.title
+                    val arr = json.optJSONArray("items")
+                    if (arr != null && arr.length() >= 3) {
+                        val items = mutableListOf<ChecklistItem>()
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.getJSONObject(i)
+                            val name = obj.optString("name").trim()
+                            if (name.isBlank()) continue
+                            val desc = obj.optString("description").trim()
+                            val req = if (obj.optString("requirementType").uppercase() == "OPTIONAL") RequirementType.OPTIONAL else RequirementType.MANDATORY
+                            items.add(
+                                ChecklistItem(
+                                    name = name,
+                                    description = desc,
+                                    requirementType = req,
+                                    matchedDocument = null,
+                                    isPresentInLibrary = false
+                                )
+                            )
+                        }
+                        if (items.isNotEmpty()) {
+                            return@withContext ChecklistProposal(
+                                title = aiTitle,
+                                purpose = trimmed,
+                                jurisdiction = "AI Generated (Official India Standards)",
+                                items = items,
+                                suggestedFolderName = aiTitle,
+                                matchingDocumentsToCopy = emptyList()
+                            )
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall back safely to curated CSV/baseline template
+        }
+
+        baseline
+    }
+
+    /**
+     * Scans the user's on-device document library (titles and OCR text)
+     * to automatically identify which checklist documents the user already possesses.
+     * Scoped strictly to the single checklist passed in.
+     */
+    suspend fun analyzeSavedChecklistAgainstVault(
+        items: List<com.zenvora.app.data.ai.SavedChecklistItem>,
+        preloadedDocs: List<DocumentEntity>? = null
+    ): List<com.zenvora.app.data.ai.SavedChecklistItem> = withContext(dispatchers.io) {
+        val docs = preloadedDocs ?: documentDao.getAllDocumentsSync()
+        if (docs.isEmpty()) return@withContext items
+
+        val foldersMap = try {
+            folderDao.getAllFoldersSync().associateBy { it.id }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+
+        val antiKeywords = listOf("tax invoice", "retail invoice", "play console", "console invoice", "amazon", "flipkart", "cash memo")
+
+        items.map { item ->
+            val keywords = buildSmartKeywordsForItem(item.name)
+            var bestDoc: DocumentEntity? = null
+            var bestScore = 0
+
+            for (doc in docs) {
+                val hayTitle = doc.displayName.lowercase(Locale.ROOT)
+                val hayText = (doc.extractedText ?: "").lowercase(Locale.ROOT)
+
+                val itemAsksBill = keywords.any { it.contains("bill") || it.contains("invoice") || it.contains("receipt") }
+                if (!itemAsksBill && antiKeywords.any { hayTitle.contains(it) }) continue
+
+                var score = 0
+                for (kw in keywords) {
+                    if (kw.length < 3) continue
+                    if (hayTitle.contains(kw)) score += 10
+                    if (hayText.contains(kw)) score += 8
+                }
+
+                // Require strict threshold >= 8 so generic words never auto-check wrong docs
+                if (score > bestScore && score >= 8) {
+                    bestScore = score
+                    bestDoc = doc
+                }
+            }
+
+            if (bestDoc != null) {
+                val folderName = bestDoc.folderId?.let { foldersMap[it]?.name }
+                val catName = bestDoc.categoryId
+                    .replace('_', ' ')
+                    .split(' ')
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+                    .ifBlank { "My Library" }
+                val location = if (!folderName.isNullOrBlank()) {
+                    "Folder: $folderName"
+                } else {
+                    "Category: $catName"
+                }
+                item.copy(
+                    isPresent = true,
+                    documentId = bestDoc.id,
+                    documentName = bestDoc.displayName,
+                    documentLocation = location
+                )
+            } else {
+                item.copy(
+                    isPresent = false,
+                    documentId = null,
+                    documentName = null,
+                    documentLocation = null
+                )
+            }
+        }
+    }
+
+    private fun buildSmartKeywordsForItem(itemName: String): List<String> {
+        val lower = itemName.lowercase(Locale.ROOT)
+        val keys = mutableSetOf<String>()
+
+        when {
+            lower.contains("aadhaar") || lower.contains("aadhar") ->
+                keys.addAll(listOf("aadhaar", "aadhar", "uidai"))
+            lower.contains("pan") ->
+                keys.addAll(listOf("pan card", "pan_", "permanent account", "income tax department"))
+            lower.contains("passport") && !lower.contains("photo") ->
+                keys.addAll(listOf("passport", "republic of india"))
+            lower.contains("driving") || lower.contains("licence") || lower.contains("license") ->
+                keys.addAll(listOf("driving", "licence", "license", "rto", "dl_"))
+            lower.contains("voter") || lower.contains("election") ->
+                keys.addAll(listOf("voter", "election", "epic"))
+            lower.contains("10th") || lower.contains("ssc") ->
+                keys.addAll(listOf("10th", "ssc", "secondary", "matriculation"))
+            lower.contains("12th") || lower.contains("hsc") ->
+                keys.addAll(listOf("12th", "hsc", "higher secondary"))
+            lower.contains("degree") || lower.contains("graduation") ->
+                keys.addAll(listOf("degree", "graduation", "bachelor", "convocation", "transcript"))
+            lower.contains("marksheet") ->
+                keys.addAll(listOf("marksheet", "grade", "statement of marks"))
+            lower.contains("birth") ->
+                keys.addAll(listOf("birth", "janm"))
+            lower.contains("leaving") || lower.contains("transfer") || lower.contains("lc") ->
+                keys.addAll(listOf("leaving", "transfer", "bonafide", "lc"))
+            lower.contains("photo") ->
+                keys.addAll(listOf("photo", "portrait", "passport photo"))
+            lower.contains("signature") ->
+                keys.addAll(listOf("signature", "specimen signature"))
+            lower.contains("caste") || lower.contains("ews") || lower.contains("obc") || lower.contains("domicile") ->
+                keys.addAll(listOf("caste", "ews", "obc", "domicile", "non creamy"))
+            lower.contains("income") ->
+                keys.addAll(listOf("income certificate", "salary", "form 16", "itr"))
+            lower.contains("gst") ->
+                keys.addAll(listOf("gst", "gstin", "goods and services"))
+            lower.contains("msme") || lower.contains("udyam") ->
+                keys.addAll(listOf("msme", "udyam", "udhyam"))
+            lower.contains("bank") || lower.contains("passbook") ->
+                keys.addAll(listOf("bank statement", "passbook", "cancelled cheque", "ifsc"))
+            lower.contains("electricity") || lower.contains("utility") || lower.contains("address") ->
+                keys.addAll(listOf("electricity", "light bill", "water bill", "gas bill", "rent agreement"))
+            lower.contains("insurance") || lower.contains("lic") ->
+                keys.addAll(listOf("insurance", "policy", "lic"))
+            lower.contains("puc") ->
+                keys.addAll(listOf("puc", "pollution", "emission"))
+        }
+
+        // Tokenize only specific domain nouns (>= 5 chars), strictly excluding generic words
+        val stopWords = setOf(
+            "proof", "copy", "copies", "valid", "recent", "official", "certificate", "card",
+            "document", "documents", "class", "size", "must", "with", "from", "india", "indian",
+            "name", "names", "date", "birth", "number", "numbers", "present", "permanent",
+            "address", "identity", "original", "attested", "self", "portal", "online",
+            "application", "form", "required", "conditional", "optional", "mandatory",
+            "candidate", "applicant", "details", "account", "statement", "showing", "issued",
+            "authority", "department", "state", "central", "government", "photo"
+        )
+        lower.split(Regex("[^a-z0-9]+"))
+            .filter { it.length >= 5 && it !in stopWords && !(lower.contains("passport") && lower.contains("photo") && it == "passport") }
+            .forEach { keys.add(it) }
+
+        return keys.toList()
     }
 
     /**

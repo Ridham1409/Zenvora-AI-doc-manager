@@ -337,7 +337,7 @@ fun PdfSignaturePlacementDialog(
                                 bitmap = bmp.asImageBitmap(),
                                 contentDescription = "Page ${currentPageIndex + 1}",
                                 modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.FillBounds
+                                contentScale = ContentScale.Fit
                             )
 
                             // 2. Movable & Resizable Signature Overlay

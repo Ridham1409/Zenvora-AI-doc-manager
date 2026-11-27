@@ -1,6 +1,8 @@
 package com.zenvora.app.presentation.auth.password
 
 import android.widget.Toast
+import com.zenvora.app.core.designsystem.component.bouncyClick
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -329,10 +331,7 @@ fun SetPasswordScreen(
                             Switch(
                                 checked = enableBiometric,
                                 onCheckedChange = { enableBiometric = it },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = PrimaryAccent
-                                )
+                                colors = com.zenvora.app.core.designsystem.component.zenvoraSwitchColors()
                             )
                         }
                     }
@@ -359,18 +358,53 @@ private fun KeypadButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = com.zenvora.app.core.designsystem.theme.ZenvoraTheme.colors.isDark
+    val keyShape = RoundedCornerShape(18.dp)
+
+    val bodyBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x38334D7A),
+                Color(0x201E3254)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x99FFFFFF),
+                Color(0x59EFF6FF)
+            )
+        )
+    }
+
+    val borderBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x40FFFFFF),
+                Color(0x10FFFFFF)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xF0FFFFFF),
+                Color(0x5094A3B8)
+            )
+        )
+    }
+
     Box(
         modifier = modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
+            .height(58.dp)
+            .clip(keyShape)
+            .background(bodyBrush)
+            .border(1.2.dp, borderBrush, keyShape)
+            .bouncyClick(scaleDown = 0.90f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            fontSize = 22.sp,
+            fontSize = 24.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )

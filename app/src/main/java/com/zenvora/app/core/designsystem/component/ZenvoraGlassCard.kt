@@ -39,7 +39,7 @@ fun ZenvoraGlassCard(
     val cardModifier = if (onClick != null) {
         modifier
             .clip(shape)
-            .clickable(onClick = onClick)
+            .bouncyClick(scaleDown = 0.97f, onClick = onClick)
     } else {
         modifier
     }

@@ -1,17 +1,22 @@
 package com.zenvora.app.presentation.detail
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zenvora.app.core.reminder.DocumentExpiryReminderScheduler
 import com.zenvora.app.core.util.DispatcherProvider
 import com.zenvora.app.core.util.OcrEngine
 import com.zenvora.app.data.local.db.dao.CategoryDao
 import com.zenvora.app.data.local.db.dao.DocumentDao
+import com.zenvora.app.data.local.db.dao.DocumentReminderDao
 import com.zenvora.app.data.local.db.entity.CategoryEntity
 import com.zenvora.app.data.local.db.entity.DocumentEntity
+import com.zenvora.app.data.local.db.entity.DocumentReminderEntity
 import com.zenvora.app.data.local.storage.FileStorageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +28,7 @@ import javax.inject.Inject
 data class DocumentDetailUiState(
     val document: DocumentEntity? = null,
     val categories: List<CategoryEntity> = emptyList(),
+    val activeReminders: List<DocumentReminderEntity> = emptyList(),
     val isLoading: Boolean = true,
     val isOcrRunning: Boolean = false,
     val ocrErrorMessage: String? = null
@@ -30,8 +36,10 @@ data class DocumentDetailUiState(
 
 @HiltViewModel
 class DocumentDetailViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val documentDao: DocumentDao,
     private val categoryDao: CategoryDao,
+    private val documentReminderDao: DocumentReminderDao,
     private val fileStorageManager: FileStorageManager,
     private val storageManager: com.zenvora.app.data.local.storage.DocumentStorageManager,
     private val recycleBinManager: com.zenvora.app.data.local.storage.RecycleBinManager,
@@ -48,12 +56,15 @@ class DocumentDetailViewModel @Inject constructor(
     val uiState: StateFlow<DocumentDetailUiState> = combine(
         documentDao.observeDocumentById(documentId),
         categoryDao.getAllCategories(),
+        documentReminderDao.getActiveReminders(),
         _isOcrRunning,
         _ocrErrorMessage
-    ) { doc, categories, isOcrRunning, ocrErrorMessage ->
+    ) { doc, categories, allReminders, isOcrRunning, ocrErrorMessage ->
+        val docReminders = allReminders.filter { it.documentId == documentId }
         DocumentDetailUiState(
             document = doc,
             categories = categories,
+            activeReminders = docReminders,
             isLoading = false,
             isOcrRunning = isOcrRunning,
             ocrErrorMessage = ocrErrorMessage
@@ -115,6 +126,11 @@ class DocumentDetailViewModel @Inject constructor(
                         modifiedAt = System.currentTimeMillis()
                     )
                     documentDao.updateDocument(updated)
+                    com.zenvora.app.core.reminder.DocumentExpiryAutoDetector.detectAndScheduleIfFound(
+                        context = appContext,
+                        document = updated,
+                        showToast = true
+                    )
                 } else {
                     _ocrErrorMessage.value = "No readable text found in this document."
                 }
@@ -128,5 +144,31 @@ class DocumentDetailViewModel @Inject constructor(
 
     fun clearOcrError() {
         _ocrErrorMessage.value = null
+    }
+
+    fun scheduleExpiryReminder(
+        context: Context,
+        reminderType: String,
+        expiryTimestamp: Long
+    ) {
+        val doc = uiState.value.document ?: return
+        viewModelScope.launch(dispatchers.io) {
+            val reminder = DocumentReminderEntity(
+                id = java.util.UUID.randomUUID().toString(),
+                documentId = doc.id,
+                documentTitle = doc.displayName,
+                reminderType = reminderType,
+                expiryTimestamp = expiryTimestamp
+            )
+            documentReminderDao.insertOrUpdate(reminder)
+            DocumentExpiryReminderScheduler.scheduleReminder(context, reminder)
+        }
+    }
+
+    fun cancelExpiryReminder(context: Context, reminderId: String) {
+        viewModelScope.launch(dispatchers.io) {
+            DocumentExpiryReminderScheduler.cancelReminder(context, reminderId)
+            documentReminderDao.deleteReminder(reminderId)
+        }
     }
 }

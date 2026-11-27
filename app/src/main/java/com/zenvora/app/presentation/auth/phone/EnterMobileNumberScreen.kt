@@ -3,6 +3,7 @@ package com.zenvora.app.presentation.auth.phone
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
@@ -60,6 +63,9 @@ import com.zenvora.app.core.designsystem.component.ZenvoraBackground
 import com.zenvora.app.core.designsystem.component.ZenvoraCard
 import com.zenvora.app.core.designsystem.theme.PrimaryAccent
 import com.zenvora.app.core.designsystem.theme.SecondaryAccent
+import com.zenvora.app.core.util.CountryCodeHelper
+import com.zenvora.app.core.util.CountryItem
+import com.zenvora.app.core.util.CountryPickerDialog
 import com.zenvora.app.presentation.auth.AuthViewModel
 
 /**
@@ -69,12 +75,15 @@ import com.zenvora.app.presentation.auth.AuthViewModel
 fun EnterMobileNumberScreen(
     onNavigateBack: () -> Unit,
     onSendOtp: (String) -> Unit,
+    onContinueAsGuest: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
-    var countryCode by remember { mutableStateOf("+91") }
+    var selectedCountry by remember { mutableStateOf(CountryCodeHelper.defaultCountry) }
+    var showCountryPicker by remember { mutableStateOf(false) }
+    var showGuestWarningDialog by remember { mutableStateOf(false) }
     var phoneNumber by remember { mutableStateOf("") }
     val scrollState = rememberScrollState()
 
@@ -83,6 +92,7 @@ fun EnterMobileNumberScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -166,22 +176,37 @@ fun EnterMobileNumberScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                .clickable { showCountryPicker = true }
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Text(
-                                text = "🇮🇳 $countryCode",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${selectedCountry.flag} ${selectedCountry.code}",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "Select Country",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.width(12.dp))
 
                         OutlinedTextField(
                             value = phoneNumber,
-                            onValueChange = { if (it.length <= 10) phoneNumber = it.filter { c -> c.isDigit() } },
-                            placeholder = { Text("00000 00000") },
+                            onValueChange = { input ->
+                                val digits = input.filter { c -> c.isDigit() }
+                                if (digits.length <= selectedCountry.maxLength) {
+                                    phoneNumber = digits
+                                }
+                            },
+                            placeholder = { Text(selectedCountry.placeholder) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -255,8 +280,8 @@ fun EnterMobileNumberScreen(
             ) {
                 Button(
                     onClick = {
-                        if (phoneNumber.length == 10) {
-                            val fullNumber = "$countryCode$phoneNumber"
+                        if (phoneNumber.length in selectedCountry.minLength..selectedCountry.maxLength) {
+                            val fullNumber = "${selectedCountry.code}$phoneNumber"
                             val activity = context as? Activity
                             if (activity != null) {
                                 viewModel.sendOtp(fullNumber, activity) {
@@ -266,7 +291,11 @@ fun EnterMobileNumberScreen(
                                 Toast.makeText(context, "Activity context unavailable.", Toast.LENGTH_SHORT).show()
                             }
                         } else {
-                            Toast.makeText(context, "Please enter a valid 10-digit mobile number.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                "Please enter a valid mobile number (${selectedCountry.minLength}–${selectedCountry.maxLength} digits).",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     },
                     enabled = !uiState.isLoading,
@@ -304,6 +333,22 @@ fun EnterMobileNumberScreen(
                     }
                 }
 
+                if (onContinueAsGuest != null) {
+                    TextButton(
+                        onClick = { showGuestWarningDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Skip & Continue as Guest",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -321,6 +366,48 @@ fun EnterMobileNumberScreen(
                     )
                 }
             }
+        }
+
+        // Country Picker Dialog
+        if (showCountryPicker) {
+            CountryPickerDialog(
+                selectedCountry = selectedCountry,
+                onCountrySelected = { country ->
+                    selectedCountry = country
+                    showCountryPicker = false
+                },
+                onDismissRequest = { showCountryPicker = false }
+            )
+        }
+
+        // Guest Onboarding Warning Dialog
+        if (showGuestWarningDialog) {
+            AlertDialog(
+                onDismissRequest = { showGuestWarningDialog = false },
+                title = { Text("Continue as Guest?", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        text = "You can freely scan and view documents on this device.\n\nNote: Advanced features like Xpeartz AI, Secret Vault, Target-KB Compressor, and Expiry Reminders require a free account.",
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showGuestWarningDialog = false
+                            onContinueAsGuest?.invoke()
+                        }
+                    ) {
+                        Text("Continue as Guest")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showGuestWarningDialog = false }) {
+                        Text("Sign In Free")
+                    }
+                }
+            )
         }
 
         // Error Dialog
