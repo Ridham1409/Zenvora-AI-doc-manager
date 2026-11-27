@@ -15,7 +15,7 @@ interface PrivacyProps {
 }
 
 export const Privacy: React.FC<PrivacyProps> = ({ onNavigate }) => {
-  const { content } = useRegion();
+  const { content, region } = useRegion();
   const sectionRef = useRef<HTMLElement>(null);
 
   useGSAP(
@@ -57,6 +57,12 @@ export const Privacy: React.FC<PrivacyProps> = ({ onNavigate }) => {
       <Reveal className="mx-auto max-w-[1160px]">
         <div className="rounded-[36px] border border-[#DCE6FF] bg-[#F3F7FF] px-6 py-12 shadow-[0_20px_60px_rgba(45,95,216,0.08)] sm:px-10 lg:px-14 lg:py-16">
           <div className="mx-auto max-w-2xl text-center">
+            {region === 'india' && (
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-orange-200/90 bg-gradient-to-r from-[#FFF7ED] via-white to-[#F0FDF4] px-4 py-1.5 text-xs font-bold text-[#C2410C] shadow-xs">
+                <span>🇮🇳</span>
+                <span>Sovereign Indian Data Privacy · No Servers, Zero Cloud Uploads</span>
+              </div>
+            )}
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#2D5FD8] to-[#4FC3F0] text-white shadow-[0_14px_30px_rgba(45,95,216,0.35)]">
               <ShieldCheck className="h-7 w-7" aria-hidden="true" />
             </div>

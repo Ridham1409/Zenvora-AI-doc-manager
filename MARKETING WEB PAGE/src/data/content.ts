@@ -711,7 +711,7 @@ export const INDIA_CONTENT = {
   },
   hero: {
     ...GLOBAL_CONTENT.hero,
-    badge: '100% ON-DEVICE AI · ZERO CLOUD UPLOADS · BHARAT FIRST',
+    badge: 'MADE IN INDIA · 100% ON-DEVICE AI · ZERO CLOUD UPLOADS',
     headlineLine1: 'Your Documents, Organised by',
     headlineHighlight: 'AI.',
     headlineLine2: 'Private by Design.',

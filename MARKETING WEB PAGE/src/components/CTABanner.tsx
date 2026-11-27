@@ -15,7 +15,7 @@ interface CTABannerProps {
 }
 
 export const CTABanner: React.FC<CTABannerProps> = ({ onOpenPlayModal }) => {
-  const { content } = useRegion();
+  const { content, region } = useRegion();
   return (
     <section className="px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
       <Reveal className="mx-auto max-w-[1160px]">
@@ -69,7 +69,7 @@ export const CTABanner: React.FC<CTABannerProps> = ({ onOpenPlayModal }) => {
                 className="animate-float-a zenvora-glass-card absolute -left-2 top-4 z-20 hidden items-center gap-2 px-3.5 py-2 text-xs font-bold text-[#0B1B3F] sm:flex lg:-left-8"
               >
                 <Lock className="h-4 w-4 text-[#16A34A]" />
-                <span>30+ PDF Tools</span>
+                <span>{region === 'india' ? '🇮🇳 Made in India · 30+ Tools' : '30+ PDF Tools'}</span>
               </div>
 
               <div

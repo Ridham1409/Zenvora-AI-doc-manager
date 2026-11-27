@@ -3,7 +3,6 @@ import { ArrowRight, Menu, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useRegion } from '../context/RegionContext';
 import { PLAY_STORE_URL } from '../data/content';
 import { AppRoute } from '../utils/zenvoraLogic';
-import { RegionSwitcher } from './RegionSwitcher';
 import { GooglePlayIcon, ZenvoraLogoMark } from './ZenvoraLogo';
 
 interface NavbarProps {
@@ -17,7 +16,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onNavigate,
   onOpenPlayModal,
 }) => {
-  const { content } = useRegion();
+  const { content, region } = useRegion();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -74,12 +73,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             </a>
 
             {/* Subtle On-Device Live Status Badge */}
-            <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700 sm:inline-flex">
+            <div
+              className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-bold sm:inline-flex ${
+                region === 'india'
+                  ? 'border border-orange-200/90 bg-gradient-to-r from-orange-50/90 via-white to-emerald-50/90 text-[#C2410C] shadow-xs'
+                  : 'border border-emerald-200/80 bg-emerald-50/70 text-emerald-700'
+              }`}
+            >
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
               </span>
-              <span>On-Device AI</span>
+              <span>{region === 'india' ? '🇮🇳 Made in India' : 'On-Device AI'}</span>
             </div>
           </div>
 
@@ -97,9 +102,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             ))}
           </nav>
 
-          {/* Right: Region Switcher + Play Store Pill */}
+          {/* Right: Play Store Pill */}
           <div className="hidden items-center gap-2.5 md:flex">
-            <RegionSwitcher compact />
             <button
               type="button"
               onClick={onOpenPlayModal}
@@ -115,9 +119,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
 
-          {/* Mobile Menu & Region Toggle */}
+          {/* Mobile Menu Button */}
           <div className="flex items-center gap-2 md:hidden">
-            <RegionSwitcher compact />
             <button
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}
@@ -154,8 +157,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="font-[var(--font-display)] text-lg font-extrabold text-[#0B1B3F]">
                   Zenvora
                 </span>
-                <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                  On-Device
+                <span
+                  className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    region === 'india'
+                      ? 'border border-orange-200/90 bg-gradient-to-r from-orange-50 via-white to-emerald-50 text-[#C2410C]'
+                      : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  {region === 'india' ? '🇮🇳 Made in India' : 'On-Device'}
                 </span>
               </a>
               <button
@@ -182,10 +191,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </nav>
 
             <div className="space-y-3 border-t border-[#EEF3FF] pt-4">
-              <div className="flex items-center justify-between pb-1">
-                <span className="text-xs font-bold text-[#64748B]">Region & Currency:</span>
-                <RegionSwitcher />
-              </div>
               <button
                 type="button"
                 onClick={() => {

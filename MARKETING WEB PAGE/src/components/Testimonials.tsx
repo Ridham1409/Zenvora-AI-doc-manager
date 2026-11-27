@@ -5,7 +5,7 @@ import { SHOW_TESTIMONIALS } from '../data/content';
 import { Reveal, ZenvoraLogoMark } from './ZenvoraLogo';
 
 export const Testimonials: React.FC = () => {
-  const { content } = useRegion();
+  const { content, region } = useRegion();
   const { founderNote, placeholderReviews } = content.socialProof;
 
   return (
@@ -52,10 +52,17 @@ export const Testimonials: React.FC = () => {
               {/* Left Layered Visual Collage (Reference A rounded square + floating pill + bottom blue card) */}
               <div className="relative mx-auto flex w-full max-w-[340px] justify-center py-8 lg:col-span-5">
                 {/* Floating top-right glass badge */}
-                <div className="zenvora-glass-card absolute right-0 top-2 z-20 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-[#0B1B3F]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#2F6BFF]" aria-hidden="true" />
-                  <span>{founderNote.badge}</span>
-                </div>
+                {region === 'india' ? (
+                  <div className="zenvora-glass-card absolute right-0 top-2 z-20 inline-flex items-center gap-2 rounded-full border border-orange-200/90 bg-gradient-to-r from-orange-50 via-white to-emerald-50 px-4 py-2 text-xs font-bold text-[#C2410C] shadow-sm">
+                    <span>🇮🇳</span>
+                    <span>{founderNote.badge}</span>
+                  </div>
+                ) : (
+                  <div className="zenvora-glass-card absolute right-0 top-2 z-20 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-[#0B1B3F]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#2F6BFF]" aria-hidden="true" />
+                    <span>{founderNote.badge}</span>
+                  </div>
+                )}
 
                 {/* Soft sky-blue rounded brand frame */}
                 <div className="relative flex h-64 w-64 flex-col items-center justify-center rounded-[34px] border border-[#DCE6FF] bg-gradient-to-br from-[#EAF2FF] via-[#DCE8FF] to-[#CFE0FF] p-6 text-center shadow-[0_24px_60px_rgba(45,95,216,0.14)]">
@@ -71,12 +78,20 @@ export const Testimonials: React.FC = () => {
                 </div>
 
                 {/* Bottom-right overlapping blue accent card (Reference A collage geometry) */}
-                <div className="absolute -bottom-2 right-2 z-20 rounded-[22px] bg-gradient-to-br from-[#2F6BFF] to-[#1D4ED8] px-4 py-3.5 text-white shadow-[0_18px_38px_rgba(47,107,255,0.36)]">
+                <div
+                  className={`absolute -bottom-2 right-2 z-20 rounded-[22px] px-4 py-3.5 text-white shadow-[0_18px_38px_rgba(47,107,255,0.36)] ${
+                    region === 'india'
+                      ? 'border border-orange-200/40 bg-gradient-to-br from-[#0B1B3F] via-[#152957] to-[#046A38]'
+                      : 'bg-gradient-to-br from-[#2F6BFF] to-[#1D4ED8]'
+                  }`}
+                >
                   <div className="flex items-center gap-2 text-xs font-bold">
                     <ShieldCheck className="h-4 w-4 text-[#22C7A9]" aria-hidden="true" />
                     <span>100% On-Device</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-blue-100">Made in India · Xpeartz</p>
+                  <p className="mt-1 text-[11px] text-blue-100">
+                    {region === 'india' ? '🇮🇳 Made in Bharat · Xpeartz' : 'Private by Design · Xpeartz'}
+                  </p>
                 </div>
               </div>
 
@@ -100,8 +115,14 @@ export const Testimonials: React.FC = () => {
                     <p className="text-xs font-semibold text-[#5B6784]">{founderNote.role}</p>
                   </div>
                   <span className="h-5 w-[1px] bg-[#DCE6FF]" aria-hidden="true" />
-                  <span className="rounded-full bg-[#F3F7FF] px-3 py-1 text-xs font-bold text-[#2F6BFF]">
-                    {founderNote.badge}
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-bold ${
+                      region === 'india'
+                        ? 'border border-orange-200/90 bg-gradient-to-r from-orange-50 via-white to-emerald-50 text-[#C2410C]'
+                        : 'bg-[#F3F7FF] text-[#2F6BFF]'
+                    }`}
+                  >
+                    {region === 'india' ? `🇮🇳 ${founderNote.badge}` : founderNote.badge}
                   </span>
                 </div>
               </div>

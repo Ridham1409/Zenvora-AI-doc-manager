@@ -158,7 +158,7 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[#DCE6FF] pt-6 text-xs text-[#5B6784] sm:flex-row">
           <p>{content.brand.copyright}</p>
-          <p>{region === 'india' ? 'Made in India · 100% On-Device' : 'Private by Design · 100% On-Device · GDPR Compliant'}</p>
+          <p>{region === 'india' ? '🇮🇳 Made in India · 100% On-Device · Sovereign Privacy' : 'Private by Design · 100% On-Device · GDPR Compliant'}</p>
         </div>
       </div>
     </footer>

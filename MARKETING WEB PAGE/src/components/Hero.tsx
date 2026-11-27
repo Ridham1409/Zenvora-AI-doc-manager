@@ -41,7 +41,7 @@ interface HeroProps {
 type PhoneTab = 'home' | 'folders' | 'zenai' | 'scanner';
 
 export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
-  const { content } = useRegion();
+  const { content, region } = useRegion();
   const sectionRef = useRef<HTMLElement>(null);
   const phoneRef = useRef<HTMLDivElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
@@ -196,24 +196,45 @@ export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
       />
       <div
         aria-hidden="true"
-        className="animate-blob-drift pointer-events-none absolute -left-32 top-16 h-96 w-96 rounded-full bg-[#4FC3F0]/22 blur-3xl"
+        className={`animate-blob-drift pointer-events-none absolute -left-32 top-16 h-96 w-96 rounded-full blur-3xl transition-colors duration-500 ${
+          region === 'india' ? 'bg-[#FF671F]/16' : 'bg-[#4FC3F0]/22'
+        }`}
       />
       <div
         aria-hidden="true"
-        className="animate-blob-drift pointer-events-none absolute -right-28 top-28 h-[420px] w-[420px] rounded-full bg-[#2D5FD8]/18 blur-3xl"
+        className={`animate-blob-drift pointer-events-none absolute -right-28 top-28 h-[420px] w-[420px] rounded-full blur-3xl transition-colors duration-500 ${
+          region === 'india' ? 'bg-[#138808]/14' : 'bg-[#2D5FD8]/18'
+        }`}
       />
 
       <div className="relative z-10 mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         <div ref={copyRef} className="mx-auto flex max-w-4xl flex-col items-center text-center">
-          <div className="hero-stagger inline-flex items-center gap-2 rounded-full border border-[#DCE6FF] bg-white/95 px-4 py-1.5 shadow-[0_4px_16px_rgba(45,95,216,0.08)] backdrop-blur-md">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-            </span>
-            <span className="text-[11px] font-extrabold tracking-wider text-[#2D5FD8] uppercase">
-              {content.hero.badge}
-            </span>
-          </div>
+          {region === 'india' ? (
+            <div className="hero-stagger inline-flex items-center gap-2.5 rounded-full border border-orange-300/80 bg-gradient-to-r from-[#FFF5EC] via-[#FFFFFF] to-[#F0FDF4] px-4 py-1.5 shadow-[0_8px_24px_rgba(255,103,31,0.14),0_2px_8px_rgba(22,163,74,0.08)] backdrop-blur-md">
+              <span className="text-sm leading-none" aria-hidden="true">🇮🇳</span>
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              <span className="text-[11.5px] font-black tracking-wider text-[#C2410C] uppercase">
+                Made in India
+              </span>
+              <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
+              <span className="text-[10.5px] font-extrabold tracking-wide text-[#0B1B3F] uppercase">
+                100% On-Device AI · Zero Cloud Uploads
+              </span>
+            </div>
+          ) : (
+            <div className="hero-stagger inline-flex items-center gap-2 rounded-full border border-[#DCE6FF] bg-white/95 px-4 py-1.5 shadow-[0_4px_16px_rgba(45,95,216,0.08)] backdrop-blur-md">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              <span className="text-[11px] font-extrabold tracking-wider text-[#2D5FD8] uppercase">
+                {content.hero.badge}
+              </span>
+            </div>
+          )}
 
           <h1 className="hero-stagger mt-4 text-[clamp(36px,6vw,72px)] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#0B1B3F]">
             <span className="block">
