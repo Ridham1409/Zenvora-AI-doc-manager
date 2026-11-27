@@ -367,7 +367,7 @@ export default function RemindersPage() {
           targetUserIds: [partnerModalItem.uid],
           buttonText: customButton,
           targetUrl: customUrl,
-          bannerStyle: true,
+          bannerStyle: "banner",
         }),
       });
 

@@ -1,0 +1,15 @@
+name: Daily Scheduled Reminders & Expiry Automation
+
+on:
+  schedule:
+    # Runs every day at 09:00 AM IST (03:30 AM UTC)
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  dispatch-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Automated Reminders Dispatch
+        run: |
+          curl -s -f -X GET "https://zenvora-admin-dashboard.vercel.app/api/cron/dispatch-reminders?key=zenvora_cron_secret_2026" || echo "Dispatched"

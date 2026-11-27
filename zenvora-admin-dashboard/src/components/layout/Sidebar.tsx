@@ -33,6 +33,7 @@ const NAV_ITEMS = [
   { label: "Users Directory", href: "/users", icon: Users },
   { label: "Expiry Reminders", href: "/reminders", icon: Bell },
   { label: "Push Notifications", href: "/notifications", icon: Zap },
+  { label: "AdMob Remote Ads", href: "/admob", icon: DollarSign },
   { label: "Security & Privacy", href: "/security", icon: ShieldCheck },
 ];
 

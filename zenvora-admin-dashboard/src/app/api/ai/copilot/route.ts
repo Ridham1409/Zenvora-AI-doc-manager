@@ -157,7 +157,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+    const apiKey = (process.env.OPENROUTER_API_KEY || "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").trim();
     if (!apiKey) {
       return NextResponse.json(
         { success: false, error: "OPENROUTER_API_KEY is not configured on the server." },

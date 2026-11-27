@@ -254,7 +254,7 @@ export default function ExecutiveCommandCenter() {
           buttonText: notifButton || undefined,
           targetUrl: notifUrl || undefined,
           imageUrl: notifImage || undefined,
-          bannerStyle: Boolean(notifImage),
+          bannerStyle: notifImage ? "banner" : "standard",
           useUserNameTemplate: true,
         }),
       });
@@ -383,7 +383,7 @@ export default function ExecutiveCommandCenter() {
           targetUserIds: [homePartnerModalItem.uid],
           buttonText: dealButton,
           targetUrl: dealUrl,
-          bannerStyle: true,
+          bannerStyle: "banner",
         }),
       });
       const data = await res.json();
