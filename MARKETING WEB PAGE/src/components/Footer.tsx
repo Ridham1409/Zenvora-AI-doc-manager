@@ -32,7 +32,7 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
   };
 
   return (
-    <footer className="border-t border-[#E6EEFF] bg-[#F3F7FF]/70 px-4 pb-10 pt-14 sm:px-6 lg:px-8">
+    <footer className="relative z-10 border-t border-[#CBD5E1]/80 bg-white px-4 pb-10 pt-14 shadow-[0_-16px_48px_rgba(15,23,42,0.04)] sm:px-6 lg:px-8">
       <div className="mx-auto max-w-[1160px]">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           {/* Brand + Tagline */}
@@ -48,7 +48,7 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
             >
               <ZenvoraWordmark />
             </a>
-            <p className="mt-3 max-w-xs text-sm leading-relaxed text-[#5B6784]">
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-[#334155]">
               {content.brand.tagline}
             </p>
           </div>
@@ -58,13 +58,13 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#0B1B3F]">
               Product
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-[#5B6784]">
+            <ul className="mt-4 space-y-2.5 text-sm font-medium text-[#334155]">
               {content.footer.columns.product.map((item) => (
                 <li key={item.label}>
                   <a
                     href={item.href}
                     onClick={(e) => handleAnchor(e, item.href)}
-                    className="transition-colors hover:text-[#2F6BFF]"
+                    className="transition-colors duration-150 hover:text-[#2D5FD8]"
                   >
                     {item.label}
                   </a>
@@ -78,7 +78,7 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#0B1B3F]">
               Legal
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-[#5B6784]">
+            <ul className="mt-4 space-y-2.5 text-sm font-medium text-[#334155]">
               {content.footer.columns.legal.map((item) => (
                 <li key={item.route}>
                   <a
@@ -87,7 +87,7 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
                       e.preventDefault();
                       onNavigate(item.route);
                     }}
-                    className="transition-colors hover:text-[#2F6BFF]"
+                    className="transition-colors duration-150 hover:text-[#2D5FD8]"
                   >
                     {item.label}
                   </a>
@@ -101,11 +101,11 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#0B1B3F]">
               Contact &amp; Updates
             </h3>
-            <ul className="mt-4 space-y-1.5 text-sm text-[#5B6784]">
+            <ul className="mt-4 space-y-2 text-sm text-[#334155]">
               <li>
                 <a
                   href={`mailto:${CONTACT_EMAIL}`}
-                  className="font-mono text-xs text-[#2F6BFF] hover:underline"
+                  className="font-mono text-xs font-semibold text-[#2D5FD8] hover:underline"
                 >
                   {CONTACT_EMAIL}
                 </a>
@@ -115,9 +115,10 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
                   href={COMPANY_WEBSITE}
                   target="_blank"
                   rel="noreferrer"
-                  className="transition-colors hover:text-[#2F6BFF]"
+                  className="inline-flex items-center gap-1 font-semibold text-slate-800 transition-colors hover:text-[#2D5FD8]"
                 >
-                  xpeartz.com
+                  <span>xpeartz.com</span>
+                  <ArrowRight className="h-3 w-3 text-[#2D5FD8]" aria-hidden="true" />
                 </a>
               </li>
             </ul>
@@ -133,7 +134,7 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
                   <span>Saved locally for launch updates.</span>
                 </div>
               ) : (
-                <div className="mt-2 flex items-center rounded-full border border-[#DCE6FF] bg-white p-1 shadow-sm focus-within:border-[#2F6BFF]">
+                <div className="mt-2 flex items-center rounded-full border border-[#CBD5E1] bg-[#F8FAFC] p-1 shadow-sm transition-colors focus-within:border-[#2D5FD8] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#2D5FD8]/20">
                   <input
                     id="footer-newsletter"
                     type="email"
@@ -141,7 +142,7 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={content.footer.newsletterPlaceholder}
-                    className="min-w-0 flex-1 bg-transparent px-3.5 py-1.5 text-xs text-[#0B1B3F] placeholder:text-[#94A3B8] focus:outline-none"
+                    className="min-w-0 flex-1 bg-transparent px-3.5 py-1.5 text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -156,16 +157,27 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[#DCE6FF] pt-6 text-xs text-[#5B6784] sm:flex-row">
-          <p>{content.brand.copyright}</p>
-          {region === 'india' ? (
-            <div className="inline-flex items-center gap-2 font-bold text-[#C2410C]">
-              <MadeInIndiaBadge className="h-4 w-auto" alt="Made in India" />
-              <span>Made in Bharat · 100% On-Device · Sovereign Privacy</span>
-            </div>
-          ) : (
-            <p>Private by Design · 100% On-Device · GDPR Compliant</p>
-          )}
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-[#E2E8F0] pt-6 text-xs font-medium text-[#475569] sm:flex-row">
+          <div className="flex flex-wrap items-center gap-2">
+            <p>{content.brand.copyright}</p>
+            <span className="hidden sm:inline text-slate-300">·</span>
+            <span className="text-slate-500">All rights reserved.</span>
+          </div>
+
+          <a
+            href={COMPANY_WEBSITE}
+            target="_blank"
+            rel="noreferrer"
+            className="group inline-flex items-center gap-2.5 rounded-full border border-orange-300/80 bg-gradient-to-r from-[#FFF5EC] via-white to-[#F0FDF4] px-4 py-2 text-xs font-bold text-[#C2410C] shadow-[0_2px_10px_rgba(255,103,31,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-orange-400 hover:shadow-md cursor-pointer"
+            title="Visit Xpeartz Technologies"
+          >
+            <MadeInIndiaBadge className="h-4.5 w-auto" alt="Made in India Lion" />
+            <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
+            <span className="text-slate-800">
+              Made in Bharat by <strong className="font-black text-[#0B1B3F] group-hover:text-[#2D5FD8] transition-colors">Xpeartz Technologies</strong>
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#2D5FD8] transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+          </a>
         </div>
       </div>
     </footer>

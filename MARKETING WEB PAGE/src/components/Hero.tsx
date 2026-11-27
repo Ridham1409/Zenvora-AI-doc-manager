@@ -24,6 +24,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useRegion } from '../context/RegionContext';
+import { COMPANY_WEBSITE } from '../data/content';
 import {
   MadeInIndiaBadge,
   StoreBadgePair,
@@ -228,26 +229,62 @@ export const Hero: React.FC<HeroProps> = ({ onOpenPlayModal, onScrollTo }) => {
       <div className="relative z-10 mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         <div ref={copyRef} className="mx-auto flex max-w-4xl flex-col items-center text-center">
           {region === 'india' ? (
-            <div className="hero-stagger inline-flex items-center gap-2.5 rounded-full border border-orange-300/90 bg-gradient-to-r from-[#FFF5EC] via-[#FFFFFF] to-[#F0FDF4] px-4 py-2 shadow-[0_8px_24px_rgba(255,103,31,0.16),0_2px_8px_rgba(22,163,74,0.1)] backdrop-blur-md">
-              <MadeInIndiaBadge className="h-5 w-auto" alt="Made in India Lion" />
-              <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
-              <span className="text-[12px] font-black tracking-wider text-[#C2410C] uppercase">
-                Made in India
-              </span>
-              <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
-              <span className="text-[10.5px] font-extrabold tracking-wide text-[#0B1B3F] uppercase">
-                100% On-Device AI · Zero Cloud Uploads
-              </span>
+            <div className="hero-stagger inline-flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+              <div className="inline-flex items-center gap-2.5 rounded-full border border-orange-300/90 bg-gradient-to-r from-[#FFF5EC] via-[#FFFFFF] to-[#F0FDF4] px-4 py-2 shadow-[0_8px_24px_rgba(255,103,31,0.16),0_2px_8px_rgba(22,163,74,0.1)] backdrop-blur-md">
+                <MadeInIndiaBadge className="h-5 w-auto" alt="Made in India Lion" />
+                <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
+                <span className="text-[12px] font-black tracking-wider text-[#C2410C] uppercase">
+                  Made in India
+                </span>
+                <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
+                <span className="text-[10.5px] font-extrabold tracking-wide text-[#0B1B3F] uppercase">
+                  100% On-Device AI · Zero Cloud Uploads
+                </span>
+              </div>
+              <a
+                href={COMPANY_WEBSITE}
+                target="_blank"
+                rel="noreferrer"
+                className="group inline-flex items-center gap-2 rounded-full border border-[#CBD5E1] bg-white/95 px-3.5 py-2 text-[11.5px] font-bold text-[#0B1B3F] shadow-[0_4px_16px_rgba(15,23,42,0.08)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#2D5FD8] hover:bg-[#F3F7FF] hover:text-[#2D5FD8] hover:shadow-[0_8px_20px_rgba(45,95,216,0.18)] cursor-pointer"
+                title="Visit Xpeartz Technologies"
+              >
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2D5FD8] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#2D5FD8]" />
+                </span>
+                <span className="tracking-wide">
+                  Made by <strong className="font-black text-[#2D5FD8]">Xpeartz Technologies</strong>
+                </span>
+                <ArrowRight className="h-3 w-3 text-[#2D5FD8] transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+              </a>
             </div>
           ) : (
-            <div className="hero-stagger inline-flex items-center gap-2 rounded-full border border-[#DCE6FF] bg-white/95 px-4 py-1.5 shadow-[0_4px_16px_rgba(45,95,216,0.08)] backdrop-blur-md">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-              </span>
-              <span className="text-[11px] font-extrabold tracking-wider text-[#2D5FD8] uppercase">
-                {content.hero.badge}
-              </span>
+            <div className="hero-stagger inline-flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#DCE6FF] bg-white/95 px-4 py-2 shadow-[0_4px_16px_rgba(45,95,216,0.08)] backdrop-blur-md">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                </span>
+                <span className="text-[11px] font-extrabold tracking-wider text-[#2D5FD8] uppercase">
+                  {content.hero.badge}
+                </span>
+              </div>
+              <a
+                href={COMPANY_WEBSITE}
+                target="_blank"
+                rel="noreferrer"
+                className="group inline-flex items-center gap-2 rounded-full border border-[#CBD5E1] bg-white/95 px-3.5 py-2 text-[11.5px] font-bold text-[#0B1B3F] shadow-[0_4px_16px_rgba(15,23,42,0.08)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#2D5FD8] hover:bg-[#F3F7FF] hover:text-[#2D5FD8] hover:shadow-[0_8px_20px_rgba(45,95,216,0.18)] cursor-pointer"
+                title="Visit Xpeartz Technologies"
+              >
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2D5FD8] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#2D5FD8]" />
+                </span>
+                <span className="tracking-wide">
+                  Made by <strong className="font-black text-[#2D5FD8]">Xpeartz Technologies</strong>
+                </span>
+                <ArrowRight className="h-3 w-3 text-[#2D5FD8] transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+              </a>
             </div>
           )}
 
