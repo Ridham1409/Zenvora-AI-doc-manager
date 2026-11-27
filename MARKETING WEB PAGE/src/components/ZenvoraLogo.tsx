@@ -78,6 +78,37 @@ export const MadeInIndiaBadge: React.FC<{ className?: string; alt?: string }> = 
 );
 
 /**
+ * Official Xpeartz Technologies icon and logo marks.
+ */
+export const XpeartzIcon: React.FC<{ className?: string; alt?: string }> = ({
+  className = 'h-4 w-4',
+  alt = 'Xpeartz',
+}) => (
+  <img
+    src={withBaseUrl('assets/xpeartz-icon.png')}
+    alt={alt}
+    width={501}
+    height={498}
+    decoding="async"
+    className={`inline-block object-contain select-none ${className}`}
+  />
+);
+
+export const XpeartzLogo: React.FC<{ className?: string; alt?: string }> = ({
+  className = 'h-4 w-auto',
+  alt = 'Xpeartz Technologies',
+}) => (
+  <img
+    src={withBaseUrl('assets/xpeartz-logo.png')}
+    alt={alt}
+    width={442}
+    height={102}
+    decoding="async"
+    className={`inline-block object-contain select-none ${className}`}
+  />
+);
+
+/**
  * Official Google Play Store icon from user-provided authentic asset.
  */
 export const GooglePlayIcon: React.FC<{ className?: string }> = ({ className = 'h-5 w-5' }) => (

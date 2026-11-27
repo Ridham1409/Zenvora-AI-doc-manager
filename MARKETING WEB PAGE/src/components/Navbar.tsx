@@ -52,7 +52,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               : 'max-w-[1020px] rounded-full border border-[#E2E8F0]/90 bg-white/95 px-5 py-2.5 shadow-[0_12px_32px_rgba(45,95,216,0.08)] backdrop-blur-xl'
           }`}
         >
-          {/* Left: Brand Identity + On-Device Status Indicator */}
+          {/* Left: Brand Identity */}
           <div className="flex shrink-0 items-center gap-2.5">
             <a
               href="#top"
@@ -71,21 +71,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {content.brand.name}
               </span>
             </a>
-
-            {/* Subtle On-Device Live Status Badge */}
-            <div
-              className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-bold sm:inline-flex ${
-                region === 'india'
-                  ? 'border border-orange-200/90 bg-gradient-to-r from-orange-50/90 via-white to-emerald-50/90 text-[#C2410C] shadow-xs'
-                  : 'border border-emerald-200/80 bg-emerald-50/70 text-emerald-700'
-              }`}
-            >
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              </span>
-              <span>{region === 'india' ? '🇮🇳 Made in India' : 'On-Device AI'}</span>
-            </div>
           </div>
 
           {/* Center: Smooth Navigation Links with Hover Pill Indicator */}

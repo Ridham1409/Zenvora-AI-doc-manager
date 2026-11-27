@@ -3,7 +3,7 @@ import { ArrowRight, Check } from 'lucide-react';
 import { useRegion } from '../context/RegionContext';
 import { COMPANY_WEBSITE, CONTACT_EMAIL } from '../data/content';
 import { AppRoute } from '../utils/zenvoraLogic';
-import { MadeInIndiaBadge, ZenvoraWordmark } from './ZenvoraLogo';
+import { MadeInIndiaBadge, XpeartzIcon, ZenvoraWordmark } from './ZenvoraLogo';
 
 interface FooterProps {
   currentRoute: AppRoute;
@@ -173,6 +173,7 @@ export const Footer: React.FC<FooterProps> = ({ currentRoute, onNavigate }) => {
           >
             <MadeInIndiaBadge className="h-4.5 w-auto" alt="Made in India Lion" />
             <span className="h-3.5 w-[1px] bg-orange-200" aria-hidden="true" />
+            <XpeartzIcon className="h-4 w-4 shrink-0 rounded-xs" alt="Xpeartz" />
             <span className="text-slate-800">
               Made in Bharat by <strong className="font-black text-[#0B1B3F] group-hover:text-[#2D5FD8] transition-colors">Xpeartz Technologies</strong>
             </span>
